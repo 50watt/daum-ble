@@ -1,0 +1,486 @@
+#pragma once
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <esp_system.h>
+#include <Update.h>
+#include "daum_classic.h"
+#include "daum_commands.h"
+#include "daum_diagnostics.h"
+#include "daum_programs.h"
+#include "firmware_version.h"
+
+namespace {
+WebServer portalWeb(80);
+DNSServer portalDns;
+String portalName, portalPassword, portalToken;
+uint32_t portalStarted=0;
+bool portalCloseRequested=false, webStarted=false;
+constexpr uint32_t kPortalDurationMs=10UL*60*1000;
+// Public setup password for easy entry. Portal is time-limited.
+constexpr char kPortalPassword[]="Daum8008Setup";
+
+struct WebControlStatus {
+    bool enabled, fresh, pedalling, busy, owner;
+    uint8_t program;
+    const char* state;
+};
+struct WebLiveStatus {
+    bool fresh;
+    unsigned watts, rpm, pulse, speed;
+    uint32_t ageMs;
+    DaumRunData run;
+};
+WebLiveStatus webLiveStatus();
+struct WebSerialStatus {
+    bool enabled, active, discovered, fresh, hasRun, hasError;
+    uint32_t runAgeMs, errorAgeMs, errorCount;
+    const char* error;
+    const char* frame;
+};
+WebSerialStatus webSerialStatus();
+bool webPeerControls(uint16_t handle);
+bool retryWebSerial();
+const char* diagnosticBlockReason();
+void stopForWebUpdate();
+void resumeAfterWebUpdate();
+WebControlStatus webControlStatus();
+bool setControlEnabled(bool enable);
+bool queueProgram(unsigned program);
+bool requestDaumDiagnostics();
+bool requestDaumPersonBlock(uint8_t op, uint8_t block);
+bool requestDaumPersonData();
+const uint8_t* webPersonData();
+uint8_t webPersonDataMask();
+uint8_t webPersonDataId();
+const DiagnosticResult* webDiagnostics();
+const DiagnosticResult& webPersonBlock();
+bool webDiagnosticsBusy();
+uint8_t webPersonBlockOp();
+uint8_t webPersonBlockNumber();
+uint8_t webPersonBlockId();
+String controlToken;
+bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
+bool queuePerson(unsigned slot,const daum::Profile& profile);
+extern const char* settingState;
+bool canWriteSettings();
+extern float chipTemperature;
+#include "person_profiles.h"
+void startPortal(bool privatePassword=false);
+bool webInitializedInPortal=false;
+uint32_t webInitCloseSince=0;
+
+
+String randomHex(unsigned bytes) {
+    String value;
+    char pair[3];
+    for (unsigned i=0; i<bytes; ++i) {
+        snprintf(pair,sizeof(pair),"%02x",unsigned(esp_random() & 0xff));
+        value+=pair;
+    }
+    return value;
+}
+void restoreWifiAfterAttempt();
+void stopPortal() {
+    if (!portalActive) return;
+    portalDns.stop();
+    if (webStarted) { portalWeb.stop(); webStarted=false; }
+    WiFi.softAPdisconnect(false);
+    if (wifiProvisioning) restoreWifiAfterAttempt();
+    portalActive=false;
+    WiFi.mode(wifiEnabled ? WIFI_STA : WIFI_OFF);
+    portalPassword="";
+    portalToken="";
+    Serial.println("Setup portal closed");
+}
+bool portalLocal() {
+    return portalWeb.client().localIP()==WiFi.softAPIP() &&
+           portalWeb.hostHeader()=="192.168.4.1";
+}
+bool portalAuthorized() {
+    return portalLocal() && portalWeb.hasArg("token") && portalWeb.arg("token")==portalToken;
+}
+String pendingSsid, pendingPass, pendingOta;
+String setupState="idle";
+uint32_t provisionStarted=0, connectedAt=0;
+String scanResult;
+bool scanRunning=false;
+uint32_t scanFinished=0;
+
+String jsonString(const String& value) {
+    String out="\"";
+    char escaped[7];
+    for (size_t i=0; i<value.length(); ++i) {
+        const unsigned char c=value[i];
+        if (c=='"' || c=='\\') { out+='\\'; out+=char(c); }
+        else if (c<32) {
+            snprintf(escaped,sizeof(escaped),"\\u%04x",unsigned(c));
+            out+=escaped;
+        } else out+=char(c);
+    }
+    out+='"';
+    return out;
+}
+void portalScan() {
+    if (!portalLocal() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    if (wifiProvisioning) { portalWeb.send(409,"application/json","{\"state\":\"busy\"}"); return; }
+    const bool refresh=portalWeb.hasArg("refresh");
+    if (!scanRunning && (scanResult.length()==0 ||
+        (refresh && uint32_t(millis()-scanFinished)>15000))) {
+        const int result=WiFi.scanNetworks(true,true);
+        scanRunning=(result==WIFI_SCAN_RUNNING);
+        if (!scanRunning && result<0) {
+            portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return;
+        }
+    }
+    if (scanRunning) {
+        const int count=WiFi.scanComplete();
+        if (count==WIFI_SCAN_RUNNING) {
+            portalWeb.send(200,"application/json","{\"state\":\"scanning\"}"); return;
+        }
+        scanRunning=false;
+        if (count<0) { portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return; }
+        String list="[";
+        String seen[20];
+        unsigned used=0;
+        for (int i=0; i<count && used<20; ++i) {
+            const String ssid=WiFi.SSID(i);
+            if (!ssid.length() || ssid==portalName) continue;
+            bool duplicate=false;
+            for (unsigned j=0; j<used; ++j) if (seen[j]==ssid) duplicate=true;
+            if (duplicate) continue;
+            seen[used]=ssid;
+            if (used++) list+=',';
+            list+=jsonString(ssid);
+        }
+        list+=']';
+        scanResult=list;
+        scanFinished=millis();
+        WiFi.scanDelete();
+    }
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(200,"application/json","{\"state\":\"ready\",\"networks\":"+scanResult+"}");
+}
+void restoreWifiAfterAttempt() {
+    wifiProvisioning=false;
+    WiFi.disconnect(false,false);
+    WiFi.setAutoReconnect(true);
+    if (wifiEnabled && wifiConfigured()) connectWifi();
+    pendingSsid=""; pendingPass=""; pendingOta="";
+}
+void serviceProvisioning() {
+    if (!wifiProvisioning) return;
+    if (WiFi.status()==WL_CONNECTED && WiFi.SSID()==pendingSsid) {
+        Preferences prefs;
+        bool ok=prefs.begin("daum-ota",false);
+        if (ok) {
+            ok=prefs.putBool("enabled",false)>0;
+            ok=(prefs.putString("ssid",pendingSsid)>0) && ok;
+            ok=(prefs.putString("wifi-pass",pendingPass)>0) && ok;
+            if (pendingOta.length()) ok=(prefs.putString("ota-pass",pendingOta)>0) && ok;
+            if (ok) ok=prefs.putBool("enabled",true)>0;
+            prefs.end();
+        }
+        if (!ok) {
+            setupState="storage_error";
+            restoreWifiAfterAttempt();
+            return;
+        }
+        otaSsid=pendingSsid; otaWifiPassword=pendingPass;
+        if (pendingOta.length()) otaPassword=pendingOta;
+        pendingSsid=""; pendingPass=""; pendingOta="";
+        wifiEnabled=true; wifiProvisioning=false;
+        WiFi.setAutoReconnect(true);
+        setupState="connected";
+        connectedAt=millis();
+        Serial.print("WiFi connected: "); Serial.println(WiFi.localIP());
+    } else if (uint32_t(millis()-provisionStarted)>40000) {
+        setupState="failed";
+        restoreWifiAfterAttempt();
+    }
+}
+void portalSetupStatus() {
+    if (!portalLocal() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    portalWeb.sendHeader("Cache-Control","no-store");
+    const String ip=WiFi.status()==WL_CONNECTED ? WiFi.localIP().toString() : String("");
+    portalWeb.send(200,"application/json","{\"state\":"+jsonString(setupState)+",\"ip\":"+jsonString(ip)+"}");
+}
+bool matchingWebPassword() {
+    const String pass=portalWeb.arg("password");
+    return pass.length()>=12 && pass.length()<=64 &&
+           pass==portalWeb.arg("confirmation");
+}
+void portalWebInit() {
+    if (!portalActive || !portalAuthorized() || webPassword.length()>=12) {
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    if (!matchingWebPassword()) {
+        portalWeb.send(400,"text/plain; charset=utf-8",
+            "Passwörter müssen übereinstimmen und 12 bis 64 Bytes lang sein.");
+        return;
+    }
+    if (!saveWebPassword(portalWeb.arg("password"))) {
+        portalWeb.send(500,"text/plain","NVS write failed"); return;
+    }
+    webInitializedInPortal=true;
+    webInitCloseSince=0;
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(200,"text/html; charset=utf-8",
+        "<meta charset='utf-8'><p>Web-Passwort gespeichert.</p><p><a href='/'>Zur Einrichtung</a></p>");
+}
+void portalOta() {
+    if (!portalAuthorized() || !portalActive || wifiProvisioning) {
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    const String pass=portalWeb.arg("ota");
+    if (pass.length()<12 || pass.length()>64) {
+        portalWeb.send(400,"text/plain; charset=utf-8","OTA-Passwort braucht 12 bis 64 Zeichen."); return;
+    }
+    Preferences prefs;
+    if (!prefs.begin("daum-ota",false)) { portalWeb.send(500,"text/plain","NVS error"); return; }
+    const bool ok=prefs.putString("ota-pass",pass)>0;
+    prefs.end();
+    if (!ok) { portalWeb.send(500,"text/plain","NVS error"); return; }
+    if (otaReady) { ArduinoOTA.end(); otaReady=false; }
+    otaPassword=pass;
+    portalWeb.send(200,"text/html; charset=utf-8","<meta charset='utf-8'><p>OTA-Passwort gespeichert. <a href='/'>Zurück</a></p>");
+}
+#include "web_dashboard.h"
+
+void controlPage();
+void configPage();
+#include "web_api.h"
+
+#include "web_training.h"
+
+#include "web_config.h"
+
+#include "web_actions.h"
+
+void portalPage() {
+    const IPAddress local=portalWeb.client().localIP();
+    if (wifiEnabled && WiFi.status()==WL_CONNECTED && local==WiFi.localIP() &&
+        portalWeb.hostHeader()==WiFi.localIP().toString()) {
+        controlPage();
+        return;
+    }
+    if (!portalActive || local!=WiFi.softAPIP()) {
+        portalWeb.send(403,"text/plain","Forbidden");
+        return;
+    }
+    if (!portalLocal()) {
+        portalWeb.sendHeader("Location","http://192.168.4.1/",true);
+        portalWeb.send(302,"text/plain","");
+        return;
+    }
+    String page=F(R"HTML(<!doctype html><html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daum Einrichtung</title><style>
+body{font:16px system-ui;max-width:34rem;margin:2rem auto;padding:0 1rem}
+input,select,button{box-sizing:border-box;width:100%;padding:.7rem;margin:.4rem 0}
+label{display:block;margin-top:1rem}[hidden]{display:none}
+</style><h1>Daum BLE</h1><h2>WLAN einrichten</h2>
+<form method="post" action="/save" id="setup">
+<label>WLAN auswählen<select name="ssid" id="net"><option value="">Wird gesucht …</option></select></label>
+<button type="button" id="rescan" tabindex="-1">WLANs erneut suchen</button>
+<label id="manualLabel" hidden>WLAN-Name<input name="manual" maxlength="32" autocomplete="off" disabled></label>
+<label>WLAN-Passwort<input type="password" name="wifi" minlength="8" maxlength="63" autocomplete="new-password" required></label>
+)HTML");
+    page+="<input type='hidden' name='token' value='"+portalToken+"'>";
+    page+=F(R"HTML(<button>Speichern und verbinden</button></form>
+<p id="progress" role="status"></p><script>
+const net=document.getElementById('net'), progress=document.getElementById('progress');
+const manualLabel=document.getElementById('manualLabel'), manual=manualLabel.querySelector('input');
+function manualToggle(){
+ const show=net.value==='__manual__';
+ manualLabel.hidden=!show; manual.disabled=!show; manual.required=show;
+}
+net.onchange=manualToggle;
+async function scan(refresh=false){
+ try{
+  const r=await fetch('/scan'+(refresh?'?refresh=1':''));
+  if(!r.ok) throw Error();
+  const data=await r.json();
+  if(data.state==='scanning'){setTimeout(()=>scan(false),1200);return;}
+  if(data.state!=='ready') throw Error();
+  const previous=net.value; net.replaceChildren(new Option('WLAN auswählen',''));
+  data.networks.forEach(n=>net.add(new Option(n,n)));
+  net.add(new Option('Andere SSID …','__manual__'));
+  if([...net.options].some(o=>o.value===previous)) net.value=previous;
+  manualToggle();
+ }catch(e){
+  net.replaceChildren(new Option('Manuell eingeben','__manual__')); manualToggle();
+ }
+}
+document.getElementById('rescan').onclick=()=>scan(true);
+async function status(){
+ try{
+  const r=await fetch('/setup-status'); if(!r.ok)return;
+  const data=await r.json(), s=data.state;
+  const messages={connecting:'WLAN-Verbindung wird geprüft …',connected:'WLAN verbunden. IP: '+data.ip+'. Falls noch nötig, Web-Passwort einrichten.',failed:'Verbindung fehlgeschlagen. Passwort prüfen und erneut versuchen.',storage_error:'Speichern fehlgeschlagen.'};
+  progress.textContent=messages[s]||'';
+  setTimeout(status,2000);
+ }catch(e){}
+}
+scan();status();
+</script>)HTML");
+    if (webPassword.length()<12) {
+        page+=F(R"HTML(<hr><h2>Web-Steuerung einrichten</h2>
+<p>Benutzername im Heimnetz ist daum.</p>
+<form method="post" action="/web-init">
+<label>Web-Passwort<input type="password" name="password" minlength="12" maxlength="64" autocomplete="new-password" required></label>
+<label>Passwort wiederholen<input type="password" name="confirmation" minlength="12" maxlength="64" autocomplete="new-password" required></label>
+)HTML");
+        page+="<input type='hidden' name='token' value='"+portalToken+"'>";
+        page+=F("<button>Web-Passwort speichern</button></form>");
+    }
+    page+=F(R"HTML(<hr><details><summary>OTA später aktivieren</summary><form method="post" action="/ota">
+<label>OTA-Passwort<input type="password" name="ota" minlength="12" maxlength="64" required></label>
+)HTML");
+    page+="<input type='hidden' name='token' value='"+portalToken+"'>";
+    page+=F("<button>OTA-Passwort speichern</button></form></details><hr><h2>Status</h2>");
+    page+="BLE verbunden: "+String(NimBLEDevice::getServer()->getConnectedCount())+" / 2<br>";
+    page+="BLE Advertising: "+String(NimBLEDevice::getAdvertising()->isAdvertising() ? "aktiv" : "aus")+"<br>";
+    page+="WLAN: "+String(WiFi.status()==WL_CONNECTED ? "verbunden" : "getrennt")+"<br>";
+    if (WiFi.status()==WL_CONNECTED) page+="IP: "+WiFi.localIP().toString()+"<br>";
+    page+="OTA: "+String(otaReady ? "bereit" : "aus")+"<br>";
+    page+="<p><a href='/'>Status aktualisieren</a></p><form method='post' action='/close'>";
+    page+="<input type='hidden' name='token' value='"+portalToken+"'>";
+    page+=F("<button>Hotspot schließen</button></form></html>");
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(200,"text/html; charset=utf-8",page);
+}
+void portalSave() {
+    if (!portalAuthorized() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    if (wifiProvisioning || scanRunning) { portalWeb.send(409,"text/plain","Bitte kurz warten."); return; }
+    const String manual=portalWeb.arg("manual");
+    const String selected=portalWeb.arg("ssid");
+    const String ssid=selected=="__manual__" ? manual : selected;
+    const String pass=portalWeb.arg("wifi"), ota=portalWeb.arg("ota");
+    if (ssid.length()<1 || ssid.length()>32 || pass.length()<8 || pass.length()>63 ||
+        (ota.length() && (ota.length()<12 || ota.length()>64))) {
+        portalWeb.send(400,"text/plain; charset=utf-8","Ungültige Eingabelänge. Zurück und erneut versuchen.");
+        return;
+    }
+    pendingSsid=ssid; pendingPass=pass; pendingOta=ota;
+    if (otaReady) { ArduinoOTA.end(); otaReady=false; }
+    wifiProvisioning=true;
+    setupState="connecting"; connectedAt=0; provisionStarted=millis();
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false,false);
+    WiFi.begin(pendingSsid.c_str(),pendingPass.c_str());
+    portalWeb.sendHeader("Location","/",true);
+    portalWeb.send(303,"text/plain","");
+}
+void ensureWebServer() {
+    static bool routesReady=false;
+    if (!routesReady) {
+    portalWeb.on("/",HTTP_GET,portalPage);
+    portalWeb.on("/control",HTTP_GET,controlPage);
+    portalWeb.on("/config",HTTP_GET,configPage);
+    portalWeb.on("/control/action",HTTP_POST,controlAction);
+    portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
+    portalWeb.on("/api/diagnostics",HTTP_GET,diagnosticsApi);
+    portalWeb.on("/control/firmware",HTTP_POST,webUploadFinish,webUpload);
+    portalWeb.on("/save",HTTP_POST,portalSave);
+    portalWeb.on("/scan",HTTP_GET,portalScan);
+    portalWeb.on("/setup-status",HTTP_GET,portalSetupStatus);
+    portalWeb.on("/ota",HTTP_POST,portalOta);
+    portalWeb.on("/web-init",HTTP_POST,portalWebInit);
+    portalWeb.on("/control/password",HTTP_POST,controlPassword);
+    portalWeb.on("/close",HTTP_POST,[]() {
+        if (!portalAuthorized()) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+        portalWeb.send(200,"text/plain; charset=utf-8","Hotspot wird geschlossen.");
+        portalCloseRequested=true;
+    });
+    portalWeb.onNotFound([]() {
+        if (portalWeb.client().localIP()!=WiFi.softAPIP()) {
+            portalWeb.send(404,"text/plain","Not found");
+            return;
+        }
+        portalWeb.sendHeader("Location","http://192.168.4.1/",true);
+        portalWeb.send(302,"text/plain","");
+    });
+    routesReady=true;
+    }
+    if (!webStarted) {
+        const char* headers[]={"X-CSRF-Token"};
+        portalWeb.collectHeaders(headers,1);
+        portalWeb.begin();
+        webStarted=true;
+    }
+}
+void startPortal(bool privatePassword) {
+    if (portalActive) return;
+    WiFi.persistent(false);
+    if (!WiFi.mode(WIFI_AP_STA)) { Serial.println("Cannot enable setup AP"); return; }
+    char name[24];
+    snprintf(name,sizeof(name),"Daum-Setup-%06lx",static_cast<unsigned long>(ESP.getEfuseMac() & 0xffffff));
+    portalName=name;
+    portalPassword=privatePassword ? randomHex(8) : String(kPortalPassword);
+    portalToken=randomHex(16);
+    if (!WiFi.softAP(portalName.c_str(),portalPassword.c_str(),1,false,1)) {
+        Serial.println("Cannot start setup AP");
+        WiFi.mode(wifiEnabled ? WIFI_STA : WIFI_OFF);
+        portalPassword=""; portalToken="";
+        return;
+    }
+    portalActive=true;
+    portalStarted=millis();
+    portalCloseRequested=false;
+    setupState="idle"; scanResult=""; scanRunning=false;
+    webInitializedInPortal=false; webInitCloseSince=0;
+    portalDns.start(53,"*",WiFi.softAPIP());
+    ensureWebServer();
+    if (privatePassword) Serial.println("Setup AP opened from web control (10 min)");
+    else Serial.printf("Setup AP: %s  Passwort: %s  URL: http://192.168.4.1/ (10 min)\n",
+                       portalName.c_str(),portalPassword.c_str());
+}
+void servicePortal() {
+    const bool lanAvailable=wifiEnabled && WiFi.status()==WL_CONNECTED;
+    static bool clockStarted=false;
+    if (lanAvailable && !clockStarted) {
+        configTzTime("CET-1CEST,M3.5.0,M10.5.0/3","at.pool.ntp.org","pool.ntp.org");
+        clockStarted=true;
+    }
+    if (!portalActive && !lanAvailable) {
+        if (webStarted) { portalWeb.stop(); webStarted=false; }
+        return;
+    }
+    ensureWebServer();
+    if (portalActive) {
+        serviceProvisioning();
+        portalDns.processNextRequest();
+    }
+    portalWeb.handleClient();
+    if (portalActive && setupState=="connected") {
+        if (WiFi.status()!=WL_CONNECTED) setupState="failed";
+        else if (webPassword.length()>=12 && !webInitializedInPortal &&
+                 uint32_t(millis()-connectedAt)>=15000)
+            portalCloseRequested=true;
+    }
+    if (portalActive && webInitializedInPortal) {
+        if (wifiEnabled && WiFi.status()==WL_CONNECTED) {
+            if (!webInitCloseSince) webInitCloseSince=millis();
+            else if (uint32_t(millis()-webInitCloseSince)>=15000) portalCloseRequested=true;
+        } else webInitCloseSince=0;
+    }
+    if (portalActive && (portalCloseRequested || uint32_t(millis()-portalStarted)>=kPortalDurationMs))
+        stopPortal();
+}
+bool handlePortalCommand(const char* line) {
+    if (strcmp(line,"portal on")==0) { startPortal(); return true; }
+    if (strcmp(line,"portal off")==0) { stopPortal(); return true; }
+    if (strcmp(line,"portal info")==0) {
+        if (portalActive)
+            Serial.printf("Setup AP: %s  Passwort: %s  URL: http://192.168.4.1/\n",
+                          portalName.c_str(),portalPassword.c_str());
+        else Serial.println("Setup portal inactive");
+        return true;
+    }
+    if (strcmp(line,"wifi off")==0) stopPortal();
+    return false;
+}
+}  // namespace
+
+
+

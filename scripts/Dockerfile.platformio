@@ -1,0 +1,4 @@
+FROM python:3.11-slim
+RUN pip install --no-cache-dir platformio==6.2.0
+ENV PLATFORMIO_SETTING_ENABLE_TELEMETRY=no
+WORKDIR /project

@@ -1,0 +1,78 @@
+#pragma once
+
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include "cycling_power.h"
+#include "crank_estimator.h"
+#include "daum_classic.h"
+#include "ftms_ble.h"
+
+namespace {
+NimBLECharacteristic* powerMeasurement = nullptr;
+CrankEstimator crankEstimator;
+
+void beginPowerBle() {
+    NimBLEDevice::init("Daum 8008 TRS");
+    NimBLEDevice::setSecurityAuth(false, false, true);
+    NimBLEServer* server = NimBLEDevice::createServer();
+    server->advertiseOnDisconnect(false); // Peer callbacks manage advertising.
+    beginFtms(server);
+    NimBLEService* service = server->createService("1818");
+    powerMeasurement = service->createCharacteristic("2A63", NIMBLE_PROPERTY::NOTIFY);
+    auto* feature = service->createCharacteristic("2A65", NIMBLE_PROPERTY::READ);
+    const uint8_t features[] = {0x08, 0x00, 0x00, 0x00};
+    feature->setValue(features, sizeof(features));
+    auto* location = service->createCharacteristic("2A5D", NIMBLE_PROPERTY::READ);
+    const uint8_t sensorLocation = 0x00;
+    location->setValue(&sensorLocation, 1);
+    service->start();
+    NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
+    advertising->addServiceUUID("1818");
+    advertising->addServiceUUID("1826");
+    // FTMS specification section 3.1: available indoor bike.
+    const uint8_t ftmsAdvertisingData[] = {0x01, 0x20, 0x00};
+    const bool ftmsAdvertised=advertising->setServiceData(
+        NimBLEUUID("1826"), ftmsAdvertisingData, sizeof(ftmsAdvertisingData));
+    // Put the name in the primary advertisement for scanners that omit scan responses.
+    const bool nameAdvertised=advertising->setName("Daum 8008 TRS");
+    advertising->enableScanResponse(true);
+    const bool started=advertising->start();
+    Serial.printf("BLE advertising start=%u CPS=1818 FTMS=1826 serviceData=%u name=%u\n", started, ftmsAdvertised, nameAdvertised);
+}
+
+void printBleAdvertisement() {
+    const auto payload=NimBLEDevice::getAdvertising()->getAdvertisementData().getPayload();
+    Serial.printf("BLE advertisement (%u bytes):", unsigned(payload.size()));
+    for (const uint8_t byte : payload) Serial.printf(" %02X", byte);
+    Serial.println();
+}
+
+void serviceBleAdvertising() {
+    static uint32_t lastAttempt=0;
+    const uint32_t now=millis();
+    if (uint32_t(now-lastAttempt)<3000) return;
+    lastAttempt=now;
+    auto* server=NimBLEDevice::getServer();
+    auto* advertising=NimBLEDevice::getAdvertising();
+    if (server->getConnectedCount()<kMaxBlePeers && !advertising->isAdvertising()) {
+        Serial.printf("BLE advertising retry=%u\n", advertising->start());
+    }
+}
+
+void invalidatePower() {
+    crankEstimator.breakContinuity();
+}
+
+void publishPower(const DaumRunData& data, uint32_t now) {
+    const uint8_t cadence = data.pedalling ? data.rpm : 0;
+    crankEstimator.update(cadence, now);
+    const CyclingPowerSample sample = {
+        static_cast<int16_t>(cadence ? data.watts : 0),
+        crankEstimator.revolutions(),
+        crankEstimator.eventTime()
+    };
+    const auto encoded = encodeCyclingPower(sample);
+    powerMeasurement->setValue(encoded.data(), encoded.size());
+    powerMeasurement->notify();
+}
+}  // namespace

@@ -1,0 +1,89 @@
+#pragma once
+// Internal module included within the application namespace.
+void controlAction() {
+    if (!controlAuthorized()) return;
+    if (!controlToken.length() || !portalWeb.hasArg("token") || portalWeb.arg("token")!=controlToken) {
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    const String action=portalWeb.arg("action");
+    if (action=="person-read" || action=="diagnostics-read") {
+        const bool ok=action=="person-read" ? requestDaumPersonData() : requestDaumDiagnostics();
+        if (!ok) {
+            const char* reason=diagnosticBlockReason();
+            portalWeb.send(409,"text/plain; charset=utf-8",*reason ? reason : "Abfrage derzeit nicht möglich.");
+        } else portalWeb.send(202,"text/plain; charset=utf-8","Abfrage gestartet.");
+        return;
+    }
+    bool ok=false;
+    if (action=="serial-retry") ok=retryWebSerial();
+    else if (action=="ble-disconnect") {
+        unsigned handle=0;
+        if (parseUnsignedArg("handle",handle,65535)) {
+            auto* server=NimBLEDevice::getServer();
+            for (const auto peer:server->getPeerDevices()) {
+                if (peer!=handle) continue;
+                const auto address=server->getPeerInfoByHandle(peer).getAddress().toString();
+                if (portalWeb.arg("address")==address.c_str()) ok=server->disconnect(peer);
+                break;
+            }
+        }
+    } else if (action=="wifi-setup") {
+        startPortal(true);
+        ok=portalActive;
+    } else if (action=="wifi-close") {
+        if (portalActive && !wifiProvisioning) { portalCloseRequested=true; ok=true; }
+    } else if (action=="clock" || action=="clock-ntp" || action=="profile-name" ||
+               action=="profile-save" || action=="profile-apply" || action=="person-select") ok=settingsAction(action);
+    else if (action=="diagnostics") ok=requestDaumDiagnostics();
+    else if (action=="person-data") ok=requestDaumPersonData();
+    else if (action=="person-block") {
+        const String op=portalWeb.arg("blockOp"), block=portalWeb.arg("block");
+        bool valid=block.length()>=1 && block.length()<=2;
+        for (size_t i=0;i<block.length();++i) if (block[i]<'0' || block[i]>'9') valid=false;
+        if (valid && (op=="116" || op=="117") && block.toInt()<=15)
+            ok=requestDaumPersonBlock(op.toInt(),block.toInt());
+    } else if (action=="off") ok=setControlEnabled(false);
+    else if (portalWeb.arg("confirm")=="yes" && action=="on") ok=setControlEnabled(true);
+    else if (action=="program") {
+        const String value=portalWeb.arg("program");
+        bool valid=value.length()>=1 && value.length()<=2;
+        for (size_t i=0; i<value.length(); ++i)
+            if (value[i]<'0' || value[i]>'9') valid=false;
+        if (valid) ok=queueProgram(value.toInt());
+    }
+    if (!ok) {
+        if (action=="profile-apply") {
+            portalWeb.send(409,"text/plain; charset=utf-8",
+                "Profil nicht übertragen. Personendaten erneut lesen, Werte prüfen und Training sowie FTMS-Steuerung beenden.");
+            return;
+        }
+        if (action=="diagnostics" || action=="person-data" || action=="person-block") {
+            const char* reason=diagnosticBlockReason();
+            if (*reason) { portalWeb.send(409,"text/plain; charset=utf-8",reason); return; }
+        }
+        portalWeb.send(409,"text/plain; charset=utf-8",
+            "Aktion nicht möglich. Status aktualisieren und Cockpit prüfen.");
+        return;
+    }
+    Serial.print("Web action: "); Serial.println(action);
+    portalWeb.sendHeader("Location", (action=="program") ? "/" : "/config",true);
+    portalWeb.send(303,"text/plain","");
+}
+void controlPassword() {
+    if (!controlAuthorized()) return;
+    if (!controlToken.length() || !portalWeb.hasArg("token") || portalWeb.arg("token")!=controlToken) {
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    if (!matchingWebPassword()) {
+        portalWeb.send(400,"text/plain; charset=utf-8",
+            "Passwörter müssen übereinstimmen und 12 bis 64 Bytes lang sein.");
+        return;
+    }
+    if (!saveWebPassword(portalWeb.arg("password"))) {
+        portalWeb.send(500,"text/plain","NVS write failed"); return;
+    }
+    controlToken="";
+    portalWeb.send(200,"text/html; charset=utf-8",
+        "<meta charset='utf-8'><p>Passwort geändert. Bei der nächsten Anmeldung das neue Passwort verwenden.</p><a href='/control'>Zur Steuerung</a>");
+}
+

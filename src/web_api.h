@@ -1,0 +1,273 @@
+#pragma once
+// Internal module included within the application namespace.
+// Control is available only through the station IP, never through the setup AP.
+bool controlAuthorized() {
+    if (!wifiEnabled || WiFi.status()!=WL_CONNECTED ||
+        portalWeb.client().localIP()!=WiFi.localIP() ||
+        portalWeb.hostHeader()!=WiFi.localIP().toString()) {
+        portalWeb.send(403,"text/plain","Forbidden");
+        return false;
+    }
+    portalWeb.sendHeader("Cache-Control","no-store");
+    if (webPassword.length()<12) {
+        portalWeb.send(503,"text/plain; charset=utf-8",
+            "Web-Passwort einmalig per USB mit web pass <Passwort> setzen.");
+        return false;
+    }
+    if (!portalWeb.authenticate("daum",webPassword.c_str())) {
+        portalWeb.requestAuthentication(BASIC_AUTH,"Daum Steuerung");
+        return false;
+    }
+    return true;
+}
+// Live training values are available only to authenticated LAN clients.
+void liveStatusApi() {
+    if (!controlAuthorized()) return;
+    const auto live=webLiveStatus();
+    auto* server=NimBLEDevice::getServer();
+    String body=F("{\"fresh\":");
+    body+=live.fresh ? "true" : "false";
+    body+=F(",\"watts\":"); body+=live.fresh ? String(live.watts) : "null";
+    body+=F(",\"rpm\":"); body+=live.fresh ? String(live.rpm) : "null";
+    body+=F(",\"pulse\":"); body+=live.fresh && live.pulse ? String(live.pulse) : "null";
+    body+=F(",\"speed\":"); body+=live.fresh ? String(live.speed) : "null";
+    body+=F(",\"ageMs\":"); body+=live.fresh ? String(live.ageMs) : "null";
+    loadProfiles();
+    body+=F(",\"chipTemp\":"); body+=isfinite(chipTemperature) ? String(chipTemperature,1) : "null";
+    body+=F(",\"personLabel\":");
+    body+=jsonString(live.fresh && live.run.person>=1 && live.run.person<=4 ?
+                    personNames[live.run.person-1] : String(""));
+    body+=F(",\"settingState\":"); body+=jsonString(settingState);
+    const auto control=webControlStatus();
+    body+=F(",\"programName\":\""); body+=control.fresh ? daumProgram(control.program).name : "—";
+    body+=F("\",\"programMark\":"); body+=jsonString(control.fresh ? (*daumProgramMark(control.program) ? String(daumProgramMark(control.program)) : String(control.program)) : String(""));
+    body+=F(",\"programState\":\""); body+=control.state;
+    body+=F("\",\"canSelectProgram\":");
+    body+=control.fresh && !control.pedalling && !control.busy ? "true" : "false";
+    body+=F(",\"run\":");
+    if (!live.fresh) body+="null";
+    else {
+        const auto& r=live.run;
+        body+=F("{\"gear\":"); body+=String(r.gear);
+        body+=F(",\"distance\":"); body+=String(r.distanceDeciKm);
+        body+=F(",\"seconds\":"); body+=String(r.elapsedSeconds);
+        body+=F(",\"person\":"); body+=String(r.person);
+        body+=F(",\"energy\":"); body+=String(r.energy100J);
+        body+=F(",\"realEnergy\":"); body+=r.hasRealEnergy ? String(r.realEnergy100J) : "null";
+        body+=F(",\"pulseState\":"); body+=String(r.pulseState);
+        body+="}";
+    }
+    const auto serial=webSerialStatus();
+    body+=F(",\"serial\":{\"enabled\":"); body+=serial.enabled ? "true" : "false";
+    body+=F(",\"active\":"); body+=serial.active ? "true" : "false";
+    body+=F(",\"discovered\":"); body+=serial.discovered ? "true" : "false";
+    body+=F(",\"runAgeMs\":"); body+=serial.hasRun ? String(serial.runAgeMs) : "null";
+    body+=F(",\"errorAgeMs\":"); body+=serial.hasError ? String(serial.errorAgeMs) : "null";
+    body+=F(",\"errors\":"); body+=String(serial.errorCount);
+    body+=F(",\"error\":"); body+=jsonString(serial.error);
+    body+=F(",\"frame\":"); body+=jsonString(serial.frame);
+    body+="}";
+    body+=F(",\"ble\":{\"controlled\":"); body+=control.owner ? "true" : "false";
+    body+=F(",\"peers\":[");
+    const auto peers=server->getPeerDevices();
+    for (size_t i=0;i<peers.size();++i) {
+        if (i) body+=",";
+        const uint16_t handle=peers[i];
+        const auto info=server->getPeerInfoByHandle(handle);
+        const auto addr=info.getAddress().toString();
+        body+=F("{\"handle\":"); body+=String(handle);
+        body+=F(",\"address\":"); body+=jsonString(String(addr.c_str()));
+        body+=F(",\"controlling\":"); body+=webPeerControls(handle) ? "true" : "false";
+        body+="}";
+    }
+    body+=F("],\"advertising\":");
+    body+=NimBLEDevice::getAdvertising()->isAdvertising() ? "true" : "false";
+    body+=F(",\"connected\":"); body+=String(server->getConnectedCount());
+    body+=F(",\"capacity\":"); body+=String(kMaxBlePeers);
+    body+=F(",\"connects\":"); body+=String(bleConnects.load());
+    const uint32_t disconnects=bleDisconnects.load();
+    body+=F(",\"disconnects\":"); body+=String(disconnects);
+    body+=F(",\"lastDisconnectReason\":");
+    body+=disconnects ? String(bleDisconnectReason.load()) : "null";
+    body+=F(",\"history\":[");
+    for (size_t i=0;i<bleHistoryCount;++i) {
+        if (i) body+=",";
+        const auto& event=bleHistory[i];
+        body+=F("{\"reason\":"); body+=String(event.reason);
+        body+=F(",\"text\":\""); body+=bleDisconnectText(event.reason);
+        body+=F("\",\"epoch\":"); body+=String(uint32_t(bleEventEpoch(event)));
+        body+=F(",\"uptimeSeconds\":"); body+=String(uint32_t(event.uptimeMs/1000));
+        body+="}";
+    }
+    body+=F("],\"dropped\":"); body+=String(bleHistoryDropped.load());
+    body+="}";
+    body+=F(",\"firmware\":{\"version\":\""); body+=kFirmwareVersion;
+    body+=F("\",\"build\":\""); body+=kFirmwareBuild; body+=F("\"}}");
+    portalWeb.send(200,"application/json",body);
+}
+
+bool webUploadAuthorized() {
+    return wifiEnabled && WiFi.status()==WL_CONNECTED &&
+        portalWeb.client().localIP()==WiFi.localIP() &&
+        portalWeb.hostHeader()==WiFi.localIP().toString() &&
+        webPassword.length()>=12 && portalWeb.authenticate("daum",webPassword.c_str()) &&
+        controlToken.length() && portalWeb.hasHeader("X-CSRF-Token") &&
+        portalWeb.header("X-CSRF-Token")==controlToken;
+}
+bool webUploadStarted=false, webUploadStopped=false, webUploadReceived=false;
+int webUploadResult=400;
+void cancelWebUpload() {
+    if (webUploadStarted) { Update.abort(); webUploadStarted=false; }
+    webUploadReceived=false;
+    if (webUploadStopped) {
+        otaUpdating=false;
+        resumeAfterWebUpdate();
+        webUploadStopped=false;
+    }
+}
+void webUpload() {
+    HTTPUpload& upload=portalWeb.upload();
+    if (webUploadReceived) {
+        // A second file or an interrupted multipart request must not be committed.
+        if (upload.status==UPLOAD_FILE_START || upload.status==UPLOAD_FILE_ABORTED) {
+            webUploadResult=400;
+            cancelWebUpload();
+        }
+        return;
+    }
+    if (upload.status==UPLOAD_FILE_START) {
+        webUploadResult=403;
+        if (!webUploadAuthorized()) return;
+        const auto st=webControlStatus();
+        if (otaUpdating || st.owner || st.busy || (st.fresh && st.pedalling)) {
+            webUploadResult=409; return;
+        }
+        String filename=upload.filename;
+        filename.toLowerCase();
+        if (!filename.endsWith(".bin")) { webUploadResult=400; return; }
+        webUploadResult=100; // Authorized, waiting for the first image bytes.
+    } else if (upload.status==UPLOAD_FILE_WRITE && webUploadResult==100) {
+        if (!upload.currentSize) return;
+        if (!webUploadStarted) {
+            if (upload.buf[0]!=0xe9) { webUploadResult=400; return; }
+            if (!Update.begin(UPDATE_SIZE_UNKNOWN,U_FLASH)) { webUploadResult=500; return; }
+            webUploadStarted=true;
+            otaUpdating=true;
+            stopForWebUpdate();
+            webUploadStopped=true;
+        }
+        if (Update.write(upload.buf,upload.currentSize)!=upload.currentSize) {
+            webUploadResult=500;
+            cancelWebUpload();
+        }
+    } else if (upload.status==UPLOAD_FILE_END) {
+        if (webUploadResult==100 && webUploadStarted) webUploadReceived=true;
+        else {
+            if (webUploadResult==100) webUploadResult=400;
+            cancelWebUpload();
+        }
+    } else if (upload.status==UPLOAD_FILE_ABORTED) {
+        webUploadResult=400;
+        cancelWebUpload();
+    }
+}
+void webUploadFinish() {
+    if (!controlAuthorized()) { cancelWebUpload(); return; }
+    if (!webUploadAuthorized()) {
+        cancelWebUpload();
+        portalWeb.send(403,"text/plain; charset=utf-8","Ungültige Anmeldung oder CSRF-Token.");
+        return;
+    }
+    if (webUploadResult==100 && webUploadStarted && webUploadReceived) {
+        if (Update.end(true)) {
+            webUploadStarted=false;
+            webUploadResult=200;
+        } else webUploadResult=500;
+    }
+    const bool success=webUploadResult==200;
+    const int result=webUploadResult==100 ? 400 : webUploadResult;
+    if (!success) cancelWebUpload();
+    webUploadReceived=false;
+    webUploadResult=400;
+    portalWeb.send(success ? 200 : result, "text/plain; charset=utf-8",
+        success ? "Firmware geprüft. Neustart läuft." :
+        result==409 ? "Training beenden und Trainings-App trennen." :
+        result==403 ? "Upload nicht erlaubt." : "Upload fehlgeschlagen. Firmware-Datei prüfen.");
+    if (success) { delay(300); ESP.restart(); }
+}
+String diagnosticHex(const uint8_t* bytes, size_t count) {
+    String out;
+    char pair[4];
+    for (size_t i=0; i<count; ++i) {
+        snprintf(pair,sizeof(pair),"%02X",bytes[i]);
+        if (i) out+=" ";
+        out+=pair;
+    }
+    return out;
+}
+void diagnosticsApi() {
+    if (!controlAuthorized()) return;
+    const auto* d=webDiagnostics();
+    const auto live=webLiveStatus();
+    String body=F("{\"busy\":");
+    body+=webDiagnosticsBusy() ? "true" : "false";
+    body+=F(",\"readReason\":"); body+=jsonString(String(diagnosticBlockReason()));
+    body+=F(",\"version\":");
+    body+=d[0].size==3 ? String(d[0].bytes[2]) : "null";
+    body+=F(",\"serial\":\"");
+    if (d[1].size==11) body+=diagnosticHex(d[1].bytes+2,8);
+    body+=F("\",\"type\":");
+    body+=d[1].size==11 ? String(d[1].bytes[10]) : "null";
+    body+=F(",\"temperature\":");
+    if (d[2].size==4) {
+        const int raw=(int(d[2].bytes[2])<<8)|d[2].bytes[3];
+        const float temp=(raw-2692)/10.0f;
+        body+=temp>=-20 && temp<=100 ? String(temp,1) : "null";
+    } else body+="null";
+    body+=F(",\"language\":"); body+=d[3].size==3 ? String(d[3].bytes[2]) : "null";
+    body+=F(",\"time\":\"");
+    if (d[4].size==5 && d[4].bytes[2]<60 && d[4].bytes[3]<60 && d[4].bytes[4]<24) {
+        char value[12]; snprintf(value,sizeof(value),"%02u:%02u:%02u",
+            d[4].bytes[4],d[4].bytes[3],d[4].bytes[2]); body+=value;
+    }
+    body+=F("\",\"date\":\"");
+    if (d[5].size==5 && d[5].bytes[2]>=1 && d[5].bytes[2]<=31 &&
+        d[5].bytes[3]>=1 && d[5].bytes[3]<=12 && d[5].bytes[4]<=99) {
+        char value[16]; snprintf(value,sizeof(value),"%02u.%02u.%04u",
+            d[5].bytes[2],d[5].bytes[3],2000+unsigned(d[5].bytes[4])); body+=value;
+    }
+    body+=F("\",\"personBlock\":\"");
+    const auto& person=webPersonBlock();
+    if (person.size==19 && live.fresh && live.run.person==webPersonBlockId())
+        body+=diagnosticHex(person.bytes+3,16);
+    body+=F("\",\"block\":"); body+=String(webPersonBlockNumber());
+    body+=F(",\"blockOp\":"); body+=String(webPersonBlockOp());
+    body+=F(",\"person\":"); body+=live.fresh ? String(live.run.person) : "null";
+    body+=F(",\"personData\":\"");
+    const bool samePerson=live.fresh && live.run.person==webPersonDataId();
+    if (samePerson && webPersonDataMask()==63) {
+        const auto* bytes=webPersonData();
+        for (unsigned i=0;i<6;++i) {
+            if (i) body+=" ";
+            body+=diagnosticHex(bytes+16*i,16);
+        }
+    }
+    body+=F("\",\"personProgram\":");
+    if (samePerson && webPersonDataMask()==63) {
+        const unsigned n=webPersonData()[1];
+        body+=F("{\"name\":"); body+=jsonString(String(daumProgram(n).name));
+        body+=F(",\"mark\":"); body+=jsonString(String(daumProgramMark(n)));
+        body+=F(",\"number\":"); body+=String(n); body+="}";
+    } else body+="null";
+    body+=F(",\"personMask\":"); body+=samePerson ? String(webPersonDataMask()) : "0";
+    body+=F(",\"attempted\":[");
+    for (unsigned i=0;i<6;++i) {
+        if (i) body+=",";
+        body+=d[i].attempted ? "true" : "false";
+    }
+    body+=F("]}");
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(200,"application/json",body);
+}
+
+

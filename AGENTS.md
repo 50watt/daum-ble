@@ -1,0 +1,19 @@
+# Projektregeln
+
+- Zielhardware sind M5Stack AtomS3 Lite (ESP32-S3) und LEOTRO RS232 (ESP32-C3 V1.1).
+- Arduino und NimBLE-Arduino verwenden. Abhängigkeiten in platformio.ini pflegen.
+- BLE-Daten nach Bluetooth SIG Cycling Power Service kodieren.
+- Änderungen klein halten und mit `pio run` prüfen.
+- RS232 erst nach verifizierter Belegung und Protokollanalyse ergänzen.
+- Hardwaretests und Build-Ergebnisse getrennt dokumentieren. Keine Zugangsdaten einchecken.
+- Elektrische Beschaltung vor Anschluss prüfen. Schreibbefehle nur nach expliziter Bedienung, mit gültigen Cockpit-Daten und im Stillstand senden.
+- LEOTRO: nur gültige Run-Daten per BLE veröffentlichen. Keine veralteten Messwerte wiederholen.
+- Kurbelereignisse sind aus der Drehzahl geschätzt. Tests für Zeitüberlauf und Unterbrechungen erhalten.
+- FTMS ist im manuellen Programm freigegeben. Nur ein Client darf steuern. Hardwaretests für Schreibbefehle separat dokumentieren.
+- Nur tatsächlich implementierte FTMS-Funktionen bewerben.
+- BLE unterstützt zwei Clients. FTMS-Steuerung bleibt exklusiv.
+- Zugangsdaten lokal per USB oder über den zeitlich begrenzten Setup-Hotspot provisionieren.
+- Setup-Hotspot zeitlich begrenzen und Zugangsdaten ausschließlich lokal speichern.
+- Web-Steuerung und Passwortänderung nur am lokalen WLAN mit separater Authentifizierung und CSRF-Schutz.
+- Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Vor Uhr-/Personenänderungen darf kein FTMS-Client steuern. Keine automatische Startsequenz.
+
