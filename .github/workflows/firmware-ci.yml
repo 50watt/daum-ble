@@ -1,0 +1,86 @@
+name: Firmware CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run C++ and JavaScript tests
+        shell: bash
+        run: |
+          g++ --version
+          node --version
+          for source in tests/test_*.cpp; do
+            echo "Testing $source"
+            binary="$RUNNER_TEMP/$(basename "$source" .cpp)"
+            g++ -std=c++17 -Wall -Wextra -Werror -Iinclude "$source" -o "$binary"
+            "$binary"
+          done
+          node tests/test_person_layout.cjs
+
+  firmware:
+    name: Build (${{ matrix.pio-env }})
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pio-env: [leotro-c3, atoms3-lite]
+    env:
+      PIO_ENV: ${{ matrix.pio-env }}
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      - name: Build firmware
+        run: pio run -e "$PIO_ENV"
+      - name: Collect firmware and build metadata
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          build_dir=".pio/build/$PIO_ENV"
+          output_dir="dist/$PIO_ENV"
+          mkdir -p "$output_dir"
+          for file in firmware.bin bootloader.bin partitions.bin; do
+            test -s "$build_dir/$file"
+            cp "$build_dir/$file" "$output_dir/"
+          done
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$boot_app0"
+          cp "$boot_app0" "$output_dir/"
+          {
+            printf 'git_commit=%s\nplatformio_environment=%s\n' "$GITHUB_SHA" "$PIO_ENV"
+            grep '^constexpr char kFirmwareVersion' include/firmware_version.h
+            python --version
+            pio --version
+            pio pkg list -e "$PIO_ENV"
+          } > "$output_dir/build-info.txt"
+          (cd "$output_dir" && sha256sum *.bin build-info.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: daum-ble-${{ matrix.pio-env }}-${{ github.sha }}
+          path: dist/${{ matrix.pio-env }}/
+          if-no-files-found: error
+          retention-days: 14

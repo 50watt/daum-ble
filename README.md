@@ -515,6 +515,21 @@ Der Leistungsverlauf auf der Trainingsseite zeigt bis zu fünf Minuten der
 während des Seitenbesuchs empfangenen Werte. Er wird im Browser gehalten und
 stellt keinen aus dem Cockpit ausgelesenen Programmverlauf dar.
 
+## Automatisierte Builds (GitHub Actions)
+
+[![Firmware CI](https://github.com/50watt/daum-ble/actions/workflows/firmware-ci.yml/badge.svg)](https://github.com/50watt/daum-ble/actions/workflows/firmware-ci.yml)
+
+Der Workflow prüft alle Hosttests (C++17 und JavaScript) und baut beide
+PlatformIO-Umgebungen `leotro-c3` und `atoms3-lite`. Bei erfolgreichen
+Builds aus `main` sind die beiden getrennten Firmware-Artefakte unter
+[Actions](https://github.com/50watt/daum-ble/actions) für 14 Tage verfügbar.
+Sie enthalten Firmware, Bootloader, Partitionstabelle, `boot_app0.bin`,
+Commit-/Paketinformationen und SHA-256-Prüfsummen. Die Board-Varianten nicht
+verwechseln. Die Artefakte sind Entwicklungsbuilds, keine freigegebenen Releases
+oder ein fertiger USB-Web-Flasher. Hardwaretests sind separat erforderlich.
+Die Build-Zeit wird in die Firmware kompiliert, daher müssen wiederholte Builds
+nicht byteidentisch sein.
+
 ## Lizenz
 
 Der eigene Projektcode steht unter der [MIT-Lizenz](LICENSE). Externe Bibliotheken und referenzierte Projekte unterliegen ihren jeweiligen Lizenzen.
