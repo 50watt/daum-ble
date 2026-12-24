@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>DAUM Connect – USB-Installer</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.1.0/dist/web/install-button.js?module"></script>
+  <script type="module" src="build.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="brand" href="./">DAUM<span>CONNECT</span></a>
+      <a class="source" href="https://github.com/50watt/daum-ble">Quellcode ↗</a>
+    </header>
+    <section class="intro">
+      <p class="eyebrow">Daum 8008 TRS · LEOTRO ESP32-C3 RS232 V1.1</p>
+      <h1>Dein Ergometer.<br>Jetzt verbunden.</h1>
+      <p>Installiere die Firmware für die Bluetooth- und WLAN-Brücke direkt über USB.</p>
+      <p class="build" id="build-status">Firmwarestand wird geladen …</p>
+      <p class="notice">Entwicklungsstand – der vollständige Installationsablauf am realen Board ist noch nicht geprüft.</p>
+    </section>
+    <section class="card">
+      <h2>1. Firmware installieren</h2>
+      <ol>
+        <li>Training beenden, Ergometer ausschalten und den Adapter vom Cockpit trennen.</li>
+        <li>Den LEOTRO per USB-Datenkabel am Computer anschließen.</li>
+        <li>Chrome oder Edge öffnen und den USB-Port auswählen.</li>
+      </ol>
+      <p class="warning">Nur für dieses Board. Eine Neuinstallation kann WLAN, Passwörter und Profile auf dem Dongle löschen. Für bestehende Installationen das lokale Web-Update bevorzugen.</p>
+      <esp-web-install-button manifest="manifest.json" id="installer" hidden>
+        <button slot="activate" class="button">Firmware installieren</button>
+        <p slot="unsupported" class="warning">Dieser Browser unterstützt kein Web Serial. Bitte Chrome oder Edge auf einem Computer verwenden.</p>
+        <p slot="not-allowed" class="warning">Web Serial benötigt eine sichere HTTPS-Verbindung.</p>
+      </esp-web-install-button>
+      <p id="install-error" role="status">Installer wird geladen …</p>
+    </section>
+    <section class="card">
+      <h2>2. WLAN einrichten</h2>
+      <p>Nach dem Flashen den Installationsdialog schließen und den Adapter per USB angeschlossen lassen. Auf der nächsten Seite wird das persönliche Setup-Passwort angezeigt.</p>
+      <a class="button secondary" href="setup.html">Zum WLAN-Setup</a>
+    </section>
+    <footer><a href="firmware/SHA256SUMS">SHA-256</a> · <a href="firmware/build-info.txt">Build-Informationen</a> · <a href="https://github.com/50watt/daum-ble/issues">Feedback</a></footer>
+  </main>
+</body>
+</html>

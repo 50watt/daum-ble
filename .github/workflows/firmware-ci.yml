@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: firmware-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   host-tests:
     name: Host tests
@@ -31,6 +35,8 @@ jobs:
             "$binary"
           done
           node tests/test_person_layout.cjs
+          node tests/test_web_flasher.mjs
+          node --check web-flasher/build.mjs
 
   firmware:
     name: Build (${{ matrix.pio-env }})
@@ -84,3 +90,51 @@ jobs:
           path: dist/${{ matrix.pio-env }}/
           if-no-files-found: error
           retention-days: 14
+
+  prepare-pages:
+    name: Prepare USB web flasher
+    permissions:
+      contents: read
+      pages: read
+    needs: firmware
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Download LEOTRO build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: daum-ble-leotro-c3-${{ github.sha }}
+          path: firmware-artifact
+      - name: Verify and prepare site
+        run: |
+          (cd firmware-artifact && sha256sum -c SHA256SUMS)
+          python3 scripts/prepare_web_flasher.py firmware-artifact site
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+
+  deploy-pages:
+    name: Publish USB web flasher
+    needs: prepare-pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>DAUM Connect – WLAN-Setup</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="setup.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><a class="brand" href="./">DAUM<span>CONNECT</span></a><a class="source" href="./">USB-Installer</a></header>
+    <section class="intro">
+      <p class="eyebrow">Ersteinrichtung</p>
+      <h1>Mit dem Dongle verbinden.</h1>
+      <p>USB angeschlossen lassen, den Flash-Dialog und andere serielle Monitore schließen. Das Passwort wird direkt vom Dongle gelesen und nur auf dieser Seite angezeigt.</p>
+    </section>
+    <section class="card">
+      <h2>Setup-Hotspot</h2>
+      <button id="read-setup" class="button">Setup-Passwort anzeigen</button>
+      <p id="serial-status" role="status" aria-live="polite"></p>
+      <div id="credentials" class="credentials" hidden>
+        <dl><dt>WLAN-Name</dt><dd id="ssid"></dd><dt>Passwort</dt><dd id="password"></dd></dl>
+        <button id="hide" class="button secondary">Passwort ausblenden</button>
+      </div>
+      <p>Der Dongle erzeugt bei jeder Öffnung ein zufälliges Passwort. Der Hotspot schließt spätestens nach zehn Minuten. Bei Bedarf hier erneut öffnen.</p>
+    </section>
+    <section class="card">
+      <h2>Heim-WLAN auswählen</h2>
+      <ol>
+        <li>Am iPad oder Computer in den WLAN-Einstellungen mit dem angezeigten Hotspot verbinden.</li>
+        <li><a href="http://192.168.4.1/" target="_blank" rel="noopener noreferrer">192.168.4.1</a> im Browser öffnen.</li>
+        <li>Das 2,4-GHz-Heim-WLAN und das eigene Web-Passwort einrichten.</li>
+        <li>Zurück ins Heim-WLAN wechseln und die vom Dongle angezeigte IP öffnen.</li>
+      </ol>
+      <p class="notice">Die lokale Einrichtungsseite verwendet HTTP. Nur in einer vertrauenswürdigen Umgebung einrichten.</p>
+    </section>
+    <footer>Die Setup-Seite verwendet keine externen Skripte und sendet keine USB-Daten an einen Server.</footer>
+  </main>
+</body>
+</html>

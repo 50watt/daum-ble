@@ -4,6 +4,8 @@ PlatformIO-Firmware für den Daum 8008 TRS. Der LEOTRO ESP32-C3 RS232 V1.1 liest
 
 ## LEOTRO bauen und flashen
 
+**[USB-Web-Flasher öffnen](https://50watt.github.io/daum-ble/)** (Chrome oder Edge am Computer, LEOTRO ESP32-C3 RS232 V1.1, Entwicklungsstand). Für bestehende Installationen mit gespeicherten Einstellungen das lokale Web-Update bevorzugen.
+
 Im Projektordner
 
 ```sh
@@ -166,7 +168,7 @@ die Abfrage wieder aktivieren. USB bleibt der Wiederherstellungsweg.
 ## WLAN über den Setup-Hotspot einrichten
 
 Ohne gespeicherte WLAN-Konfiguration oder Web-Passwort öffnet der LEOTRO beim
-Start für zehn Minuten den Hotspot `Daum-Setup-XXXXXX`. Das Passwort lautet `Daum8008Setup`.
+Start für zehn Minuten den Hotspot `Daum-Setup-XXXXXX`. Bei jeder Öffnung wird ein zufälliges 16-stelliges Passwort erzeugt. Der Web-Flasher zeigt es nach dem Flashen über USB an.
 Mit `portal on` lässt sich der Hotspot im USB-Monitor erneut öffnen.
 `portal info` zeigt die Daten, `portal off` schließt ihn.
 
@@ -187,8 +189,7 @@ mit mindestens zwölf Zeichen gespeichert werden. Alternativ im USB-Monitor
 `ota pass DEIN_EIGENES_LANGES_PASSWORT` eingeben. OTA startet bei bestehender
 WLAN-Verbindung, sobald ein gültiges Passwort gespeichert ist.
 
-Der Hotspot ist zeitlich begrenzt. Das bekannte Setup-Passwort schützt nur
-eingeschränkt. Den Hotspot nur in vertrauenswürdiger Umgebung öffnen.
+Der Hotspot ist zeitlich begrenzt und erlaubt nur einen Client. Den Hotspot nur in vertrauenswürdiger Umgebung öffnen.
 Zugangsdaten werden im lokalen NVS gespeichert. Die Einrichtungsseite nutzt
 HTTP innerhalb des WLANs. Bildschirmaufnahmen der Einrichtung vertraulich
 behandeln.
@@ -226,12 +227,12 @@ Die Statusseite im Heimnetz bietet den Link „Steuerung“. Die Steuerung ist
 nur über die lokale WLAN-IP erreichbar und wird nach jedem Neustart
 deaktiviert. Fehlt das Web-Passwort, öffnet der LEOTRO beim Start automatisch den
 Setup-Hotspot `Daum-Setup-XXXXXX` für maximal zehn Minuten, auch bei bereits
-eingerichtetem Heim-WLAN. Mit `Daum8008Setup` verbinden und
+eingerichtetem Heim-WLAN. Mit dem über USB angezeigten zufälligen Passwort verbinden und
 `http://192.168.4.1/` in Safari öffnen. Unter „Web-Steuerung einrichten“
 ein eigenes Passwort zweimal eingeben und speichern. Es muss 12 bis 64 Bytes
 lang sein. Der Hotspot schließt 15 Sekunden nach erfolgreicher Einrichtung,
 sobald auch die Heim-WLAN-Verbindung besteht. Falls die Zeit abläuft,
-das Gerät neu starten. Der bekannte Hotspot-Schlüssel schützt nur begrenzt,
+das Gerät neu starten. Das Setup-Passwort wird bei jeder Öffnung zufällig gewählt,
 daher die Ersteinrichtung in einer vertrauenswürdigen Umgebung vornehmen.
 
 Der Benutzername im Browser lautet `daum`. Das Passwort kann später unter
@@ -525,10 +526,24 @@ Builds aus `main` sind die beiden getrennten Firmware-Artefakte unter
 [Actions](https://github.com/50watt/daum-ble/actions) für 14 Tage verfügbar.
 Sie enthalten Firmware, Bootloader, Partitionstabelle, `boot_app0.bin`,
 Commit-/Paketinformationen und SHA-256-Prüfsummen. Die Board-Varianten nicht
-verwechseln. Die Artefakte sind Entwicklungsbuilds, keine freigegebenen Releases
-oder ein fertiger USB-Web-Flasher. Hardwaretests sind separat erforderlich.
+verwechseln. Die Artefakte sind Entwicklungsbuilds, keine freigegebenen Releases.
+Hardwaretests sind separat erforderlich.
 Die Build-Zeit wird in die Firmware kompiliert, daher müssen wiederholte Builds
 nicht byteidentisch sein.
+
+## Version 0.6.10 – USB-Web-Flasher
+
+Der [Web-Flasher](https://50watt.github.io/daum-ble/) veröffentlicht erfolgreiche
+CI-Builds von `main` für den LEOTRO über GitHub Pages. ESP Web Tools installiert
+Bootloader, Partitionstabelle, Boot-App und Firmware getrennt per Web Serial.
+Das Setup-Passwort wird lokal über USB gelesen. Die separate Setup-Seite lädt
+keine externen Skripte und überträgt keine seriellen Daten. Sie öffnet bei Bedarf
+den Hotspot erneut. Den USB-Web-Flasher nur bei beendetem Training und vom
+Cockpit getrennt verwenden. Die Erstinstallation kann bestehende Einstellungen
+löschen, für Updates das lokale Web-Update verwenden. Der Browser muss Web
+Serial unterstützen (z.B. Chrome/Edge auf einem Computer). Die Einrichtung
+über den danach geöffneten Hotspot ist auch am iPad möglich. Der komplette
+Flash- und Setup-Ablauf muss am realen Board noch getestet werden.
 
 ## Lizenz
 

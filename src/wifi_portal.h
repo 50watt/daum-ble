@@ -17,7 +17,6 @@ uint32_t portalStarted=0;
 bool portalCloseRequested=false, webStarted=false;
 constexpr uint32_t kPortalDurationMs=10UL*60*1000;
 // Public setup password for easy entry. Portal is time-limited.
-constexpr char kPortalPassword[]="Daum8008Setup";
 
 struct WebControlStatus {
     bool enabled, fresh, pedalling, busy, owner;
@@ -65,7 +64,7 @@ extern const char* settingState;
 bool canWriteSettings();
 extern float chipTemperature;
 #include "person_profiles.h"
-void startPortal(bool privatePassword=false);
+void startPortal(bool fromWeb=false);
 bool webInitializedInPortal=false;
 uint32_t webInitCloseSince=0;
 
@@ -409,14 +408,15 @@ void ensureWebServer() {
         webStarted=true;
     }
 }
-void startPortal(bool privatePassword) {
+void startPortal(bool fromWeb) {
     if (portalActive) return;
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_AP_STA)) { Serial.println("Cannot enable setup AP"); return; }
     char name[24];
     snprintf(name,sizeof(name),"Daum-Setup-%06lx",static_cast<unsigned long>(ESP.getEfuseMac() & 0xffffff));
     portalName=name;
-    portalPassword=privatePassword ? randomHex(8) : String(kPortalPassword);
+    // WiFi radio is enabled above, so esp_random() has hardware entropy.
+    portalPassword=randomHex(8);
     portalToken=randomHex(16);
     if (!WiFi.softAP(portalName.c_str(),portalPassword.c_str(),1,false,1)) {
         Serial.println("Cannot start setup AP");
@@ -431,9 +431,8 @@ void startPortal(bool privatePassword) {
     webInitializedInPortal=false; webInitCloseSince=0;
     portalDns.start(53,"*",WiFi.softAPIP());
     ensureWebServer();
-    if (privatePassword) Serial.println("Setup AP opened from web control (10 min)");
-    else Serial.printf("Setup AP: %s  Passwort: %s  URL: http://192.168.4.1/ (10 min)\n",
-                       portalName.c_str(),portalPassword.c_str());
+    if (fromWeb) Serial.println("Setup AP opened from web control (10 min)");
+    else Serial.println("Setup AP opened (10 min). Use portal info over USB.");
 }
 void servicePortal() {
     const bool lanAvailable=wifiEnabled && WiFi.status()==WL_CONNECTED;
