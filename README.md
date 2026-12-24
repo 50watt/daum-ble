@@ -72,9 +72,9 @@ FTP ist eine individuelle Schätzung der über etwa eine Stunde aufrechterhaltba
 - **Apple Watch:** Einstellungen → Training → Radfahrleistung.
 - **iPhone:** Watch-App → Meine Watch → Training → Radfahrleistung.
 
-Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Sobald eine automatische Schätzung vorliegt, den angezeigten Wert in Watt übernehmen. Unter „Eigene“ lässt sich laut Apple auch eine bereits bekannte FTP manuell eingeben. Falls noch keine Schätzung verfügbar ist, können die vier Wattwerte direkt eingetragen werden. Die automatische Schätzung nicht durch einen erfundenen Wert ersetzen.
+Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watch geschätzte FTP lässt sich auch in der **Health-App auf dem iPhone** ansehen: in der Suche nach „Schwellenleistung“ suchen und den Radfahr-Datentyp öffnen. Den aktuellsten verfügbaren Wattwert übernehmen. Unter „Eigene“ lässt sich laut Apple auch eine bereits bekannte FTP manuell eingeben. Falls noch keine Schätzung verfügbar ist, können die vier Wattwerte direkt eingetragen werden. Die automatische Schätzung nicht durch einen erfundenen Wert ersetzen.
 
-[Apple-Anleitung: Radfahren mit der Apple Watch](https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos)
+[Apple-Anleitung: Radfahren mit der Apple Watch](https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos) · [Apple Watch Benutzerhandbuch (watchOS 10), FTP in der Health-App, S. 331](https://help.apple.com/pdf/watch/10/en_US/apple-watch-user-guide-watchos10.pdf#page=331)
 
 ### Fitness+-Modus (vier Leistungsstufen)
 
