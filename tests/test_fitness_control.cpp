@@ -1,0 +1,72 @@
+#include <cassert>
+#include <string>
+#include "daum_fitness.h"
+#include "daum_classic.h"
+
+// Compile the production fitness scheduler against a small deterministic
+// transport stub. The shared serial bus and BLE callbacks remain hardware/CI tests.
+using String=std::string;
+constexpr int kFitnessOwner=65536, WL_CONNECTED=3;
+int owner=-1, fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1;
+String fitnessTab, controlToken="configured";
+uint32_t fitnessSeen=0, now=100;
+const char* fitnessMessage="";
+bool wifiEnabled=true, ftmsAllowed=true, fresh=true, capable=true, nativeSlopeBlocked=false;
+bool diagnosticBusy=false, recovering=false, simulation=false, settings=false;
+int lastSimPower=-1, queuedProgram=-1, requestedProgram=-1;
+struct Wifi { int connection=WL_CONNECTED; int status() const { return connection; } } WiFi;
+DaumRunData latest{};
+daum::TrainingProfile trainingProfile{};
+daum::FitnessProfile fitnessProfiles[daum::maxPerson+1]{};
+enum class Request { None, Program, Control };
+Request pending=Request::None;
+struct Job { bool fitnessWeb=false; uint8_t op=0, wire[3]{}; size_t size=0; struct {int power=0;} cmd; } job;
+uint8_t address=0;
+struct WebFitnessStatus {
+    bool available, owns, occupied, busy, canSave;
+    int person, actual, rpm, confirmed, maximum;
+    const char* message;
+};
+void loadFitnessProfiles() {}
+bool freshRunData() { return fresh; }
+bool writeCapable() { return capable; }
+bool settingBusy() { return settings; }
+bool serialReady() { return pending==Request::None; }
+bool canWriteSettings() { return fresh && owner<0; }
+bool webFitnessActive() { return owner==kFitnessOwner; }
+uint32_t millis() { return now; }
+void releaseControl(const char* reason="released") {
+    owner=-1; fitnessTab=""; fitnessQueued=fitnessConfirmed=fitnessPerson=-1; fitnessMessage=reason;
+}
+unsigned sends=0;
+void sendControlJob() { ++sends; pending=Request::Control; }
+#include "../src/fitness_control.h"
+
+int main() {
+    latest.person=1; latest.program=0;
+    fitnessProfiles[1]=daum::fitnessFromFtp(140);
+    assert(webFitnessStatus("a").available);
+    owner=42; assert(!fitnessAcquire("a")); owner=-1;
+    assert(fitnessAcquire("a") && sends==0 && !fitnessAcquire("b"));
+    assert(!fitnessTarget("b",0,0) && !fitnessTarget("a",-1,5));
+    assert(fitnessTarget("a",1,0) && !fitnessTarget("a",2,0));
+    serviceFitness();
+    assert(sends==1 && job.fitnessWeb && job.wire[0]==0x51 && job.wire[2]==21);
+    assert(!fitnessTarget("a",2,0));
+    pending=Request::None; fitnessConfirmed=105;
+    trainingProfile.personalLimitW=110; trainingProfile.limitKnown=true;
+    assert(!fitnessTarget("a",3,0) && fitnessTarget("a",-1,5));
+    latest.person=2; serviceFitness();
+    assert(owner<0 && sends==1 && fitnessQueued<0);
+    latest.person=1;
+    assert(fitnessAcquire("a") && fitnessTarget("a",0,0));
+    WiFi.connection=0; serviceFitness(); assert(owner<0 && sends==1);
+    WiFi.connection=WL_CONNECTED; assert(fitnessAcquire("a"));
+    now+=59999; fitnessHeartbeat("b"); assert(fitnessSeen!=now);
+    now+=1; fitnessHeartbeat("a"); serviceFitness(); assert(owner<0);
+    assert(fitnessAcquire("a"));
+    now+=10000; fitnessHeartbeat("a"); assert(fitnessSeen==now);
+    assert(!fitnessRelease("b") && fitnessRelease("a"));
+    assert(fitnessAcquire("a")); controlToken.clear();
+    serviceFitness(); assert(owner<0);
+}

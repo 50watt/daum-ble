@@ -77,7 +77,8 @@ void liveStatusApi() {
     body+=F(",\"error\":"); body+=jsonString(serial.error);
     body+=F(",\"frame\":"); body+=jsonString(serial.frame);
     body+="}";
-    body+=F(",\"ble\":{\"controlled\":"); body+=control.owner ? "true" : "false";
+    body+=F(",\"ble\":{\"controlled\":"); body+=control.owner && !webFitnessActive() ? "true" : "false";
+    body+=F(",\"webControlled\":"); body+=webFitnessActive() ? "true" : "false";
     body+=F(",\"peers\":[");
     const auto peers=server->getPeerDevices();
     for (size_t i=0;i<peers.size();++i) {

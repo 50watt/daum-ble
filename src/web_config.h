@@ -140,7 +140,7 @@ async function refreshBle(){
   el('bleBadge').textContent=ble.advertising?'Advertising aktiv':'Advertising aus';
   el('bleBadge').classList.toggle('good',ble.advertising);
   el('bleClients').textContent=ble.connected+' / '+ble.capacity;
-  el('bleControl').textContent=ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
+  el('bleControl').textContent=ble.webControlled?'Fitness+-Steuerung aktiv':ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   const limits=data.ftmsLimits;
   el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
    'FTMS-Maximum '+limits.effectiveMaxW+' W · '+(limits.profileLimitW===null?(limits.retainedLimitW===null?'Personenlimit unbekannt':'letztes bestätigtes Limit '+limits.retainedLimitW+' W (Lesefehler)'):limits.profileLimitW===0?'Kein Personenlimit':'Personenlimit '+limits.profileLimitW+' W')+
@@ -148,7 +148,7 @@ async function refreshBle(){
   for(const [id,key,unit] of [['cfgWatts','watts',' W'],['cfgRpm','rpm',' U/min'],['cfgPulse','pulse',' bpm'],['cfgSpeed','speed',' km/h']])
    el(id).textContent=data[key]===null?'—':data[key]+unit;
   const serial=data.serial;
-  el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled;
+  el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
    !serial.discovered?'Cockpit-Adresse noch nicht erkannt':'Keine frischen RS232-Daten';

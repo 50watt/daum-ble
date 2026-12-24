@@ -1,0 +1,195 @@
+#pragma once
+// Authenticated LAN-only training panel. The page never writes merely by loading.
+void fitnessAction() {
+    if (!controlAuthorized()) return;
+    if (!controlToken.length() || portalWeb.arg("token")!=controlToken) {
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    const String tab=portalWeb.arg("tab"), action=portalWeb.arg("action");
+    bool validTab=tab.length()==32;
+    for (size_t i=0;i<tab.length();++i)
+        if (!((tab[i]>='0' && tab[i]<='9') || (tab[i]>='a' && tab[i]<='f'))) validTab=false;
+    if (!validTab) { portalWeb.send(400,"text/plain","Invalid session"); return; }
+    bool ok=false, preview=false;
+    daum::FitnessProfile calculated{};
+    if (action=="status") { fitnessHeartbeat(tab); ok=true; }
+    else if (action=="start") {
+        unsigned person=0;
+        const auto st=webFitnessStatus(tab);
+        ok=parseUnsignedArg("person",person,daum::maxPerson) &&
+            int(person)==st.person && fitnessAcquire(tab);
+    }
+    else if (action=="release") ok=fitnessRelease(tab);
+    else if (action=="stage") {
+        unsigned n=0;
+        ok=parseUnsignedArg("stage",n,3) && fitnessTarget(tab,int(n),0);
+    } else if (action=="minus" || action=="plus") {
+        ok=fitnessTarget(tab,-1,action=="minus" ? -5 : 5);
+    } else if (action=="calculate" || action=="save") {
+        const auto st=webFitnessStatus(tab);
+        unsigned person=0, ftp=0;
+        if (st.canSave && parseUnsignedArg("person",person,daum::maxPerson) &&
+            int(person)==st.person && parseUnsignedArg("ftp",ftp,daum::maxPowerW)) {
+            if (action=="calculate") {
+                calculated=daum::fitnessFromFtp(ftp,st.maximum);
+                preview=ok=daum::validFitnessProfile(calculated);
+            } else {
+                daum::FitnessProfile p{};
+                p.ftp=uint16_t(ftp);
+                ok=true;
+                for (unsigned i=0;i<4;++i) {
+                    unsigned w=0;
+                    const String key="w"+String(i);
+                    if (!parseUnsignedArg(key.c_str(),w,daum::maxPowerW)) ok=false;
+                    p.watts[i]=uint16_t(w);
+                }
+                ok=ok && saveFitnessProfile(person,p);
+            }
+        }
+    }
+    const auto st=webFitnessStatus(tab);
+    loadProfiles();
+    const auto profile=st.person>=0 ? fitnessProfiles[st.person] : daum::FitnessProfile{};
+    String label="—";
+    if (st.person==0) label="Gast";
+    else if (st.person>0) label=personNames[st.person-1].length() ?
+        personNames[st.person-1] : "Person "+String(st.person);
+    String body=F("{\"ok\":"); body+=ok ? "true" : "false";
+    body+=F(",\"available\":"); body+=st.available ? "true" : "false";
+    body+=F(",\"owns\":"); body+=st.owns ? "true" : "false";
+    body+=F(",\"occupied\":"); body+=st.occupied ? "true" : "false";
+    body+=F(",\"busy\":"); body+=st.busy ? "true" : "false";
+    body+=F(",\"canSave\":"); body+=st.canSave ? "true" : "false";
+    body+=F(",\"person\":"); body+=String(st.person);
+    body+=F(",\"name\":"); body+=jsonString(label);
+    body+=F(",\"actual\":"); body+=String(st.actual);
+    body+=F(",\"rpm\":"); body+=String(st.rpm);
+    body+=F(",\"confirmed\":"); body+=String(st.confirmed);
+    body+=F(",\"maximum\":"); body+=String(st.maximum);
+    body+=F(",\"ftp\":"); body+=String(profile.ftp);
+    body+=F(",\"configured\":"); body+=daum::validFitnessProfile(profile) ? "true" : "false";
+    body+=F(",\"watts\":[");
+    for (unsigned i=0;i<4;++i) { if (i) body+=","; body+=String(profile.watts[i]); }
+    body+="]";
+    if (preview) {
+        body+=F(",\"preview\":[");
+        for (unsigned i=0;i<4;++i) { if (i) body+=","; body+=String(calculated.watts[i]); }
+        body+="]";
+    }
+    body+=F(",\"message\":");
+    body+=jsonString(ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und Steuerung prüfen.");
+    body+="}";
+    portalWeb.send(ok ? 200 : 409,"application/json",body);
+}
+
+void fitnessPage() {
+    if (!controlAuthorized()) return;
+    if (!controlToken.length()) controlToken=randomHex(16);
+    const String tab=randomHex(16);
+    String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>Fitness+ · Daum Connect</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:12px;max-width:540px;font:16px system-ui;background:#131c28;color:#f5f7fb}
+a{color:#9bc9ff}header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:1.28rem;margin:0}p{margin:8px 0}.muted{color:#b4c0ce;font-size:.85rem}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.metric{background:#243244;border-radius:12px;padding:10px;text-align:center}.metric strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums}
+.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button,input{font:inherit;border:0;border-radius:10px;min-height:44px;padding:8px}
+button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disabled{opacity:.42;cursor:not-allowed}
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;color:#fff;gap:3px}
+.stage strong{font-size:1.55rem;font-variant-numeric:tabular-nums}.stage[aria-pressed=true]{outline:3px solid white;outline-offset:-4px}
+#s0{background:#176e50}#s1{background:#806518}#s2{background:#9b4d25}#s3{background:#a22d36}
+.row{display:flex;gap:8px;margin-top:8px}.row button{flex:1}
+details{margin-top:12px;background:#243244;padding:12px;border-radius:12px}summary{cursor:pointer;font-weight:650}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:block;font-size:.85rem;margin-top:8px}
+input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;border:1px solid #53657b}
+#status{min-height:2.5em}
+@media(max-width:280px){.metrics{grid-template-columns:1fr 1fr}.stage{min-height:70px}}
+</style></head><body>
+<header><h1>Fitness+ <span class="muted" id="person">—</span></h1><a href="/">Training</a></header>
+<div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
+<div class="metric"><span class="muted">Ziel quittiert</span><strong id="target">—</strong><small>W</small></div>
+<div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
+<div class="stages">
+<button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong></button>
+<button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong></button>
+<button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong></button>
+<button id="s3" class="stage" disabled><span>All Out</span><strong>—</strong></button></div>
+<div class="row"><button id="minus" disabled>−5 W</button><button id="plus" disabled>+5 W</button></div>
+<div class="row"><button id="start" disabled>Steuerung übernehmen</button><button id="release" disabled>Freigeben</button></div>
+<p id="status" role="status" class="muted">Lade Cockpit-Daten …</p>
+<details id="settings"><summary>Persönliche Leistungsstufen</summary>
+<label>FTP (W, optional)<input id="ftp" type="number" min="0" max="800" step="1" inputmode="numeric" placeholder="Nicht bekannt"></label>
+<p class="muted">55 / 75 / 95 / 115 % der FTP, auf 5 W gerundet. Vorschlag, keine Apple-Vorgabe.</p>
+<button id="calculate" disabled>Stufen berechnen</button>
+<div class="fields">
+<label>Easy (W)<input id="w0" type="number" min="25" max="800" step="5"></label>
+<label>Moderate (W)<input id="w1" type="number" min="25" max="800" step="5"></label>
+<label>Hard (W)<input id="w2" type="number" min="25" max="800" step="5"></label>
+<label>All Out (W)<input id="w3" type="number" min="25" max="800" step="5"></label>
+</div><button id="save" disabled>Für diese Person speichern</button> <button id="discard" disabled>Verwerfen</button>
+<p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
+<p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
+</details><p class="muted">Nur im manuellen Programm 0. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
+<script>
+)HTML");
+    page+="const token='"+controlToken+"',tab='"+tab+"';";
+    page+=F(R"HTML(
+const el=id=>document.getElementById(id);
+const stages=[0,1,2,3], fields=[el('ftp'),...stages.map(i=>el('w'+i))];
+let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null;
+function fill(d){el('ftp').value=d.ftp||'';stages.forEach(i=>el('w'+i).value=d.watts[i]||'');}
+fields.forEach(f=>f.addEventListener('input',()=>{dirty=true;el('start').disabled=true;el('discard').disabled=false;}));
+function disabled(){
+ for(const id of ['s0','s1','s2','s3','minus','plus','start','release','calculate','save','discard']) el(id).disabled=true;
+}
+function render(d,action){
+ if(d.person!==person){person=d.person;dirty=false;fill(d);}
+ if(action==='calculate'&&d.ok){stages.forEach(i=>el('w'+i).value=d.preview[i]);dirty=true;}
+ else if(action==='save'&&d.ok){dirty=false;fill(d);}
+ else if(!dirty)fill(d);
+ state=d;
+ el('person').textContent=d.name;
+ for(const [id,key] of [['actual','actual'],['target','confirmed'],['rpm','rpm']])el(id).textContent=d[key]<0?'—':d[key];
+ stages.forEach(i=>{
+  const b=el('s'+i),w=d.watts[i];
+  b.querySelector('strong').textContent=w?w+' W':'—';
+  b.setAttribute('aria-pressed',String(d.owns&&d.confirmed===w));
+  b.disabled=!d.owns||d.busy||!w||w>d.maximum;
+ });
+ el('start').disabled=!d.available||dirty;
+ el('release').disabled=!d.owns;
+ el('minus').disabled=!d.owns||d.busy||d.confirmed<30;
+ el('plus').disabled=!d.owns||d.busy||d.confirmed<0||d.confirmed+5>d.maximum;
+ el('calculate').disabled=!d.canSave;el('save').disabled=!d.canSave;el('discard').disabled=!dirty;
+ fields.forEach(f=>f.disabled=!d.canSave);
+ el('status').textContent=!d.ok?d.message:action==='calculate'?'Vorschlag berechnet – bei Bedarf anpassen und speichern.':
+  action==='save'?'Leistungsstufen gespeichert.':d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
+  d.person<0?'Keine aktuellen Cockpit-Daten.':!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
+  dirty?'Änderungen zuerst speichern oder verwerfen.':d.available?d.message+' · Bereit zur Übernahme.':d.message+' Manuelles Programm 0 und Freigabe prüfen.';
+}
+async function request(action,extra={}){
+ if(busy){
+  if(action!=='status'&&!posting&&!queued){queued=[action,extra];disabled();}
+  return;
+ }
+ busy=true;posting=action!=='status';if(posting)disabled();
+ try{
+  const res=await fetch('/fitness/action',{method:'POST',body:new URLSearchParams({token,tab,action,...extra}),cache:'no-store'});
+  if(![200,409].includes(res.status))throw Error();
+  render(await res.json(),action);
+ }catch(e){state=null;disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next)request(...next);}
+}
+stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));
+el('start').onclick=()=>request('start',{person});
+for(const action of ['release','minus','plus'])el(action).onclick=()=>request(action);
+el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
+el('calculate').onclick=()=>request('calculate',{person,ftp:el('ftp').value||'0'});
+el('save').onclick=()=>request('save',{person,ftp:el('ftp').value||'0',...Object.fromEntries(stages.map(i=>['w'+i,el('w'+i).value]))});
+async function tick(){await request('status');setTimeout(tick,2000);}tick();
+</script></body></html>)HTML");
+    portalWeb.send(200,"text/html; charset=utf-8",page);
+}

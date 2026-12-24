@@ -4,7 +4,7 @@
 String dashboardStart(bool control) {
     String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>Daum BLE</title>
+<meta name="color-scheme" content="light dark"><title>Daum Connect</title>
 <style>
 :root{color-scheme:light;--bg:#f1f5f9;--card:#fff;--ink:#17263a;--muted:#52647a;--line:#dce4ed;--accent:#1769d2;--soft:#eaf2ff;--green:#08775e;--green-bg:#e1f5ed;--shadow:0 6px 22px #19344f0b}
 *{box-sizing:border-box}
@@ -54,16 +54,16 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}
 </style></head><body><main class="shell">
 <header class="hero"><div class="brand"><div class="mark" aria-hidden="true">
 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l3-7 4 13 3-6h4"/></svg></div>
-<div><div class="eyebrow">Daum · BLE Bridge</div><h1>)HTML");
+<div><div class="eyebrow">Daum Connect</div><h1>)HTML");
     page+=control ? "Konfiguration" : "Training";
     page+=F("</h1></div></div><p>8008 TRS · LEOTRO ESP32-C3</p></header><nav aria-label='Navigation'>");
     page+=control ? F("<a href='/'>Training</a><a href='/config' aria-current='page'>Konfiguration</a>") :
                     F("<a href='/' aria-current='page'>Training</a><a href='/config'>Konfiguration</a>");
-    page+=F("</nav>");
+    page+=F("<a href='/fitness'>Fitness+</a></nav>");
     return page;
 }
 void dashboardEnd(String& page) {
-    page+=F("<footer>Daum BLE Bridge · Firmware ");
+    page+=F("<footer>Daum Connect Bridge · Firmware ");
     page+=kFirmwareVersion;
     page+=F("</footer></main></body></html>");
 }

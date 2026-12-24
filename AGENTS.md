@@ -6,7 +6,7 @@
 - Änderungen klein halten und mit `pio run` prüfen.
 - RS232 erst nach verifizierter Belegung und Protokollanalyse ergänzen.
 - Hardwaretests und Build-Ergebnisse getrennt dokumentieren. Keine Zugangsdaten einchecken.
-- Elektrische Beschaltung vor Anschluss prüfen. Schreibbefehle nur nach expliziter Bedienung, mit gültigen Cockpit-Daten und im Stillstand senden.
+- Elektrische Beschaltung vor Anschluss prüfen. Schreibbefehle nur nach expliziter Bedienung, mit gültigen Cockpit-Daten und im Stillstand senden. Ausnahme: explizite Leistungswahl (0x51) durch den exklusiven FTMS- oder Fitness+-Controller im manuellen Programm 0 darf während des Tretens erfolgen.
 - LEOTRO: nur gültige Run-Daten per BLE veröffentlichen. Keine veralteten Messwerte wiederholen.
 - Kurbelereignisse sind aus der Drehzahl geschätzt. Tests für Zeitüberlauf und Unterbrechungen erhalten.
 - FTMS ist im manuellen Programm freigegeben. Nur ein Client darf steuern. Hardwaretests für Schreibbefehle separat dokumentieren.

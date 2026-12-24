@@ -47,6 +47,17 @@ void clearTrainingProfile() {
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
 int owner=-1;
+// BLE handles are uint16_t. This sentinel cannot match a BLE client.
+constexpr int kFitnessOwner=65536;
+String fitnessTab;
+uint32_t fitnessSeen=0;
+int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1;
+const char* fitnessMessage="Steuerung nicht aktiv";
+bool webFitnessActive() { return owner==kFitnessOwner; }
+void clearFitness(const char* reason) {
+    fitnessTab=""; fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
+    fitnessMessage=reason;
+}
 uint32_t lastData=0;
 bool hasRunHistory=false, hasLinkError=false;
 uint32_t lastRunReceivedAt=0, lastLinkErrorAt=0, linkErrorCount=0;
@@ -61,7 +72,7 @@ struct ControlJob {
     uint8_t op=0, wire[3]{};
     size_t size=0;
     uint16_t handle=0;
-    bool internal=false;
+    bool internal=false, fitnessWeb=false;
     ftms::Command cmd{};
 } job;
 
@@ -161,7 +172,8 @@ unsigned webEstimatedSpeed() {
     if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<daum::minGear || latest.gear>daum::maxGear) return 0;
     return latest.pedalling ? daum::estimatedSpeedDeciKmh(latest.rpm,latest.gear) : 0;
 }
-void releaseControl() {
+void releaseControl(const char* fitnessReason="Steuerung beendet. Last am Cockpit unverändert.") {
+    if (webFitnessActive()) clearFitness(fitnessReason);
     // Drop queued requests from the lost ownership epoch. Never send these
     // after a fresh control request or after RS232 recovery.
     if (ftQueue) {
@@ -194,6 +206,7 @@ const char* diagnosticBlockReason() {
     if (queuedProgram>=0 || requestedProgram>=0 || settingBusy())
         return "Eine Cockpit-Einstellung läuft bereits.";
     if (diagnosticBusy) return "Eine Cockpit-Diagnose läuft bereits.";
+    if (webFitnessActive()) return "Fitness+-Steuerung ist aktiv.";
     return "";
 }
 bool setControlEnabled(bool enable) {
@@ -212,7 +225,7 @@ bool setControlEnabled(bool enable) {
 WebControlStatus webControlStatus() {
     return {controlEnabled, freshRunData(), !daum::stationary(latest),
             queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program ||
-            pending==Request::Control || diagnosticBusy || settingBusy(),
+            pending==Request::Control || diagnosticBusy || settingBusy() || fitnessQueued>=0,
             owner>=0, latest.program, programState};
 }
 bool queueProgram(unsigned program) {
@@ -331,12 +344,13 @@ void stopSession() {
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames));
-    if (pending == Request::Control && !job.internal)
+    if (pending == Request::Control && !job.internal && !job.fitnessWeb)
         ftReply(job.handle, job.op, ftms::Failed);
     job = {};
     lastData=0;
     simulation=false;
     lastSimPower=-1;
+    if (webFitnessActive()) clearFitness("RS232 beendet. Last am Cockpit prüfen.");
     owner=-1;
     controlEnabled=false;
     active = false;
@@ -447,6 +461,8 @@ void readConsole() {
 
 #include "daum_transport.h"
 
+#include "fitness_control.h"
+
 #include "ftms_service.h"
 
 #include "daum_scheduler.h"
@@ -490,6 +506,7 @@ void loop() {
     servicePeerDisconnects();
     serviceBleAdvertising();
     serviceDaum();
+    serviceFitness();
     serviceFtms();
     serviceWifiOta();
     servicePortal();

@@ -91,7 +91,7 @@ async function refreshLive(){
   if(!response.ok) throw Error();
   const data=await response.json(), run=data.run;
   drawPower(data.fresh ? data.watts : null);
-  el('controlSource').textContent=data.ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
+  el('controlSource').textContent=data.ble.webControlled?'Fitness+-Steuerung aktiv':data.ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   for(const [id,key] of [['liveWatts','watts'],['liveRpm','rpm'],['livePulse','pulse'],['liveSpeed','speed']])
    el(id).textContent=data[key]===null?'—':data[key];
   el('liveGear').textContent=run?(run.gear??'—'):'—';

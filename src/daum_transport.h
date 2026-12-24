@@ -71,9 +71,10 @@ void failed(const char* reason) {
         if (owner>=0 || controlEnabled) releaseControl();
     }
     if (pending == Request::Control) {
-        if (!job.internal) ftReply(job.handle, job.op, ftms::Failed);
+        if (!job.internal && !job.fitnessWeb) ftReply(job.handle, job.op, ftms::Failed);
+        const bool web=job.fitnessWeb;
         job={};
-        releaseControl();
+        releaseControl(web ? "Keine gültige Watt-Quittierung. Last am Cockpit prüfen." : "Steuerung beendet. Last am Cockpit prüfen.");
     }
     if (linkFailure) invalidatePower();
     Serial.print("RX error: ");
@@ -178,6 +179,18 @@ void finishFrame() {
     } else if (pending == Request::Control) {
         if (!daum::controlAck(job.wire,job.size,rx,rxLength)) {
             failed("invalid control acknowledgement");
+            return;
+        }
+        if (job.fitnessWeb) {
+            if (webFitnessActive()) {
+                fitnessConfirmed=job.cmd.power;
+                fitnessMessage="Zielleistung quittiert";
+                const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
+                ftStatus(0x08,w,2);
+            }
+            job={};
+            pending=Request::None;
+            rxLength=0;
             return;
         }
         if ((!controlEnabled || (!job.internal && owner!=job.handle)) && !job.internal) {
@@ -313,7 +326,7 @@ void sendControlJob() {
 void servicePeerDisconnects() {
     uint16_t handle;
     const bool overflowed=ftDisconnectOverflow.exchange(false);
-    bool resetAll=overflowed;
+    bool resetAll=overflowed && !webFitnessActive();
     while (xQueueReceive(ftDisconnectQueue,&handle,0)==pdTRUE) {
         if (owner==handle) resetAll=true;
         // Discard pending writes from this peer, retaining other clients' writes.
@@ -324,12 +337,10 @@ void servicePeerDisconnects() {
                 xQueueSend(ftQueue,&e,0);
         }
     }
-    if (resetAll) {
-        releaseControl();
-        if (overflowed) {
-            FtEvent e{};
-            while (xQueueReceive(ftQueue,&e,0)==pdTRUE) {}
-        }
+    if (resetAll) releaseControl();
+    if (overflowed) {
+        FtEvent e{};
+        while (xQueueReceive(ftQueue,&e,0)==pdTRUE) {}
     }
 }
 

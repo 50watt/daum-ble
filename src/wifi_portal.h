@@ -9,6 +9,7 @@
 #include "daum_diagnostics.h"
 #include "daum_programs.h"
 #include "firmware_version.h"
+#include "daum_fitness.h"
 
 namespace {
 WebServer portalWeb(80);
@@ -65,6 +66,18 @@ uint8_t webPersonBlockOp();
 uint8_t webPersonBlockNumber();
 uint8_t webPersonBlockId();
 String controlToken;
+struct WebFitnessStatus {
+    bool available, owns, occupied, busy, canSave;
+    int person, actual, rpm, confirmed, maximum;
+    const char* message;
+};
+WebFitnessStatus webFitnessStatus(const String& tab);
+bool webFitnessActive();
+bool fitnessAcquire(const String& tab);
+bool fitnessRelease(const String& tab);
+bool fitnessTarget(const String& tab,int stage,int adjustment);
+void fitnessHeartbeat(const String& tab);
+
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queuePerson(unsigned slot,const daum::Profile& profile);
 bool queueGear(unsigned gear);
@@ -80,6 +93,7 @@ extern const char* settingState;
 bool canWriteSettings();
 extern float chipTemperature;
 #include "person_profiles.h"
+#include "fitness_profiles.h"
 void startPortal(bool fromWeb=false);
 bool webInitializedInPortal=false;
 uint32_t webInitCloseSince=0;
@@ -266,6 +280,7 @@ void configPage();
 #include "web_api.h"
 
 #include "web_training.h"
+#include "web_fitness.h"
 
 #include "web_config.h"
 
@@ -293,7 +308,7 @@ void portalPage() {
 body{font:16px system-ui;max-width:34rem;margin:2rem auto;padding:0 1rem}
 input,select,button{box-sizing:border-box;width:100%;padding:.7rem;margin:.4rem 0}
 label{display:block;margin-top:1rem}[hidden]{display:none}
-</style><h1>Daum BLE</h1><h2>WLAN einrichten</h2>
+</style><h1>Daum Connect</h1><h2>WLAN einrichten</h2>
 <form method="post" action="/save" id="setup">
 <label>WLAN auswählen<select name="ssid" id="net"><option value="">Wird gesucht …</option></select></label>
 <button type="button" id="rescan" tabindex="-1">WLANs erneut suchen</button>
@@ -391,6 +406,8 @@ void ensureWebServer() {
     if (!routesReady) {
     portalWeb.on("/",HTTP_GET,portalPage);
     portalWeb.on("/control",HTTP_GET,controlPage);
+    portalWeb.on("/fitness",HTTP_GET,fitnessPage);
+    portalWeb.on("/fitness/action",HTTP_POST,fitnessAction);
     portalWeb.on("/config",HTTP_GET,configPage);
     portalWeb.on("/control/action",HTTP_POST,controlAction);
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
