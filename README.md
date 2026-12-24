@@ -548,3 +548,72 @@ Flash- und Setup-Ablauf muss am realen Board noch getestet werden.
 ## Lizenz
 
 Der eigene Projektcode steht unter der [MIT-Lizenz](LICENSE). Externe Bibliotheken und referenzierte Projekte unterliegen ihren jeweiligen Lizenzen.
+
+## Version 0.6.11 – RS232 Hardening (Entwicklungsstand)
+
+Nach der Adressermittlung liest der Dongle die Cockpit-Identität (0x73)
+automatisch. Die aktuell zugeordneten TRS-Typcodes 0x2A, 0x64 und 0xA0 erwarten
+19-Byte-Run-Daten. Diese Zuordnung folgt den referenzierten Classic-Treibern,
+nicht einem Hardwaretest aller Modelle. Andere oder nicht antwortende
+Cockpits bleiben im Lesemodus. Der ältere 17-Byte-Decoder bleibt für solche
+Geräte verfügbar. Die RS232-Diagnose zeigt den Typcode und die Telegrammlänge.
+Die Typcode-Zuordnung am konkreten 8008 TRS muss überprüft werden. Die Apple
+Watch kann weiterhin gültige Messdaten erhalten, auch ohne Schreibfreigabe.
+
+Alle plausiblen Telegramme werden hinsichtlich Programm, Person,
+Geschwindigkeit, Leistung, Trittfrequenz, Puls und Gang geprüft. Die bereits
+beobachteten Statusbits und der Pulsstatus-Rohwert bleiben erhalten.
+Unvollständige Antworten auf bekannte Befehle warten bis zum Antwort-Timeout
+(1,5 s). Nach Fehlern wird die Schnittstelle 1,1 s zur Entgegennahme verspäteter
+Daten gesperrt. Kein Schreibbefehl wird automatisch erneut gesendet. Bei einem
+Verbindungsfehler geht die FTMS-Steuerberechtigung verloren. Die tatsächliche
+Last am Cockpit kann dabei bestehen bleiben.
+
+Personenänderungen benötigen ein innerhalb von fünf Minuten gelesenes Profil.
+Vor dem Schreiben werden die aktuelle Person und beide Parameterblöcke
+(0x74, Blöcke 0/1) erneut geprüft. Bei Abweichung wird abgebrochen, ohne das
+Profil zu schreiben. Die Quittierung muss alle zwölf Parameter unverändert
+bestätigen. Anschließend werden die Parameter und die Person erneut geprüft.
+Bei fehlender oder abweichender Quittierung erfolgt keine Wiederholung,
+sondern eine erneute lesende Diagnose, sofern die gleiche Person im Stillstand
+verfügbar ist. Eine gleichzeitige manuelle Bedienung des Cockpits kann das
+Protokoll nicht atomar ausschließen. Während der Übertragung nicht am Cockpit
+umstellen. Andere Personen müssen weiterhin am Cockpit gewählt werden.
+Die alternative gespeicherte Profilübertragung auf einen anderen Platz ist
+gesperrt. Das Programmfeld im Personenprofil wird vorläufig als Startprogramm
+bezeichnet. Seine konkrete Bedeutung am Cockpit ist noch zu bestätigen.
+
+Die FTMS-Steuerung unterscheidet Start, Pause, Fortsetzen und Stop. Ein Start
+bei bereits vorhandenem Trainingsfortschritt verbindet den Client mit dem
+laufenden manuellen Training, ohne einen neuen Startbefehl zu senden. Pause
+ist bei Stillstand ein lokaler Steuerzustand und sendet weder Stop noch Reset
+an das Cockpit. Ein Fortsetzen setzt keine Cockpit-Zähler zurück. Die Last
+am Gerät kann bei Pause unverändert bleiben. Eine Reset-Anfrage mit
+vorhandenem Trainingsfortschritt wird abgelehnt: Der Daum-Reset ist nicht als
+FTMS-Reset verifiziert. Nach ausdrücklich bestätigtem Stop ist ein neuer
+Start möglich, der das Cockpit zurücksetzen kann. Alle Zustandsübergänge
+sind am Gerät zu prüfen.
+
+Unter Cockpit-Diagnose kann in den bekannten Streckenprogrammen 39–41 und
+52–72 bei Stillstand, erkanntem TRS-Cockpit und ohne FTMS-Besitzer ein Gang
+von 1–28 ausdrücklich über 0x53 gesetzt werden. Die Antwort und die
+nachfolgenden Run-Daten müssen den Gang bestätigen. Der berechnete
+Geschwindigkeitswert aus Trittfrequenz, Gangübersetzung und 2,10 m Umfang
+erscheint nur als Schätzung, nicht als BLE- oder Steuerungswert.
+Die undokumentierten Befehle 0x55 (Steigung) und 0x69 (Fahrradtyp) sind
+ausschließlich als getestete Offline-Encoder in `include/daum_experimental.h`
+vorbereitet. Kein Runtime-Pfad kann sie senden. Erst Modell und vorhandene
+Firmware-Version hardwareseitig bestätigen, danach separat evaluieren.
+Die bestehende Watt-Simulation und lokale 200-W-Grenze bleiben unverändert.
+
+Vergleichsquellen:
+- [Incyclist Classic – Kommunikation](https://github.com/incyclist/devices/blob/main/src/serial/daum/classic/comms.ts)
+- [Incyclist Classic – Modellcodes](https://github.com/incyclist/devices/blob/main/src/serial/daum/classic/utils.ts)
+- [GoldenCheetah – Daum](https://github.com/GoldenCheetah/GoldenCheetah/blob/master/src/Train/Daum.cpp)
+- [ergoFACE – Daum Classic](https://github.com/sta-hems/daumUSB2BLE/blob/master/USB/daumUSB.js)
+- [DaumErgoAnt – 8008 TRS](https://github.com/johanlovgren/DaumErgoAnt/blob/master/src/daumergo/DaumErgo8008TRS.cpp)
+
+Hardware-Abnahme: zunächst reine Messdaten und Cockpit-Typ prüfen. Danach
+mit niedriger Last und beendeter App-Steuerung jeweils einen einzelnen
+Schreibvorgang prüfen. Nicht während des Trainings flashen oder Profile
+schreiben. Die bestehenden Programme und Profile am Cockpit vorher notieren.

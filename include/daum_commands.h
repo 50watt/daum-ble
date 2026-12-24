@@ -6,10 +6,10 @@ namespace daum {
 // The 2003 interface returns a status byte for Start/Stop, not an echo.
 inline bool controlAck(const uint8_t* sent, size_t sentSize,
                        const uint8_t* reply, size_t size) {
-    if (!sent || !reply || sentSize<2 || reply[0]!=sent[0]) return false;
+    if (!sent || !reply || sentSize<2 || size<2 || reply[0]!=sent[0]) return false;
     if (sent[0]==0x21 || sent[0]==0x22)
         return sentSize==2 && size==3 && reply[1]==sent[1] && reply[2]==0;
-    if (sent[0]==0x51)
+    if (sent[0]==0x51 || sent[0]==0x53)
         return sentSize==3 && size==3 && reply[1]==sent[1] && reply[2]==sent[2];
     return false;
 }
@@ -42,8 +42,9 @@ inline size_t personCommand(uint8_t* out, uint8_t address, unsigned slot, const 
 inline bool personAck(const uint8_t* sent, size_t n, const uint8_t* reply, size_t size) {
     if (!sent || !reply || n!=15 || size!=16 || sent[0]!=0x24 || reply[0]!=0x24 ||
         reply[1]!=sent[1] || reply[15]!=0) return false;
-    // Cockpit may adjust values. The selected slot must match.
-    return reply[2]==sent[2];
+    // Do not silently accept adjusted limits or other changed parameters.
+    for (size_t i=2;i<n;++i) if (reply[i]!=sent[i]) return false;
+    return true;
 }
 inline bool settingAck(uint8_t op, uint8_t address, const uint8_t* reply, size_t size) {
     if (!reply || size!=2 || reply[1]!=address) return false;

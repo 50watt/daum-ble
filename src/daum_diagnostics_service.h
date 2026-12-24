@@ -10,13 +10,15 @@ bool requestDaumDiagnostics() {
     return true;
 }
 const uint8_t* webPersonData() { return personData; }
-uint8_t webPersonDataMask() { return personDataMask; }
+uint8_t webPersonDataMask() {
+    return uint32_t(millis()-personDataAt)<=300000 ? personDataMask : 0;
+}
 uint8_t webPersonDataId() { return personDataId; }
 bool requestDaumPersonData() {
     if (*diagnosticBlockReason() || latest.person>4)
         return false;
     memset(personData,0,sizeof(personData));
-    personDataMask=0; personDataId=latest.person; personBatchStep=0;
+    personDataMask=0; personDataAt=0; personDataId=latest.person; personBatchStep=0;
     personBatch=true; personRequested=true; personBlockOp=0x74;
     personBlockNumber=0; diagnosticStep=-1; diagnosticBusy=true;
     return true;
@@ -31,7 +33,7 @@ bool requestDaumPersonBlock(uint8_t op, uint8_t block) {
 }
 void finishDiagnostic(bool valid) {
     if (personBatch) {
-        if (valid && rxLength==19 && latest.person==personDataId) {
+        if (valid && rxLength==19 && freshRunData() && daum::stationary(latest) && latest.person==personDataId) {
             memcpy(personData+16*personBatchStep,rx+3,16);
             personDataMask |= uint8_t(1u<<personBatchStep);
         }
@@ -41,6 +43,7 @@ void finishDiagnostic(bool valid) {
             personBlockNumber=personBatchStep;
         } else {
             personBatch=false; personRequested=false; diagnosticBusy=false;
+            if (personDataMask==63) personDataAt=millis();
         }
         return;
     }

@@ -40,6 +40,13 @@ void configPage() {
     page+=tokenField;
     page+=F("<button name='action' value='diagnostics'>Cockpit-Daten lesen</button></form>"
             "<div class='metrics' id='diagnosticValues'></div><p class='hint' id='diagnosticState'></p>"
+            "<p class='hint' id='cockpitCapabilities'></p><p class='hint' id='gearEstimate'></p>"
+            "<details><summary>Gang setzen (Streckenprogramm)</summary>"
+            "<p class='hint'>Nur im Stillstand und ohne App-Steuerung. Der Cockpitwert wird danach geprüft.</p>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label>Gang<input type='number' name='gear' min='1' max='28' required></label>"
+            "<button name='action' value='gear' id='gearSet' disabled>Gang übertragen</button></form></details>"
             "<details><summary>Details der gewählten Person</summary>"
             "<p class='hint'>Personenprofil und letzte Trainingswerte. Einige Einheiten sind vorläufig.</p><button type='button' class='secondary' data-help='profile'>Details zu den Werten</button>"
             " <form id='readPersonForm' method='post' action='/control/action'>");
@@ -173,7 +180,7 @@ function decodePersonFields(bytes,program){
  const programName=program ? [program.mark || String(program.number),program.name].filter(Boolean).join(' · ') : '—';
  const limit=(n,unit)=>n ? personQuantity(n,unit) : 'Kein Limit';
  return [
-  ['Programm',programName],['Alter',p[0] ? personQuantity(p[0],'Jahre') : 'Nicht gesetzt'],
+  ['Startprogramm (vorläufig)',programName],['Alter',p[0] ? personQuantity(p[0],'Jahre') : 'Nicht gesetzt'],
   ['Geschlecht',gender],['Körpergröße',personQuantity(p[2],'cm')],
   ['Gewicht',personQuantity(p[3],'kg')],['Körperfett',personQuantity(p[4]/2,'%')],
   ['Trainingseinstufung',['Anfänger','Stufe 1','Stufe 2','Sehr gut trainiert'][p[5]] || 'Unbekannt'],
@@ -349,6 +356,9 @@ async function refreshDiagnostics(){
   if(!response.ok) return;
   const d=await response.json();
   lastDiagnostic=d;
+  el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits');
+  el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
+  el('gearSet').disabled=!d.gearAvailable;
   if(d.time && d.date && clockSource!==d.date+' '+d.time){
    clockSource=d.date+' '+d.time;
    const [day,month,year]=d.date.split('.').map(Number);
@@ -360,7 +370,7 @@ async function refreshDiagnostics(){
   await autoRead(d);
   const labels=[
    ['Cockpit-Version',d.version],['Seriennummer (Hex)',d.serial || null],
-   ['Cockpit-Typ',d.type],['Cockpit-Temperatur',d.temperature===null?null:d.temperature+' °C'],
+   ['Cockpit-Typ',d.cockpitName+' · '+(d.cockpitTypeRaw>=0?'0x'+d.cockpitTypeRaw.toString(16).padStart(2,'0'):'—')],['Cockpit-Temperatur',d.temperature===null?null:d.temperature+' °C'],
    ['Sprache',d.language===null?null:(['Deutsch','Englisch','Französisch','Italienisch'][d.language] || d.language)],
    ['Uhrzeit',d.time || null],['Datum',d.date || null]];
   const container=el('diagnosticValues'); container.replaceChildren();
@@ -389,7 +399,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<13?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){el('diagnosticState').textContent='Diagnose nicht erreichbar.';}
+ }catch(e){el('gearSet').disabled=true;el('diagnosticState').textContent='Diagnose nicht erreichbar.';}
 }
 refreshDiagnostics();
 setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000);

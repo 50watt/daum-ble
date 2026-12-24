@@ -1,72 +1,127 @@
 #pragma once
 // Internal module included within the application namespace.
-void serviceDaum() {
-    while (Serial1.available()) {
-        const int byte = Serial1.read();
-        lastWire = millis();
-        if (pending != Request::None) {
-            if (rxLength < sizeof(rx)) rx[rxLength++] = static_cast<uint8_t>(byte);
-            else overflow = true;
-        } else {
-            Serial.printf("Unsolicited RX %02X\n", byte);
-        }
-    }
-    const uint32_t now = millis();
-    if (pending != Request::None) {
-        if ((rxLength || overflow) && uint32_t(now - lastWire) >= kFrameIdleMs) {
-            const bool wasAddress = pending == Request::Address;
-            finishFrame();
-            if (wasAddress && pending == Request::None && failures == 0 && active)
-                discovered = true;
-        } else if (uint32_t(now - requestAt) >=
-                   (pending==Request::Diagnostic ? 500 : kResponseTimeoutMs)) {
-            if (pending==Request::Diagnostic) finishDiagnostic(false);
-            else failed("timeout");
-        }
-        return;
-    }
-    if (!active || uint32_t(now - lastWire) < kPacketGapMs) return;
-    if (settingCount) {
-        // Recheck immediately before every write, including the second clock frame.
-        if (!freshRunData() || latest.pedalling || owner>=0 || diagnosticBusy) {
-            settingCount=0; settingIndex=0;
-            memset(settingFrames,0,sizeof(settingFrames));
-            settingState="Zustand geändert, Vorgang abgebrochen";
-            return;
-        }
-        pending=Request::Setting; rxLength=0; overflow=false;
-        Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
-        Serial1.flush(); requestAt=lastWire=millis();
-        settingState="Warte auf Cockpit";
-        return;
-    }
-    if (queuedProgram>=0) {
-        const int target=queuedProgram;
-        queuedProgram=-1;
-        if (!maySelectDaumProgram(freshRunData(),latest.pedalling,
-                                  owner>=0,simulation,false)) {
-            programState="Abgelehnt, Zustand geaendert";
-        } else {
-            requestedProgram=target;
-            programState="Warte auf Cockpit";
-            const uint8_t bytes[]={0x23,address,static_cast<uint8_t>(target)};
-            pending=Request::Program;
-            Serial1.write(bytes,sizeof(bytes));
-            Serial1.flush();
-            requestAt=lastWire=millis();
-            Serial.print("TX program "); printHex(bytes,sizeof(bytes));
-            return;
-        }
-    }
-    if (!discovered) sendRequest(Request::Address);
-    else if (uint32_t(now - lastPoll) >= kPollMs) sendRequest(Request::Run);
-    else if (diagnosticBusy) {
-        // Stop read-only diagnostics when pedalling or a setting starts.
-        // FTMS commands are serviced between packets by serviceFtms().
-        if (latest.pedalling || queuedProgram>=0 || requestedProgram>=0 || settingCount) {
-            diagnosticBusy=false; diagnosticStep=-1; personRequested=false; personBatch=false;
-        } else if (uxQueueMessagesWaiting(ftQueue)==0 &&
-                 uint32_t(now-lastPoll)<kPollMs-150) sendDiagnostic();
+size_t expectedReplyLength() {
+    switch (pending) {
+        case Request::Address: return 2;
+        case Request::Identify: return 11;
+        case Request::Run: return identityValid ? daum::cockpit(cockpitType).runBytes : 0;
+        case Request::Program: return 4;
+        case Request::Control: return 3;
+        case Request::ProfileRead: return 19;
+        case Request::Setting:
+            return profileTx.busy() ? 16 : settingFrames[settingIndex][0]==0x53 ? 3 : 2;
+        case Request::Diagnostic:
+            switch (diagnosticOp) {
+                case 0x10: case 0x61: return 3;
+                case 0x32: return 4;
+                case 0x63: case 0x65: return 5;
+                case 0x73: return 11;
+                case 0x74: case 0x75: return 19;
+                default: return 2;
+            }
+        default: return 0;
     }
 }
 
+void writeSetting() {
+    pending=Request::Setting; rxLength=0; overflow=false;
+    Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
+    Serial1.flush(); requestAt=lastWire=millis();
+}
+
+void serviceProfile() {
+    if (!freshRunData() || !writeCapable() || owner>=0 || !profileTx.checkRun(latest)) {
+        cancelProfile("Person oder Zustand geändert, Profil erneut lesen"); return;
+    }
+    using daum::ProfilePhase;
+    switch (profileTx.phase) {
+        case ProfilePhase::BeforeRun: case ProfilePhase::WriteRun:
+        case ProfilePhase::AfterRun: case ProfilePhase::FinalRun:
+            sendRequest(Request::Run); break;
+        case ProfilePhase::Before0: case ProfilePhase::Before1:
+        case ProfilePhase::After0: case ProfilePhase::After1: {
+            const uint8_t block=(profileTx.phase==ProfilePhase::Before1 ||
+                                 profileTx.phase==ProfilePhase::After1) ? 1 : 0;
+            const uint8_t frame[]={0x74,address,block};
+            pending=Request::ProfileRead; rxLength=0; overflow=false;
+            Serial1.write(frame,sizeof(frame)); Serial1.flush(); requestAt=lastWire=millis();
+            break;
+        }
+        case ProfilePhase::Write: {
+            const size_t n=daum::personCommand(settingFrames[0],address,profileTx.slot,profileTx.desired);
+            if (!n) { cancelProfile("Ungültiges Profil"); return; }
+            settingSizes[0]=uint8_t(n); settingIndex=0;
+            settingState="Profil wird übertragen";
+            profileReadbackPending=true; profileReadbackSlot=profileTx.slot;
+            writeSetting();
+            break;
+        }
+        default: break;
+    }
+}
+
+void serviceDaum() {
+    while (Serial1.available()) {
+        const int byte=Serial1.read();
+        lastWire=millis();
+        if (pending!=Request::None && !recovering) {
+            if (rxLength<sizeof(rx)) rx[rxLength++]=static_cast<uint8_t>(byte);
+            else overflow=true;
+        } else {
+            Serial.printf("Unsolicited RX %02X\n",byte);
+        }
+    }
+    const uint32_t now=millis();
+    if (recovering) {
+        // This protocol has no transaction ID. Give late responses a full
+        // reply window and discard them before another request can be sent.
+        if (uint32_t(now-recoveryAt)<kRecoveryMs || uint32_t(now-lastWire)<kPacketGapMs) return;
+        recovering=false;
+    }
+    if (pending!=Request::None) {
+        if (daum::packetReady(rxLength,expectedReplyLength(),uint32_t(now-lastWire),overflow)) {
+            finishFrame();
+        } else if (uint32_t(now-requestAt)>=kResponseTimeoutMs) {
+            if (pending==Request::Diagnostic) {
+                quarantineBus(); finishDiagnostic(false);
+            } else failed("timeout or incomplete response");
+        }
+        return;
+    }
+    if (!active || !serialReady()) return;
+    if (!discovered) { sendRequest(Request::Address); return; }
+    if (!identityAttempted) { sendRequest(Request::Identify); return; }
+    if (profileTx.busy()) { serviceProfile(); return; }
+    if (settingCount) {
+        if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || owner>=0 ||
+            diagnosticBusy || (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram)) {
+            settingCount=0; settingIndex=0;
+            memset(settingFrames,0,sizeof(settingFrames));
+            settingState="Zustand geändert, Vorgang abgebrochen"; return;
+        }
+        writeSetting(); settingState="Warte auf Cockpit"; return;
+    }
+    if (queuedProgram>=0) {
+        const int target=queuedProgram; queuedProgram=-1;
+        if (!writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
+                                  owner>=0,simulation,false)) {
+            programState="Abgelehnt, Zustand geaendert";
+        } else {
+            requestedProgram=target; programState="Warte auf Cockpit";
+            const uint8_t bytes[]={0x23,address,static_cast<uint8_t>(target)};
+            pending=Request::Program; rxLength=0; overflow=false;
+            Serial1.write(bytes,sizeof(bytes)); Serial1.flush();
+            requestAt=lastWire=millis();
+            Serial.print("TX program "); printHex(bytes,sizeof(bytes)); return;
+        }
+    }
+    if (uint32_t(now-lastPoll)>=kPollMs) sendRequest(Request::Run);
+    else if (diagnosticBusy) {
+        if (!freshRunData() || !daum::stationary(latest) || queuedProgram>=0 ||
+            requestedProgram>=0 || settingBusy()) {
+            if (personBatch) { personDataMask=0; personDataAt=0; }
+            diagnosticBusy=false; diagnosticStep=-1; personRequested=false; personBatch=false;
+        } else if (uxQueueMessagesWaiting(ftQueue)==0 &&
+                   uint32_t(now-lastPoll)<kPollMs-150) sendDiagnostic();
+    }
+}

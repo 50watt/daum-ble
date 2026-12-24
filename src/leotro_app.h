@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include "daum_classic.h"
 #include "daum_commands.h"
+#include "daum_session.h"
+#include "daum_training.h"
 #include "daum_programs.h"
 #include "c3_ble.h"
 #include "wifi_ota.h"
@@ -14,11 +16,11 @@ namespace {
 constexpr int kRxPin = 4;
 constexpr int kTxPin = 10;
 constexpr uint32_t kPacketGapMs = 50;
-constexpr uint32_t kFrameIdleMs = 30;
+constexpr uint32_t kRecoveryMs = 1100;
 constexpr uint32_t kResponseTimeoutMs = 1500;
 constexpr uint32_t kPollMs = 1000;
 
-enum class Request { None, Address, Run, Control, Program, Diagnostic, Setting };
+enum class Request { None, Address, Identify, Run, Control, Program, Diagnostic, Setting, ProfileRead };
 constexpr uint8_t diagnosticOps[]={0x10,0x73,0x32,0x61,0x63,0x65};
 constexpr size_t diagnosticCount=sizeof(diagnosticOps);
 DiagnosticResult diagnostics[diagnosticCount]{}, personBlock{};
@@ -29,6 +31,8 @@ constexpr size_t personDataSize=96;
 uint8_t personData[personDataSize]{};
 uint8_t personDataMask=0, personDataId=255, personBatchStep=0;
 bool personBatch=false;
+uint32_t personDataAt=0;
+daum::ProfileTransaction profileTx{};
 
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
@@ -56,6 +60,14 @@ bool enabled = true;
 uint32_t retrySince = 0;
 constexpr uint32_t kRetryMs = 5000;
 bool discovered = false;
+bool identityAttempted=false, identityValid=false;
+uint8_t cockpitType=0;
+uint8_t learnedRunBytes=0;
+uint32_t recoveryAt=0;
+bool recovering=false;
+bool profileReadbackPending=false;
+uint8_t profileReadbackSlot=255;
+daum::TrainingPhase trainingPhase=daum::TrainingPhase::Idle;
 Request pending = Request::None;
 uint8_t address = 0;
 uint8_t rx[32];
@@ -74,9 +86,48 @@ const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
+int expectedGear=-1;
+uint8_t gearProgram=0;
+uint32_t gearConfirmAt=0;
 
 bool freshRunData() {
     return active && lastData && uint32_t(millis()-lastData)<3000;
+}
+bool writeCapable() {
+    return identityValid && daum::cockpit(cockpitType).modernTrs &&
+           learnedRunBytes==19;
+}
+bool serialReady() {
+    return !recovering && pending==Request::None && uint32_t(millis()-lastWire)>=kPacketGapMs;
+}
+const char* webCockpitName() {
+    return identityValid ? daum::cockpit(cockpitType).name : "Noch nicht erkannt";
+}
+int webCockpitType() { return identityValid ? int(cockpitType) : -1; }
+unsigned webRunLength() { return learnedRunBytes; }
+bool webWritesSupported() { return writeCapable(); }
+unsigned webEstimatedSpeed() {
+    if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<1 || latest.gear>28) return 0;
+    return latest.pedalling ? daum::estimatedSpeedDeciKmh(latest.rpm,latest.gear) : 0;
+}
+void releaseControl() {
+    // Drop queued requests from the lost ownership epoch. Never send these
+    // after a fresh control request or after RS232 recovery.
+    if (ftQueue) {
+        FtEvent event{};
+        const UBaseType_t count=uxQueueMessagesWaiting(ftQueue);
+        for (UBaseType_t i=0;i<count && xQueueReceive(ftQueue,&event,0)==pdTRUE;++i)
+            ftReply(event.handle,event.length ? event.bytes[0] : 0,ftms::NotPermitted);
+    }
+    controlEnabled=false; owner=-1; simulation=false; lastSimPower=-1;
+    trainingPhase=daum::TrainingPhase::Idle;
+    ftStatus(0xff); ftTraining(1);
+}
+bool settingBusy() { return settingCount || profileTx.busy() || expectedGear>=0; }
+void cancelProfile(const char* reason) {
+    profileTx.clear(); settingCount=0; settingIndex=0;
+    memset(settingFrames,0,sizeof(settingFrames)); personDataMask=0; personDataAt=0;
+    settingState=reason;
 }
 bool webPeerControls(uint16_t handle) { return owner>=0 && owner==handle; }
 WebSerialStatus webSerialStatus() {
@@ -88,43 +139,41 @@ WebSerialStatus webSerialStatus() {
 const char* diagnosticBlockReason() {
     if (!enabled) return "RS232-Abfrage wurde gestoppt.";
     if (!freshRunData()) return "Keine aktuellen RS232-Daten vom Cockpit. RS232-Status prüfen.";
-    if (latest.pedalling) return "Bitte zuerst das Treten beenden.";
-    if (queuedProgram>=0 || requestedProgram>=0 || settingCount)
+    if (!daum::stationary(latest)) return "Bitte zuerst das Treten beenden.";
+    if (queuedProgram>=0 || requestedProgram>=0 || settingBusy())
         return "Eine Cockpit-Einstellung läuft bereits.";
     if (diagnosticBusy) return "Eine Cockpit-Diagnose läuft bereits.";
     return "";
 }
 bool setControlEnabled(bool enable) {
     if (enable) {
-        if (!freshRunData() || latest.pedalling || latest.program!=0 ||
-            queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy)
+        if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || latest.program!=0 ||
+            queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy())
             return false;
         ftmsAllowed=true;
         controlEnabled=true;
     } else {
         ftmsAllowed=false;
-        controlEnabled=false; owner=-1; simulation=false; lastSimPower=-1;
-        ftStatus(0xff);
+        releaseControl();
     }
     return true;
 }
 WebControlStatus webControlStatus() {
-    return {controlEnabled, freshRunData(), latest.pedalling,
+    return {controlEnabled, freshRunData(), !daum::stationary(latest),
             queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program ||
-            pending==Request::Control || diagnosticBusy || settingCount>0,
+            pending==Request::Control || diagnosticBusy || settingBusy(),
             owner>=0, latest.program, programState};
 }
 bool queueProgram(unsigned program) {
     const bool busy=pending==Request::Control || pending==Request::Program ||
-                    queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingCount>0;
-    if (!selectableDaumProgram(program) ||
-        !maySelectDaumProgram(freshRunData(),latest.pedalling,false,false,busy)) return false;
+                    queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
+    if (!writeCapable() || !selectableDaumProgram(program) ||
+        !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
     queuedProgram=static_cast<int>(program);
     // An explicit program change takes priority over an idle FTMS owner.
     // The client must request control again after returning to manual mode.
     if (owner>=0 || simulation) {
-        owner=-1; simulation=false; lastSimPower=-1;
-        ftStatus(0xff);
+        releaseControl();
     }
     programState="In Warteschlange";
     return true;
@@ -132,8 +181,8 @@ bool queueProgram(unsigned program) {
 
 // Writes require a fresh stopped cockpit and no active FTMS owner.
 bool canWriteSettings() {
-    return freshRunData() && !latest.pedalling && owner<0 && !diagnosticBusy &&
-        queuedProgram<0 && requestedProgram<0 && !settingCount &&
+    return writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
+        queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
 bool queueClock(unsigned year, unsigned month, unsigned day,
@@ -148,17 +197,26 @@ bool queueClock(unsigned year, unsigned month, unsigned day,
     return true;
 }
 bool queuePerson(unsigned slot, const daum::Profile& profile) {
-    if (!canWriteSettings()) return false;
-    const size_t size=daum::personCommand(settingFrames[0],address,slot,profile);
-    if (!size) return false;
-    settingSizes[0]=size; settingIndex=0; settingCount=1;
-    personDataMask=0;  // Require a fresh read before another profile write.
-    settingState="Person vorgemerkt";
+    if (!canWriteSettings() || slot!=latest.person || slot!=personDataId ||
+        personDataMask!=63 || uint32_t(millis()-personDataAt)>300000) return false;
+    daum::Profile expected{};
+    memcpy(expected.values,personData+8,daum::profileFields);
+    if (!profileTx.begin(slot,expected,profile)) return false;
+    settingCount=1; settingIndex=0;
+    personDataMask=0; personDataAt=0;
+    settingState="Profil wird vor dem Schreiben erneut gelesen";
     return true;
+}
+bool queueGear(unsigned gear) {
+    if (!canWriteSettings() || !daum::distanceProgram(latest.program) || gear<1 || gear>28) return false;
+    gearProgram=latest.program;
+    settingFrames[0][0]=0x53; settingFrames[0][1]=address; settingFrames[0][2]=uint8_t(gear);
+    settingSizes[0]=3; settingIndex=0; settingCount=1;
+    settingState="Gang vorgemerkt"; return true;
 }
 const DiagnosticResult* webDiagnostics() { return diagnostics; }
 const DiagnosticResult& webPersonBlock() { return personBlock; }
-bool webDiagnosticsBusy() { return diagnosticBusy; }
+bool webDiagnosticsBusy() { return diagnosticBusy || settingBusy(); }
 uint8_t webPersonBlockOp() { return personBlockOp; }
 uint8_t webPersonBlockNumber() { return personBlockNumber; }
 uint8_t webPersonBlockId() { return personBlockId; }
@@ -175,10 +233,12 @@ void printHex(const uint8_t* bytes, size_t count) {
 }
 
 void stopSession() {
+    recovering=true; recoveryAt=millis();
     if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
         programState="Abgebrochen, Cockpit pruefen";
     queuedProgram=-1; requestedProgram=-1;
-    if (settingCount) settingState="Abgebrochen, Cockpit prüfen";
+    if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
+    profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames));
     if (pending == Request::Control && !job.internal)
@@ -192,6 +252,8 @@ void stopSession() {
     active = false;
     invalidatePower();
     discovered = false;
+    identityAttempted=false; identityValid=false; cockpitType=0; learnedRunBytes=0;
+    trainingPhase=daum::TrainingPhase::Idle;
     diagnosticStep=-1;
     diagnosticBusy=false;
     personRequested=false; personBatch=false; personDataMask=0; personDataId=255;
@@ -206,9 +268,9 @@ void stopSession() {
 
 bool retryWebSerial() {
     // Reconnect only when there is no current data or FTMS owner.
-    if (freshRunData() || owner>=0 || diagnosticBusy || settingCount ||
+    if (freshRunData() || owner>=0 || diagnosticBusy || settingBusy() ||
         queuedProgram>=0 || requestedProgram>=0 || pending==Request::Control) return false;
-    stopSession();
+    stopSession(); recovering=true; recoveryAt=millis();
     enabled=true; active=true; lastPoll=millis()-kPollMs;
     return true;
 }
@@ -246,7 +308,7 @@ void handleCommand() {
     } else if (handleWifiCommand(command)) {
         // Provisioning values are deliberately never logged.
     } else if (strcmp(command, "start") == 0) {
-        stopSession();
+        stopSession(); recovering=true; recoveryAt=millis();
         enabled = true;
         active = true;
         lastPoll = millis() - kPollMs;

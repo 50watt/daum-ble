@@ -120,6 +120,10 @@ bool parseProfileForm(daum::Profile& profile) {
     return daum::validProfile(profile);
 }
 bool settingsAction(const String& action) {
+    if (action=="gear") {
+        unsigned gear=0;
+        return parseUnsignedArg("gear",gear,28) && queueGear(gear);
+    }
     if (action=="clock") {
         unsigned y,m,d,h,mi,s;
         return parseClockFields(y,m,d,h,mi,s) && queueClock(y,m,d,h,mi,s);
@@ -145,10 +149,9 @@ bool settingsAction(const String& action) {
             portalWeb.arg("snapshot")==diagnosticHex(webPersonData()+8,12) &&
             parseProfileForm(profile) && queuePerson(slot,profile);
     }
-    if (action=="person-select") {
-        loadProfiles();
-        return personProfileValid[slot-1] && queuePerson(slot,personProfiles[slot-1]);
-    }
+    // Set_Person overwrites all profile fields. Switching a different slot
+    // using a saved (possibly outdated) snapshot is intentionally unavailable.
+    if (action=="person-select") return false;
     return false;
 }
 

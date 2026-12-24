@@ -19,7 +19,7 @@ view.setFloat32(32, 10000, true);
 view.setUint16(48, 245, true);
 view.setInt8(92, -3);
 const fields = Object.fromEntries(context.decodePersonFields(bytes, {mark:'C',name:'Cardio',number:47}));
-assert.equal(fields['Programm'], 'C · Cardio');
+assert.equal(fields['Startprogramm (vorläufig)'], 'C · Cardio');
 assert.equal(fields['Alter'], '42 Jahre');
 assert.equal(fields['Geschlecht'], 'Weiblich');
 assert.equal(fields['Körpergröße'], '180 cm');

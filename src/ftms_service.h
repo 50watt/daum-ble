@@ -1,40 +1,64 @@
 #pragma once
 // Internal module included within the application namespace.
 void serviceFtms() {
-    if (pending != Request::None || uint32_t(millis()-lastWire)<kPacketGapMs) return;
+    if (!serialReady()) return;
     FtEvent e{};
     if (xQueueReceive(ftQueue,&e,0)==pdTRUE) {
         const uint8_t op=e.length ? e.bytes[0] : 0;
         ftms::Command cmd{};
         const auto result=ftms::parse(e.bytes,e.length,cmd);
-        if (result != ftms::Success) { ftReply(e.handle,op,result); return; }
+        if (result!=ftms::Success) { ftReply(e.handle,op,result); return; }
         if (op==0) {
-            if (!controlEnabled || !freshRunData() || latest.program!=0 ||
-                diagnosticBusy || settingCount || queuedProgram>=0 || requestedProgram>=0 ||
+            if (!controlEnabled || !writeCapable() || !freshRunData() || latest.program!=0 ||
+                diagnosticBusy || settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
                 (owner>=0 && owner!=e.handle)) ftReply(e.handle,op,ftms::NotPermitted);
             else { owner=e.handle; ftReply(e.handle,op,ftms::Success); }
             return;
         }
-        if (settingCount || !controlEnabled || owner!=e.handle) { ftReply(e.handle,op,ftms::NotPermitted); return; }
-        if (!active || !lastData || uint32_t(millis()-lastData)>3000 || latest.program!=0) {
+        if (settingBusy() || !controlEnabled || owner!=e.handle) {
+            ftReply(e.handle,op,ftms::NotPermitted); return;
+        }
+        if (!writeCapable() || !freshRunData() || latest.program!=0) {
             ftReply(e.handle,op,ftms::Failed); return;
         }
-        // The Daum can stop a program only when the user has stopped pedalling.
-        if ((op==0x08 || op==0x01) && latest.pedalling) {
-            ftReply(e.handle,op,ftms::Failed); return;
+        if (op==0x07 || op==0x08 || op==0x01) {
+            using daum::TrainingAction;
+            const bool progress=latest.elapsedSeconds || latest.distanceDeciKm || latest.energy100J;
+            const uint8_t parameter=op==0x08 ? e.bytes[1] : 0;
+            switch (daum::trainingAction(op,parameter,trainingPhase,daum::stationary(latest),progress)) {
+                case TrainingAction::Reject: ftReply(e.handle,op,ftms::Failed); return;
+                case TrainingAction::LocalStart:
+                    trainingPhase=daum::TrainingPhase::Running;
+                    ftStatus(0x04); ftTraining(0x0d); ftReply(e.handle,op,ftms::Success); return;
+                case TrainingAction::LocalPause: {
+                    trainingPhase=daum::TrainingPhase::Paused;
+                    // Stop bridge-driven load changes, not the physical cockpit.
+                    simulation=false; lastSimPower=-1;
+                    const uint8_t pause=2;
+                    ftStatus(0x02,&pause,1); ftTraining(1); ftReply(e.handle,op,ftms::Success); return;
+                }
+                case TrainingAction::LocalReset:
+                    simulation=false; lastSimPower=-1; owner=-1;
+                    trainingPhase=daum::TrainingPhase::Idle;
+                    ftStatus(0x01); ftTraining(1); ftReply(e.handle,op,ftms::Success); return;
+                case TrainingAction::StartWire: case TrainingAction::StopWire: break;
+            }
+        } else if (trainingPhase==daum::TrainingPhase::Paused ||
+                   trainingPhase==daum::TrainingPhase::Stopped) {
+            ftReply(e.handle,op,ftms::NotPermitted); return;
         }
-        if (op==0x08) cmd.power=e.bytes[1];
         if (op==0x11) cmd.power=ftms::simulatedPower(cmd.sim,latest.pedalling ? lastSpeed : 0);
         job={}; job.op=op; job.handle=e.handle; job.cmd=cmd;
-        job.wire[0]=(op==0x07 ? 0x21 : (op==0x08 || op==0x01 ? 0x22 : 0x51));
+        job.wire[0]=(op==0x07 ? 0x21 : (op==0x08 ? 0x22 : 0x51));
         job.wire[1]=address;
         job.size=2;
         if (job.wire[0]==0x51) { job.wire[2]=cmd.power/5; job.size=3; }
         sendControlJob();
         return;
     }
-    if (controlEnabled && owner>=0 && simulation && active && lastData &&
-        uint32_t(millis()-lastData)<=3000 && latest.program==0 && latest.pedalling) {
+    if (writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
+        latest.program==0 && latest.pedalling && trainingPhase!=daum::TrainingPhase::Paused &&
+        trainingPhase!=daum::TrainingPhase::Stopped && !settingBusy()) {
         const int watts=ftms::simulatedPower(simParams,lastSpeed);
         if (watts!=lastSimPower) {
             job={}; job.internal=true; job.cmd.power=watts;
@@ -43,4 +67,3 @@ void serviceFtms() {
         }
     }
 }
-

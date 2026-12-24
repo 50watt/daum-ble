@@ -43,7 +43,7 @@ void liveStatusApi() {
     body+=F("\",\"programMark\":"); body+=jsonString(control.fresh ? (*daumProgramMark(control.program) ? String(daumProgramMark(control.program)) : String(control.program)) : String(""));
     body+=F(",\"programState\":\""); body+=control.state;
     body+=F("\",\"canSelectProgram\":");
-    body+=control.fresh && !control.pedalling && !control.busy ? "true" : "false";
+    body+=webWritesSupported() && control.fresh && !control.pedalling && !control.busy ? "true" : "false";
     body+=F(",\"run\":");
     if (!live.fresh) body+="null";
     else {
@@ -211,6 +211,12 @@ void diagnosticsApi() {
     const auto live=webLiveStatus();
     String body=F("{\"busy\":");
     body+=webDiagnosticsBusy() ? "true" : "false";
+    body+=F(",\"cockpitName\":"); body+=jsonString(String(webCockpitName()));
+    body+=F(",\"cockpitTypeRaw\":"); body+=String(webCockpitType());
+    body+=F(",\"runLength\":"); body+=String(webRunLength());
+    body+=F(",\"writesSupported\":"); body+=webWritesSupported() ? "true" : "false";
+    body+=F(",\"gearSpeedDeci\":"); body+=String(webEstimatedSpeed());
+    body+=F(",\"gearAvailable\":"); body+=canWriteSettings() && daum::distanceProgram(live.run.program) ? "true" : "false";
     body+=F(",\"readReason\":"); body+=jsonString(String(diagnosticBlockReason()));
     body+=F(",\"version\":");
     body+=d[0].size==3 ? String(d[0].bytes[2]) : "null";

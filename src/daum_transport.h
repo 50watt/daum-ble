@@ -1,8 +1,9 @@
 #pragma once
 // Internal module included within the application namespace.
 void sendRequest(Request request) {
-    // Only Get_Address and Run_Daten are permitted here.
-    const uint8_t bytes[] = {request == Request::Address ? uint8_t(0x11) : uint8_t(0x40), address};
+    // Read-only address, identity and live-data requests.
+    const uint8_t op=request==Request::Address ? 0x11 : request==Request::Identify ? 0x73 : 0x40;
+    const uint8_t bytes[] = {op, address};
     const size_t count = request == Request::Address ? 1 : 2;
     rxLength = 0;
     overflow = false;
@@ -15,8 +16,14 @@ void sendRequest(Request request) {
     printHex(bytes, count);
 }
 
+void quarantineBus() { recovering=true; recoveryAt=millis(); }
+
 void failed(const char* reason) {
+    quarantineBus();
     const bool linkFailure=pending==Request::Address || pending==Request::Run;
+    if (pending==Request::Identify) { identityAttempted=true; identityValid=false; }
+    if (profileTx.busy()) cancelProfile("Profilvorgang abgebrochen, Cockpit prüfen");
+    if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
     if (linkFailure) {
         hasLinkError=true;
         lastLinkError=reason;
@@ -41,12 +48,14 @@ void failed(const char* reason) {
         programState="Keine gueltige Antwort, Cockpit pruefen";
     }
     // A failed control command does not invalidate a recent Run_Daten sample.
-    if (linkFailure) lastData=0;
+    if (linkFailure) {
+        lastData=0; personDataMask=0; personDataAt=0;
+        if (owner>=0 || controlEnabled) releaseControl();
+    }
     if (pending == Request::Control) {
         if (!job.internal) ftReply(job.handle, job.op, ftms::Failed);
         job={};
-        simulation=false;
-        lastSimPower=-1;
+        releaseControl();
     }
     if (linkFailure) invalidatePower();
     Serial.print("RX error: ");
@@ -65,10 +74,12 @@ void failed(const char* reason) {
 
 void finishFrame() {
     if (pending==Request::Diagnostic) {
-        finishDiagnostic(validDiagnosticFrame());
+        const bool valid=validDiagnosticFrame();
+        if (!valid) quarantineBus();
+        finishDiagnostic(valid);
         return;
     }
-    if (pending!=Request::Setting) {
+    if (pending!=Request::Setting && pending!=Request::ProfileRead) {
         Serial.print("RX ");
         printHex(rx, rxLength);
     }
@@ -82,7 +93,17 @@ void finishFrame() {
             return;
         }
         address = rx[1];
-        // Address zero is valid, so use a separate discovery flag below.
+        // Address zero is valid.
+        discovered=true;
+    } else if (pending==Request::Identify) {
+        if (!daum::identityReply(rx,rxLength,address)) { failed("invalid cockpit identity"); return; }
+        identityAttempted=true; identityValid=true; cockpitType=rx[10];
+        Serial.printf("Cockpit type 0x%02X: %s\n",cockpitType,webCockpitName());
+    } else if (pending==Request::ProfileRead) {
+        if (!freshRunData() || !profileTx.checkRun(latest) || !profileTx.onBlock(rx,rxLength,address)) {
+            cancelProfile("Profil geändert oder nicht lesbar, erneut lesen");
+            quarantineBus();
+        }
     } else if (pending == Request::Program) {
         if (!validDaumProgramAck(rx,rxLength,address,static_cast<uint8_t>(requestedProgram))) {
             failed("invalid program acknowledgement or pedalling");
@@ -93,17 +114,26 @@ void finishFrame() {
     } else if (pending == Request::Setting) {
         const auto* sent=settingFrames[settingIndex];
         const size_t size=settingSizes[settingIndex];
-        const bool ok=sent[0]==0x24 ? daum::personAck(sent,size,rx,rxLength) :
-                                      daum::settingAck(sent[0],address,rx,rxLength);
-        if (!ok) { failed("invalid setting acknowledgement"); return; }
-        ++settingIndex;
-        if (settingIndex>=settingCount) {
-            const bool clockWritten=settingFrames[0][0]==0x64;
-            settingCount=0; settingIndex=0;
-            memset(settingFrames,0,sizeof(settingFrames));
-            settingState=clockWritten ? "Quittiert, Datum und Uhrzeit unter Cockpit-Diagnose prüfen" :
-                                       "Vom Cockpit quittiert, Personenwerte prüfen";
-            if (clockWritten) requestDaumDiagnostics();
+        if (profileTx.busy()) {
+            if (!profileTx.onAck(sent,size,rx,rxLength)) {
+                failed("person acknowledgement differs"); return;
+            }
+            settingState="Profil quittiert, lese Werte erneut";
+        } else {
+            const bool gear=sent[0]==0x53;
+            const bool ok=gear ? daum::controlAck(sent,size,rx,rxLength) :
+                                 daum::settingAck(sent[0],address,rx,rxLength);
+            if (!ok) { failed("invalid setting acknowledgement"); return; }
+            if (gear) { expectedGear=sent[2]; gearConfirmAt=millis(); }
+            ++settingIndex;
+            if (settingIndex>=settingCount) {
+                const bool clockWritten=settingFrames[0][0]==0x64;
+                settingCount=0; settingIndex=0;
+                memset(settingFrames,0,sizeof(settingFrames));
+                settingState=gear ? "Gang quittiert, prüfe Cockpit-Daten" :
+                    "Quittiert, Datum und Uhrzeit unter Cockpit-Diagnose prüfen";
+                if (clockWritten) requestDaumDiagnostics();
+            }
         }
     } else if (pending == Request::Control) {
         if (!daum::controlAck(job.wire,job.size,rx,rxLength)) {
@@ -130,34 +160,42 @@ void finishFrame() {
                     uint8_t(simParams.grade),uint8_t(simParams.grade>>8),simParams.crr,simParams.cw};
                 ftStatus(0x12,v,6);
             } else if (job.op==0x07) {
+                trainingPhase=daum::TrainingPhase::Running;
                 ftStatus(0x04); ftTraining(0x0d);
             } else if (job.op==0x08) {
-                simulation=false;
-                const uint8_t v=job.cmd.power == 2 ? 2 : 1; ftStatus(0x02,&v,1); ftTraining(1);
-            } else if (job.op==0x01) {
-                simulation=false; owner=-1; ftStatus(0x01); ftTraining(1);
+                simulation=false; trainingPhase=daum::TrainingPhase::Stopped;
+                const uint8_t v=1; ftStatus(0x02,&v,1); ftTraining(1);
             }
             ftReply(job.handle,job.op,ftms::Success);
         } else lastSimPower=job.cmd.power;
         job={};
     } else {
         DaumRunData data = {};
-        if (!decodeDaumRunData(rx, rxLength, address, data)) {
+        if ((identityValid && daum::cockpit(cockpitType).runBytes &&
+             rxLength!=daum::cockpit(cockpitType).runBytes) ||
+            !decodeDaumRunData(rx, rxLength, address, data)) {
             failed("invalid run data");
             return;
         }
         Serial.printf("watts=%u rpm=%u pulse=%u pedalling=%u\n",
                       data.watts, data.rpm, data.pulse, data.pedalling);
+        learnedRunBytes=uint8_t(rxLength);
+        if (hasRunHistory && latest.person!=data.person) {
+            if (owner>=0 || simulation) releaseControl();
+            personDataMask=0; personDataAt=0; personDataId=255; personBlock={}; personBlockId=255;
+            if (personBatch) {
+                personBatch=false; personRequested=false; diagnosticBusy=false; diagnosticStep=-1;
+            }
+        }
         latest=data;
         lastData=millis();
         lastRunReceivedAt=lastData;
         hasRunHistory=true;
         // Automatically allow FTMS in manual mode. Never retain ownership across
         // a program change or a lost session.
-        if (data.program!=0 && controlEnabled) {
-            controlEnabled=false; owner=-1; simulation=false; lastSimPower=-1;
-            ftStatus(0xff);
-        } else if (data.program==0 && ftmsAllowed) {
+        if ((!writeCapable() || data.program!=0) && (controlEnabled || owner>=0)) {
+            releaseControl();
+        } else if (writeCapable() && data.program==0 && ftmsAllowed) {
             controlEnabled=true;
         }
         if (requestedProgram>=0 && pending!=Request::Program) {
@@ -169,12 +207,35 @@ void finishFrame() {
                 requestedProgram=-1;
             }
         }
-        lastSpeed=rx[7]; // Daum reports integer km/h.
+        if (expectedGear>=0) {
+            if (data.program!=gearProgram) {
+                expectedGear=-1; settingState="Programm geändert, Gang prüfen";
+            } else if (data.gear==expectedGear) {
+                expectedGear=-1; settingState="Gang im Cockpit bestätigt";
+            } else if (uint32_t(millis()-gearConfirmAt)>5000) {
+                expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen";
+            }
+        }
+        if (profileTx.busy()) {
+            const auto phase=profileTx.phase;
+            if (!profileTx.onRun(data)) {
+                cancelProfile("Person, Bewegung oder Profilwerte geändert, Cockpit prüfen");
+            } else if (phase==daum::ProfilePhase::FinalRun) {
+                profileTx.clear(); settingCount=0; settingIndex=0;
+                memset(settingFrames,0,sizeof(settingFrames));
+                settingState="Personenprofil am Cockpit verifiziert";
+            }
+        }
+        if (profileReadbackPending && !profileTx.busy()) {
+            if (data.person!=profileReadbackSlot) profileReadbackPending=false;
+            else if (daum::stationary(data) && requestDaumPersonData()) profileReadbackPending=false;
+        }
+        lastSpeed=data.speed; // Daum reports integer km/h.
         const unsigned rpm=data.pedalling ? data.rpm : 0;
         const unsigned watts=rpm ? data.watts : 0;
         publishPower(data, millis());
         ftPublish(rpm ? lastSpeed : 0, rpm, watts, data.pulse,
-                  ftms::u16(rx+8), ftms::u16(rx+10));
+                  data.distanceDeciKm, data.elapsedSeconds);
     }
     pending = Request::None;
     rxLength = 0;
@@ -206,7 +267,7 @@ void servicePeerDisconnects() {
         }
     }
     if (resetAll) {
-        controlEnabled=false; owner=-1; simulation=false; lastSimPower=-1;
+        releaseControl();
         if (overflowed) {
             FtEvent e{};
             while (xQueueReceive(ftQueue,&e,0)==pdTRUE) {}

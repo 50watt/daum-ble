@@ -28,7 +28,10 @@ inline bool decodeDaumRunData(const uint8_t* data, std::size_t length,
     // Bit 0 tracks pedalling in the captured frames. Bit 1 is undocumented.
     // The user's 8008 TRS also returned 0xC1. Bit 6 is observed but
     // its meaning is unverified. Preserve the existing interpretation of bits 0 and 7.
-    if ((data[4] & 0x3c) != 0 || data[5] > 160 || data[6] > 199 || data[14] > 199)
+    if (data[2]>79 || data[3]>4 || data[7]>99 ||
+        (data[4] & 0x3c) != 0 || data[5] > 160 ||
+        (data[5] > 0 && data[5] < 5) || (data[5]==0 && (data[4]&1)) ||
+        data[6] > 199 || data[14] > 199 || data[16]>28)
         return false;
 
     const DaumRunData decoded = {

@@ -30,6 +30,11 @@ struct WebLiveStatus {
     DaumRunData run;
 };
 WebLiveStatus webLiveStatus();
+const char* webCockpitName();
+int webCockpitType();
+unsigned webRunLength();
+bool webWritesSupported();
+unsigned webEstimatedSpeed();
 struct WebSerialStatus {
     bool enabled, active, discovered, fresh, hasRun, hasError;
     uint32_t runAgeMs, errorAgeMs, errorCount;
@@ -60,6 +65,7 @@ uint8_t webPersonBlockId();
 String controlToken;
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queuePerson(unsigned slot,const daum::Profile& profile);
+bool queueGear(unsigned gear);
 extern const char* settingState;
 bool canWriteSettings();
 extern float chipTemperature;

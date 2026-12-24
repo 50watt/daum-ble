@@ -1,0 +1,82 @@
+#include "daum_session.h"
+#include "daum_experimental.h"
+#include "daum_training.h"
+#include <cassert>
+#include <cstring>
+#include <initializer_list>
+
+int main() {
+    // Invalid ranges, while retaining real 0xC1 and 0x81 pulse-state captures.
+    uint8_t run[19]={0x40,0,0,1,0xc1,24,75,25,0,0,0,0,0,0,120,0x81,1,0,0};
+    DaumRunData data{};
+    assert(decodeDaumRunData(run,19,0,data));
+    for (const unsigned pos : {2u,3u,7u,16u}) {
+        const uint8_t old=run[pos]; run[pos]=255;
+        assert(!decodeDaumRunData(run,19,0,data)); run[pos]=old;
+    }
+    run[5]=1; assert(!decodeDaumRunData(run,19,0,data)); run[5]=24;
+    assert(daum::cockpit(0x2a).modernTrs && daum::cockpit(0x2a).runBytes==19);
+    assert(daum::cockpit(0x64).modernTrs && !daum::cockpit(0xff).modernTrs);
+    const uint8_t identity[]={0x73,0,1,2,3,4,5,6,7,8,0x2a};
+    assert(daum::identityReply(identity,11,0) && !daum::identityReply(identity,10,0));
+    assert(!daum::packetReady(17,19,100,false));
+    assert(daum::packetReady(19,19,30,false));
+    assert(!daum::packetReady(17,0,30,false));
+    assert(daum::packetReady(17,0,100,false));
+    assert(!daum::packetReady(1,2,50,false));
+
+    daum::Profile old{{56,0,175,75,0,1,3,40,150,0,0,0}}, next=old;
+    next.values[3]=76;
+    uint8_t b0[19]={0x74,0,0},b1[19]={0x74,0,1};
+    auto blocks=[&](const daum::Profile& v){
+        std::memcpy(b0+11,v.values,8);
+        std::memcpy(b1+3,v.values+8,4);
+    };
+    daum::ProfileTransaction tx; data.person=1; data.pedalling=false; data.rpm=0;
+    assert(tx.begin(1,old,next));
+    assert(tx.onRun(data)); blocks(old);
+    assert(tx.onBlock(b0,19,0)); b1[3]=0; // physically changed HR limit
+    assert(!tx.onBlock(b1,19,0));
+    tx.clear(); assert(tx.begin(1,old,next));
+    assert(tx.onRun(data)); blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    data.person=2; assert(!tx.onRun(data)); data.person=1;
+    assert(tx.onRun(data));
+    uint8_t sent[15]{}, ack[16]{};
+    assert(daum::personCommand(sent,0,1,next)==15);
+    std::memcpy(ack,sent,15);
+    ack[10]=80; assert(!tx.onAck(sent,15,ack,16)); ack[10]=sent[10];
+    assert(tx.onAck(sent,15,ack,16)); assert(tx.onRun(data));
+    blocks(next); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    assert(tx.onRun(data)); tx.clear();
+
+    assert(tx.begin(1,old,next)); assert(tx.onRun(data)); blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0) && tx.onRun(data));
+    assert(tx.onAck(sent,15,ack,16) && tx.onRun(data));
+    blocks(old); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    assert(!tx.onRun(data)); // complete, but write did not persist
+
+    using daum::TrainingAction; using daum::TrainingPhase;
+    assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);
+    assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,true)==TrainingAction::LocalStart);
+    assert(daum::trainingAction(7,0,TrainingPhase::Paused,true,true)==TrainingAction::LocalStart);
+    assert(daum::trainingAction(8,2,TrainingPhase::Running,true,true)==TrainingAction::LocalPause);
+    assert(daum::trainingAction(8,1,TrainingPhase::Running,false,true)==TrainingAction::Reject);
+    assert(daum::trainingAction(1,0,TrainingPhase::Paused,true,true)==TrainingAction::Reject);
+    assert(daum::trainingAction(8,1,TrainingPhase::Running,true,true)==TrainingAction::StopWire);
+
+    assert(daum::distanceProgram(39) && daum::distanceProgram(72) && !daum::distanceProgram(0));
+    assert(daum::estimatedSpeedDeciKmh(75,1)==165);
+    assert(daum::estimatedSpeedDeciKmh(75,28)==417);
+    assert(daum::estimatedSpeedDeciKmh(75,29)==0);
+    uint8_t f[6]{};
+    assert(daum::experimentalSlope(f,0,5.0f)==6);
+    const uint8_t expected[]={0x55,0,0,0,0xa0,0x40};
+    assert(std::memcmp(f,expected,6)==0);
+    assert(!daum::experimentalSlope(f,0,99.f));
+    assert(daum::experimentalBikeType(f,0,1)==5 && f[4]==1);
+    assert(!daum::experimentalBikeType(f,0,2));
+    const uint8_t gear[]={0x53,0,12};
+    assert(daum::controlAck(gear,3,gear,3));
+    assert(!daum::controlAck(gear,3,gear,0));
+}
