@@ -22,6 +22,14 @@ void failed(const char* reason) {
     quarantineBus();
     const bool linkFailure=pending==Request::Address || pending==Request::Run;
     if (pending==Request::Identify) { identityAttempted=true; identityValid=false; }
+    if (pending==Request::TrainingProfile) {
+        daum::TrainingProfile unread{};
+        unread.person=trainingProfileReadSlot;
+        unread.retainLimitFrom(trainingProfile);
+        trainingProfile=unread;
+        trainingProfileCandidate={}; trainingProfileAwaitRun=false;
+    }
+    if (linkFailure) clearTrainingProfile();
     if (profileTx.busy()) cancelProfile("Profilvorgang abgebrochen, Cockpit prüfen");
     if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
     if (linkFailure && nativeSettingQueued()) {
@@ -89,7 +97,7 @@ void finishFrame() {
         finishDiagnostic(valid);
         return;
     }
-    if (pending!=Request::Setting && pending!=Request::ProfileRead) {
+    if (pending!=Request::Setting && pending!=Request::ProfileRead && pending!=Request::TrainingProfile) {
         Serial.print("RX ");
         printHex(rx, rxLength);
     }
@@ -109,6 +117,12 @@ void finishFrame() {
         if (!daum::identityReply(rx,rxLength,address)) { failed("invalid cockpit identity"); return; }
         identityAttempted=true; identityValid=true; cockpitType=rx[10];
         Serial.printf("Cockpit type 0x%02X: %s\n",cockpitType,webCockpitName());
+    } else if (pending==Request::TrainingProfile) {
+        if (!freshRunData() || !daum::stationary(latest) || latest.person!=trainingProfileReadSlot ||
+            !daum::decodeTrainingProfile(rx,rxLength,address,trainingProfileReadSlot,trainingProfileCandidate)) {
+            failed("invalid training profile response"); return;
+        }
+        trainingProfileAwaitRun=true;
     } else if (pending==Request::ProfileRead) {
         if (!freshRunData() || !profileTx.checkRun(latest) || !profileTx.onBlock(rx,rxLength,address)) {
             cancelProfile("Profil geändert oder nicht lesbar, erneut lesen");
@@ -203,15 +217,29 @@ void finishFrame() {
             failed("invalid run data");
             return;
         }
-        Serial.printf("watts=%u rpm=%u pulse=%u pedalling=%u\n",
-                      data.watts, data.rpm, data.pulse, data.pedalling);
+        Serial.printf("watts=%u rpm=%u pulse=%u pedalling=%u invalid=0x%02X\n",
+                      data.watts, data.rpm, data.pulse, data.pedalling,unsigned(data.invalidFields));
         learnedRunBytes=uint8_t(rxLength);
         if (hasRunHistory && latest.person!=data.person) {
             if (owner>=0 || simulation) releaseControl();
+            clearTrainingProfile();
             personDataMask=0; personDataAt=0; personDataId=255; personBlock={}; personBlockId=255;
             if (personBatch) {
                 personBatch=false; personRequested=false; diagnosticBusy=false; diagnosticStep=-1;
             }
+        }
+        if (trainingProfileAwaitRun) {
+            if (data.person==trainingProfileCandidate.person && daum::stationary(data) &&
+                data.controlMeasurementsValid() && data.program==0) {
+                trainingProfileCandidate.retainLimitFrom(trainingProfile);
+                trainingProfile=trainingProfileCandidate;
+            } else {
+                daum::TrainingProfile unread{};
+                unread.person=data.person;
+                unread.retainLimitFrom(trainingProfile);
+                trainingProfile=unread;
+            }
+            trainingProfileCandidate={}; trainingProfileAwaitRun=false;
         }
         latest=data;
         lastData=millis();
@@ -219,7 +247,8 @@ void finishFrame() {
         hasRunHistory=true;
         // Automatically allow FTMS in manual mode. Never retain ownership across
         // a program change or a lost session.
-        if ((nativeSlopeBlocked || !writeCapable() || data.program!=0) && (controlEnabled || owner>=0)) {
+        if ((nativeSlopeBlocked || !writeCapable() || data.program!=0 ||
+             (simulation && !data.valid(InvalidSpeed))) && (controlEnabled || owner>=0)) {
             releaseControl();
         } else if (!nativeSlopeBlocked && writeCapable() && data.program==0 && ftmsAllowed) {
             controlEnabled=true;
@@ -236,7 +265,7 @@ void finishFrame() {
         if (expectedGear>=0) {
             if (data.program!=gearProgram) {
                 expectedGear=-1; settingState="Programm geändert, Gang prüfen";
-            } else if (data.gear==expectedGear) {
+            } else if (data.valid(InvalidGear) && data.gear==expectedGear) {
                 expectedGear=-1; settingState="Gang im Cockpit bestätigt";
             } else if (uint32_t(millis()-gearConfirmAt)>5000) {
                 expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen";
@@ -256,12 +285,15 @@ void finishFrame() {
             if (data.person!=profileReadbackSlot) profileReadbackPending=false;
             else if (daum::stationary(data) && requestDaumPersonData()) profileReadbackPending=false;
         }
-        lastSpeed=data.speed; // Daum reports integer km/h.
-        const unsigned rpm=data.pedalling ? data.rpm : 0;
-        const unsigned watts=rpm ? data.watts : 0;
+        lastSpeed=data.valid(InvalidSpeed) ? data.speed : 0;
         publishPower(data, millis());
-        ftPublish(rpm ? lastSpeed : 0, rpm, watts, data.pulse,
-                  data.distanceDeciKm, data.elapsedSeconds);
+        // Speed is mandatory in the normal Indoor Bike Data packet. A bad
+        // speed does not affect CPS, while optional damaged fields can be omitted.
+        if (data.valid(InvalidSpeed))
+            ftPublish(data.measuredSpeed(), data.measuredRpm(), data.measuredWatts(),
+                      data.valid(InvalidPulse) ? data.pulse : 0,
+                      data.distanceDeciKm, data.elapsedSeconds,
+                      data.valid(InvalidRpm),data.valid(InvalidPower));
     }
     pending = Request::None;
     rxLength = 0;

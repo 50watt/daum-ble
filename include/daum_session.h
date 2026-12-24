@@ -22,7 +22,7 @@ inline Cockpit cockpit(uint8_t type) {
 inline bool identityReply(const uint8_t* p, size_t n, uint8_t address) {
     return p && n==11 && p[0]==0x73 && p[1]==address;
 }
-inline bool stationary(const DaumRunData& run) { return !run.pedalling && run.rpm==0; }
+inline bool stationary(const DaumRunData& run) { return run.valid(InvalidRpm) && !run.pedalling && run.rpm==0; }
 inline bool profileSame(const Profile& a,const Profile& b) {
     return std::memcmp(a.values,b.values,profileFields)==0;
 }
@@ -45,7 +45,7 @@ struct ProfileTransaction {
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
     bool begin(uint8_t id,const Profile& old,const Profile& next) {
-        if (busy() || id<1 || id>4 || !validProfile(next)) return false;
+        if (busy() || id<1 || id>maxPerson || !validProfile(next)) return false;
         slot=id; expected=old; desired=next; observed={}; phase=ProfilePhase::BeforeRun;
         return true;
     }
@@ -88,7 +88,7 @@ inline bool distanceProgram(unsigned p) {
 // Estimated display speed only: 42:24 to 53:12, 2.10 m wheel circumference.
 // Never used to drive resistance until compared to the real cockpit.
 inline unsigned estimatedSpeedDeciKmh(unsigned rpm,unsigned gear) {
-    if (rpm>199 || gear<1 || gear>28) return 0;
+    if (rpm>maxRpm || gear<minGear || gear>maxGear) return 0;
     const double ratio=1.75+(gear-1)*(53.0/12.0-1.75)/27.0;
     return unsigned(rpm*ratio*0.126*10+0.5);
 }

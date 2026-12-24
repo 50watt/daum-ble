@@ -35,6 +35,7 @@ const char* webCockpitName();
 int webCockpitType();
 unsigned webRunLength();
 bool webWritesSupported();
+daum::TrainingProfile webTrainingProfile();
 unsigned webEstimatedSpeed();
 struct WebSerialStatus {
     bool enabled, active, discovered, fresh, hasRun, hasError;

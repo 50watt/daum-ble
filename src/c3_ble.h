@@ -64,15 +64,24 @@ void invalidatePower() {
 }
 
 void publishPower(const DaumRunData& data, uint32_t now) {
-    const uint8_t cadence = data.pedalling ? data.rpm : 0;
-    crankEstimator.update(cadence, now);
-    const CyclingPowerSample sample = {
-        static_cast<int16_t>(cadence ? data.watts : 0),
-        crankEstimator.revolutions(),
-        crankEstimator.eventTime()
-    };
-    const auto encoded = encodeCyclingPower(sample);
-    powerMeasurement->setValue(encoded.data(), encoded.size());
+    const bool cadenceValid=data.valid(InvalidRpm);
+    if (cadenceValid) crankEstimator.update(uint8_t(data.measuredRpm()), now);
+    else crankEstimator.breakContinuity();
+    // Instantaneous power is mandatory for CPS; do not send a fabricated 0.
+    if (!data.valid(InvalidPower)) return;
+    if (!cadenceValid) {
+        const uint16_t watts=uint16_t(data.measuredWatts());
+        const uint8_t powerOnly[]={0,0,uint8_t(watts),uint8_t(watts>>8)};
+        powerMeasurement->setValue(powerOnly,sizeof(powerOnly));
+    } else {
+        const CyclingPowerSample sample = {
+            static_cast<int16_t>(data.measuredWatts()),
+            crankEstimator.revolutions(),
+            crankEstimator.eventTime()
+        };
+        const auto encoded=encodeCyclingPower(sample);
+        powerMeasurement->setValue(encoded.data(),encoded.size());
+    }
     powerMeasurement->notify();
 }
 }  // namespace

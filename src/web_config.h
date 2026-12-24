@@ -24,7 +24,7 @@ void configPage() {
 <p class="hint">Dienste 1818 (Cycling Power) und 1826 (FTMS)</p>
 <p>ESP32-Chiptemperatur · <strong id="chipTemp">—</strong></p>
 <p class="hint">Interner Sensor, kein Raumthermometer.</p>
-<p id="bleControl">Steuerstatus wird geladen …</p>
+<p id="bleControl">Steuerstatus wird geladen …</p><p class="hint" id="ftmsLimits">Leistungsbereich wird gelesen …</p>
 <div id="blePeers"></div>
 <input type="hidden" id="bleToken" value=")HTML");
     page+=controlToken;
@@ -45,16 +45,19 @@ void configPage() {
             "<p class='hint'>Nur im Stillstand und ohne App-Steuerung. Der Cockpitwert wird danach geprüft.</p>"
             "<form method='post' action='/control/action'>");
     page+=tokenField;
-    page+=F("<label>Gang<input type='number' name='gear' min='1' max='28' required></label>"
+    page+="<label>Gang<input type='number' name='gear' min='"+String(daum::minGear)+"' max='"+String(daum::maxGear)+"' required></label>";
+    page+=F(
             "<button name='action' value='gear' id='gearSet' disabled>Gang übertragen</button></form></details>"
             "<details id='nativeSettings'><summary>Native Steigung und Fahrradtyp (experimentell)</summary>"
             "<p class='hint'>Nur im manuellen Programm 0, im Stillstand und ohne App-Steuerung. "
-            "Native Steigung kann die Last verändern. Die 200-W-Grenze der FTMS-Watt-Simulation gilt hier nicht. "
+            "Native Steigung kann die Last verändern. Die Leistungsbegrenzung der FTMS-Watt-Simulation gilt hier nicht. "
             "Zuerst 0 %, anschließend kleine Schritte testen. Vor FTMS erneut 0 % übertragen, Cockpit prüfen und Sperre aufheben.</p>"
             "<p id='nativeState' role='status'>Warte auf Cockpit.</p><pre id='nativeReply'>—</pre>"
             "<p class='hint' id='nativeLock'></p><form method='post' action='/control/action'>");
     page+=tokenField;
-    page+=F("<label>Steigung in %<input type='number' name='grade' min='-15' max='15' step='0.1' value='0' required></label>"
+    page+="<label>Steigung in %<input type='number' name='grade' min='"+String(-daum::experimentalSlopeLimitPercent)+
+        "' max='"+String(daum::experimentalSlopeLimitPercent)+"' step='0.1' value='0' required></label>";
+    page+=F(
             "<label><input type='checkbox' name='confirm' value='yes' required> Steigung bewusst übertragen</label>"
             "<button name='action' value='native-slope' id='nativeSlopeSet' disabled>Steigung übertragen</button></form>"
             "<form method='post' action='/control/action'>");
@@ -138,11 +141,15 @@ async function refreshBle(){
   el('bleBadge').classList.toggle('good',ble.advertising);
   el('bleClients').textContent=ble.connected+' / '+ble.capacity;
   el('bleControl').textContent=ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
+  const limits=data.ftmsLimits;
+  el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
+   'FTMS-Maximum '+limits.effectiveMaxW+' W · '+(limits.profileLimitW===null?(limits.retainedLimitW===null?'Personenlimit unbekannt':'letztes bestätigtes Limit '+limits.retainedLimitW+' W (Lesefehler)'):limits.profileLimitW===0?'Kein Personenlimit':'Personenlimit '+limits.profileLimitW+' W')+
+   ' · Simulationsmasse '+limits.systemMassKg+' kg'+(limits.fallbackMass?' (Ersatzwert)':' (Körpergewicht + Fahrrad)');
   for(const [id,key,unit] of [['cfgWatts','watts',' W'],['cfgRpm','rpm',' U/min'],['cfgPulse','pulse',' bpm'],['cfgSpeed','speed',' km/h']])
    el(id).textContent=data[key]===null?'—':data[key]+unit;
   const serial=data.serial;
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled;
-  el('serialState').textContent=data.fresh?'Cockpit-Daten aktuell':
+  el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
    !serial.discovered?'Cockpit-Adresse noch nicht erkannt':'Keine frischen RS232-Daten';
   el('serialError').textContent=serial.errors?serial.error+' · '+serial.errors+' Fehler seit Start':'Noch kein RS232-Fehler erfasst';
@@ -384,7 +391,7 @@ async function refreshDiagnostics(){
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
   lastDiagnostic=d;
-  el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits');
+  el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits mit gültigen Steuerdaten');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
   el('gearSet').disabled=!d.gearAvailable;
   el('nativeSlopeSet').disabled=!d.nativeAvailable;

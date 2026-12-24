@@ -94,13 +94,13 @@ async function refreshLive(){
   el('controlSource').textContent=data.ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   for(const [id,key] of [['liveWatts','watts'],['liveRpm','rpm'],['livePulse','pulse'],['liveSpeed','speed']])
    el(id).textContent=data[key]===null?'—':data[key];
-  el('liveGear').textContent=run?run.gear:'—';
+  el('liveGear').textContent=run?(run.gear??'—'):'—';
   el('liveDistance').textContent=run?(run.distance/10).toFixed(1)+' km':'—';
   el('liveTime').textContent=run?Math.floor(run.seconds/60)+':'+String(run.seconds%60).padStart(2,'0'):'—';
   el('livePerson').textContent=run?(run.person===0?'Gast':(data.personLabel || 'Person '+run.person)):'—';
   el('liveEnergy').textContent=run?(run.energy/10).toFixed(1)+' kJ':'—';
   el('liveRealEnergy').textContent=run && run.realEnergy!==null?(run.realEnergy/10).toFixed(1)+' kJ':'—';
-  el('liveState').textContent=data.fresh?'Cockpit-Daten aktuell':'Keine frischen Cockpit-Daten';
+  el('liveState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):'Keine frischen Cockpit-Daten';
   el('currentProgram').textContent=run && data.programName?(data.programMark ? data.programMark+' · ' : '')+data.programName:'—';
   el('programState').textContent=data.programState;
   el('programSelect').form.querySelector('button').disabled=!data.canSelectProgram;

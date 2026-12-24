@@ -7,7 +7,7 @@ size_t expectedReplyLength() {
         case Request::Run: return identityValid ? daum::cockpit(cockpitType).runBytes : 0;
         case Request::Program: return 4;
         case Request::Control: return 3;
-        case Request::ProfileRead: return 19;
+        case Request::ProfileRead: case Request::TrainingProfile: return 19;
         case Request::Setting: {
             const uint8_t op=settingFrames[settingIndex][0];
             return profileTx.busy() ? 16 : daum::nativeSetting(op) ? daum::nativeReplyLength(op) :
@@ -143,6 +143,24 @@ void serviceDaum() {
             requestAt=lastWire=millis();
             Serial.print("TX program "); printHex(bytes,sizeof(bytes)); return;
         }
+    }
+    // Profile inputs are read only while idle, once per selected person and
+    // periodically while no app owns the device. Confirm identity with the
+    // next Run_Data before adopting them. No profile writes are generated.
+    if (trainingProfileAwaitRun) {
+        sendRequest(Request::Run);
+        return;
+    }
+    if (!diagnosticBusy && owner<0 && requestedProgram<0 &&
+        writeCapable() && freshRunData() && daum::stationary(latest) &&
+        latest.program==0 && latest.person>=1 && latest.person<=daum::maxPerson &&
+        (!trainingProfileAttempted || uint32_t(now-trainingProfileAttemptAt)>=daum::profileRefreshMs)) {
+        trainingProfileAttempted=true; trainingProfileAttemptAt=now;
+        trainingProfileReadSlot=latest.person;
+        const uint8_t frame[]={0x74,address,0};
+        pending=Request::TrainingProfile; rxLength=0; overflow=false;
+        Serial1.write(frame,sizeof(frame)); Serial1.flush(); requestAt=lastWire=millis();
+        return;
     }
     if (uint32_t(now-lastPoll)>=kPollMs) sendRequest(Request::Run);
     else if (diagnosticBusy) {

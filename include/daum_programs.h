@@ -1,4 +1,5 @@
 #pragma once
+#include "daum_limits.h"
 
 // Names and short descriptions based on the 8008 TRS manual and RS232 specification.
 // A catalogue entry does not imply that the cockpit has enabled the program.
@@ -80,7 +81,7 @@ inline DaumProgram daumProgram(unsigned n) {
     }
 }
 inline bool selectableDaumProgram(unsigned n) {
-    return n <= 79 && !(n >= 74 && n <= 76);
+    return n <= daum::maxProgram && !(n >= 74 && n <= 76);
 }
 
 // Cockpit abbreviations from the 8008 TRS manual, page 25.

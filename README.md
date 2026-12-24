@@ -99,11 +99,13 @@ automatische Freigabe.
 Unterstützt werden Request Control, Reset, Start/Resume, Stop/Pause,
 Zielleistung und Indoor-Bike-Simulation. Stop/Pause und Reset werden nur bei
 Stillstand an das Daum weitergegeben. Reset stoppt das Programm und setzt den
-lokalen Steuerzustand zurück. Die Leistung ist auf 25–200 W in 5-W-Schritten
-begrenzt. Die Obergrenze ist eine lokale Vorsichtsgrenze in `include/ftms.h`,
-keine bestätigte Gerätegrenze. Simulation berechnet aus der vom Cockpit
-gemeldeten Geschwindigkeit, Steigung, Wind und Widerstandsparametern eine
-Näherung mit 80 kg Systemmasse. Die Last wird über Set_Watt nachgeführt.
+lokalen Steuerzustand zurück. Die Leistung wird seit 0.6.13 im für die erkannten 8008-TRS-Modelle
+dokumentierten Bereich 25–800 W in 5-W-Schritten gesteuert. Ein bestätigtes
+persönliches Wattlimit wird zusätzlich berücksichtigt. Simulation berechnet
+aus der Cockpit-Geschwindigkeit, Steigung, Wind, Widerstandsparametern und
+dem gelesenen Körpergewicht plus angenommenen 10 kg Fahrrad eine Näherung.
+Ohne gültiges Körpergewicht bleibt der deutlich gekennzeichnete Ersatzwert
+von 80 kg Systemmasse erhalten. Die Last wird über Set_Watt nachgeführt.
 Diese Simulation ist wegen der groben Geschwindigkeit und Modellannahmen
 ungefähr. Widerstandsstufen, Pulsregelung und andere optionale Zielarten
 werden nicht als unterstützt gemeldet.
@@ -629,7 +631,7 @@ erscheint nur als Schätzung, nicht als BLE- oder Steuerungswert.
 Die undokumentierten Befehle 0x55 (Steigung) und 0x69 (Fahrradtyp) sind
 in 0.6.11 zunächst als Offline-Encoder vorbereitet. Seit 0.6.12
 sind sie auch über die lokale WebUI im Stillstand nutzbar (siehe unten).
-Die bestehende Watt-Simulation und lokale 200-W-Grenze bleiben unverändert.
+In 0.6.11 blieb die damalige lokale 200-W-Grenze unverändert. Seit 0.6.13 gilt der dokumentierte Gerätebereich.
 
 Vergleichsquellen:
 - [Incyclist Classic – Kommunikation](https://github.com/incyclist/devices/blob/main/src/serial/daum/classic/comms.ts)
@@ -665,7 +667,7 @@ abweichender Antwort oder Verbindungsfehler keine automatische Wiederholung.
 Es werden weder ein Programmwechsel noch eine Start-/Reset-Sequenz ausgelöst.
 
 Die native Steigung kann die Last ändern. Die bisherige lokale FTMS-Simulation
-mit `0x51` und maximal 200 W wird **nicht** durch die native Steigung ersetzt.
+mit `0x51` (damals maximal 200 W, seit 0.6.13 Gerätebereich und bekanntes Personenlimit) wird **nicht** durch die native Steigung ersetzt.
 Beim Senden einer Steigung wird FTMS zuvor gesperrt. Die Sperre wird im NVS
 gespeichert, bleibt nach Neustart des Dongles erhalten und kann nach einer
 korrekt adressierten Antwort auf 0 % und ausdrücklicher Bestätigung der
@@ -686,3 +688,66 @@ Vor dem Test des Fahrradtyps auf 0 % zurückstellen. Nach jedem Befehl die
 Cockpit-Anzeige und Antwort prüfen. Vor einer Firmware-Rückkehr auf 0.6.11
 das Cockpit wieder in den normalen Ausgangszustand bringen; ältere Versionen
 kennen die NVS-Sperre nicht.
+
+
+## Version 0.6.13 – Gerätegrenzen, Personenprofil und Messwertqualität
+
+Die willkürliche 200-W-Grenze der ersten FTMS-Version entfällt. Die
+[8008-TRS-Bedienungsanleitung, technische Daten](https://daum-electronic.de/wp-content/uploads/2022/02/ergo_bike_8008TRS_3.pdf#page=38),
+die [Anleitung des 8008 TRS pro](https://daum-electronic.de/wp-content/uploads/2022/02/8008TRS-pro-bike.pdf)
+und die [TRS3-Anleitung](https://manualzz.com/doc/66276777/daum-electronic-8008-trs3-user-manual)
+belegen 25–800 W in 5-W-Schritten. Die konkreten Modellcodes werden weiterhin
+anhand der Classic-Referenzen erkannt, nicht aufgrund der Leistungsangaben.
+Die BLE-Characteristic Supported Power Range (0x2AD8) und der Parser verwenden
+dieselben Konstanten aus `include/daum_limits.h`. 800 W beschreibt die
+Gerätefähigkeit, nicht eine Empfehlung für die trainierende Person.
+
+- Die Firmware liest bei erkanntem Cockpit und ausgewählter Person im
+  manuellen Programm und Stillstand den Block 0 (0x74) automatisch, wenn keine
+  App steuert. Ein erneuter Run_Data-Poll bestätigt die Person vor Verwendung.
+  Die Feldpositionen entsprechen der bisher verwendeten Profilstruktur.
+  Während einer laufenden FTMS-Besitzersitzung wird kein Profil automatisch
+  überschrieben oder durch eine neue Annahme ausgetauscht.
+- Ein gültiges, positives Wattlimit aus dem Cockpit-Profil begrenzt die
+  FTMS-Zielleistung und Simulation zusätzlich. Bei 0 (kein Limit) oder
+  fehlender/ungültiger Angabe verbleibt die Gerätegrenze, sofern kein vorher
+  gültiges niedrigeres Limit derselben Person bekannt ist. Ein Lesefehler
+  darf ein solches Limit nicht erhöhen. Dieses bleibt als zusätzliche
+  Bridge-Beschränkung gekennzeichnet. Bei Personen-/Linkwechsel wird der
+  Profilcache verworfen. Ein bestätigter Profilwert wird im Stillstand ohne
+  App frühestens nach fünf Minuten erneut geprüft. Am Cockpit vorgenommene
+  Änderungen während des Trainings sind nicht atomar beobachtbar.
+- Die Simulation verwendet das gelesene Körpergewicht plus 10 kg als
+  angenommenes virtuelles Fahrrad; ohne gültiges Gewicht werden weiterhin
+  80 kg Systemmasse als Ersatzwert verwendet. Das sind Modellannahmen,
+  keine Messwerte. Die Konfigurationsseite zeigt die aktuelle Masse,
+  Herkunft, Leistungsgrenze und gegebenenfalls das zuletzt bestätigte Limit.
+- FTMS-Steigung und -Wind werden im übertragenen signed-16-Bit-Format
+  verarbeitet, statt Werte jenseits der früheren ±15 %/±10 m/s abzulehnen.
+  Die berechnete Last bleibt auf den gültigen Leistungsbereich begrenzt.
+  Für den undokumentierten nativen Befehl 0x55 bleiben ±15 % ausdrücklich
+  als experimenteller Testbereich bestehen, mangels bestätigter Gerätegrenze.
+  Die native Sperre bleibt unverändert.
+- Gemäß [Classic-Spezifikation v1.4.4](https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=9)
+  sind u. a. Drehzahl 0–199, Puls 0–199 und Geschwindigkeit 0–99 gültig.
+  Ein fehlerhaftes einzelnes Messfeld bleibt als Rohwert diagnostizierbar,
+  wird aber nicht als gültiger Messwert ausgegeben. Web-API-Werte werden
+  `null`; CPS benötigt gültige Leistung und lässt ungültige Kurbelwerte aus;
+  FTMS lässt ungültige optionale Felder aus und sendet ohne gültige
+  Geschwindigkeit kein Indoor Bike Data. Falsche Adresse, Struktur,
+  Programm, Person oder nicht akzeptierter Status bleiben Telegrammfehler.
+  Bei ungültiger Leistung/Drehzahl oder während aktiver Simulation bei
+  ungültiger Geschwindigkeit verliert die App die Steuerberechtigung.
+  Die zuletzt eingestellte physische Last kann bestehen bleiben.
+- Die dokumentierten Profilgrenzen (z. B. Alter 0 oder 10–99, Gewicht
+  10–250 kg und persönliche Limits) und Gang 1–28 bleiben erhalten.
+  Sicherheit der Bedienung, Programm 0, Exklusivität des FTMS-Besitzers,
+  Stillstandsprüfung für Cockpit-Einstellungen und Setup-Schutz bleiben.
+
+Hardwareabnahme offen: Profilgewicht und -limit mit Cockpit vergleichen,
+über den früheren 200-W-Bereich hinaus nur bei ausdrücklich gewünschter
+Last testen, die korrekte GATT-Range und einen eventuellen Lesefehler prüfen,
+und CPS/FTMS mit dem realen Gerät erneut abnehmen. Der dokumentierte
+Leistungsbereich bedeutet nicht, dass er bei jeder Trittfrequenz erreicht
+werden kann. Eine automatische Rampe für Leistungssprünge ist nicht
+implementiert; die Firmware sendet die gewünschte Leistung im 5-W-Raster.

@@ -27,10 +27,10 @@ void liveStatusApi() {
     auto* server=NimBLEDevice::getServer();
     String body=F("{\"fresh\":");
     body+=live.fresh ? "true" : "false";
-    body+=F(",\"watts\":"); body+=live.fresh ? String(live.watts) : "null";
-    body+=F(",\"rpm\":"); body+=live.fresh ? String(live.rpm) : "null";
-    body+=F(",\"pulse\":"); body+=live.fresh && live.pulse ? String(live.pulse) : "null";
-    body+=F(",\"speed\":"); body+=live.fresh ? String(live.speed) : "null";
+    body+=F(",\"watts\":"); body+=live.fresh && live.run.valid(InvalidPower) ? String(live.watts) : "null";
+    body+=F(",\"rpm\":"); body+=live.fresh && live.run.valid(InvalidRpm) ? String(live.rpm) : "null";
+    body+=F(",\"pulse\":"); body+=live.fresh && live.run.valid(InvalidPulse) && live.pulse ? String(live.pulse) : "null";
+    body+=F(",\"speed\":"); body+=live.fresh && live.run.valid(InvalidSpeed) ? String(live.speed) : "null";
     body+=F(",\"ageMs\":"); body+=live.fresh ? String(live.ageMs) : "null";
     loadProfiles();
     body+=F(",\"chipTemp\":"); body+=isfinite(chipTemperature) ? String(chipTemperature,1) : "null";
@@ -38,6 +38,16 @@ void liveStatusApi() {
     body+=jsonString(live.fresh && live.run.person>=1 && live.run.person<=4 ?
                     personNames[live.run.person-1] : String(""));
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
+    const auto profile=webTrainingProfile();
+    body+=F(",\"ftmsLimits\":{\"hardwareMaxW\":"); body+=String(daum::maxPowerW);
+    body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";
+    body+=F(",\"profileLimitW\":"); body+=live.fresh && profile.limitKnown ? String(profile.personalLimitW) : "null";
+    body+=F(",\"retainedLimitW\":"); body+=live.fresh && profile.retainedLimit ? String(profile.personalLimitW) : "null";
+    body+=F(",\"riderWeightKg\":"); body+=live.fresh && profile.weightKg ? String(profile.weightKg) : "null";
+    body+=F(",\"systemMassKg\":"); body+=String(profile.systemMassKg());
+    body+=F(",\"fallbackMass\":"); body+=profile.weightKg ? "false" : "true";
+    body+="}";
+    body+=F(",\"invalidFields\":"); body+=live.fresh ? String(live.run.invalidFields) : "null";
     const auto control=webControlStatus();
     body+=F(",\"programName\":\""); body+=control.fresh ? daumProgram(control.program).name : "—";
     body+=F("\",\"programMark\":"); body+=jsonString(control.fresh ? (*daumProgramMark(control.program) ? String(daumProgramMark(control.program)) : String(control.program)) : String(""));
@@ -48,7 +58,7 @@ void liveStatusApi() {
     if (!live.fresh) body+="null";
     else {
         const auto& r=live.run;
-        body+=F("{\"gear\":"); body+=String(r.gear);
+        body+=F("{\"gear\":"); body+=r.valid(InvalidGear) ? String(r.gear) : "null";
         body+=F(",\"distance\":"); body+=String(r.distanceDeciKm);
         body+=F(",\"seconds\":"); body+=String(r.elapsedSeconds);
         body+=F(",\"person\":"); body+=String(r.person);

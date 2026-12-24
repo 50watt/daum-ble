@@ -2,7 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "daum_limits.h"
 
+// Invalid measurement fields remain raw for diagnosis. They must not be
+// published as valid values or used as inputs to control.
+enum DaumInvalidField : uint8_t {
+    InvalidPower=1, InvalidRpm=2, InvalidSpeed=4, InvalidPulse=8, InvalidGear=16
+};
 struct DaumRunData {
     uint16_t watts;
     uint8_t rpm;
@@ -15,6 +21,14 @@ struct DaumRunData {
     uint8_t speed, pulseState;
     uint16_t distanceDeciKm, elapsedSeconds, energy100J, realEnergy100J;
     bool hasRealEnergy;
+    uint8_t invalidFields;
+    bool valid(DaumInvalidField field) const { return !(invalidFields & field); }
+    bool controlMeasurementsValid() const { return valid(InvalidPower) && valid(InvalidRpm); }
+    unsigned measuredRpm() const { return pedalling ? rpm : 0; }
+    unsigned measuredWatts() const {
+        return pedalling && (!valid(InvalidRpm) || rpm) ? watts : 0;
+    }
+    unsigned measuredSpeed() const { return pedalling && (!valid(InvalidRpm) || rpm) ? speed : 0; }
 };
 
 // Decode a complete Classic Run_Daten response, excluding transport framing.
@@ -28,14 +42,18 @@ inline bool decodeDaumRunData(const uint8_t* data, std::size_t length,
     // Bit 0 tracks pedalling in the captured frames. Bit 1 is undocumented.
     // The user's 8008 TRS also returned 0xC1. Bit 6 is observed but
     // its meaning is unverified. Preserve the existing interpretation of bits 0 and 7.
-    if (data[2]>79 || data[3]>4 || data[7]>99 ||
-        (data[4] & 0x3c) != 0 || data[5] > 160 ||
-        (data[5] > 0 && data[5] < 5) || (data[5]==0 && (data[4]&1)) ||
-        data[6] > 199 || data[14] > 199 || data[16]>28)
+    if (data[2]>daum::maxProgram || data[3]>daum::maxPerson || (data[4] & 0x3c)!=0)
         return false;
+    uint8_t invalid=0;
+    const int watts=int(data[5])*daum::powerStepW;
+    if (!daum::validPowerTarget(watts) && (watts!=0 || (data[4]&1))) invalid|=InvalidPower;
+    if (data[6]>daum::maxRpm) invalid|=InvalidRpm;
+    if (data[7]>daum::maxSpeedKmh) invalid|=InvalidSpeed;
+    if (data[14]>daum::maxPulseBpm) invalid|=InvalidPulse;
+    if (data[16]>daum::maxGear) invalid|=InvalidGear;
 
     const DaumRunData decoded = {
-        static_cast<uint16_t>(data[5] * 5),
+        static_cast<uint16_t>(watts),
         data[6], data[14], data[16], data[2], data[3],
         (data[4] & 1) != 0, (data[4] & 0x80) != 0,
         data[7], data[15],
@@ -43,7 +61,7 @@ inline bool decodeDaumRunData(const uint8_t* data, std::size_t length,
         static_cast<uint16_t>(data[10] | (data[11]<<8)),
         static_cast<uint16_t>(data[12] | (data[13]<<8)),
         static_cast<uint16_t>(length == 19 ? data[17] | (data[18]<<8) : 0),
-        length == 19
+        length == 19, invalid
     };
     result = decoded;
     return true;
@@ -51,7 +69,7 @@ inline bool decodeDaumRunData(const uint8_t* data, std::size_t length,
 
 
 // Set_Prog is only sent when no other controller owns the ergometer.
-inline bool validDaumProgram(unsigned program) { return program <= 79; }
+inline bool validDaumProgram(unsigned program) { return program <= daum::maxProgram; }
 inline bool maySelectDaumProgram(bool fresh, bool pedalling, bool owned,
                                  bool simulation, bool busy) {
     return fresh && !pedalling && !owned && !simulation && !busy;

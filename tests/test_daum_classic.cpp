@@ -31,8 +31,16 @@ int main() {
     assert(!decodeDaumRunData(frame, sizeof(frame) - 1, 1, sample));
     assert(!decodeDaumRunData(frame, sizeof(frame), 2, sample));
     frame[5] = 161;
-    assert(!decodeDaumRunData(frame, sizeof(frame), 1, sample));
-    assert(sample.watts == 120);
+    assert(decodeDaumRunData(frame, sizeof(frame), 1, sample));
+    assert(!sample.valid(InvalidPower) && sample.watts==805 && sample.valid(InvalidRpm));
+    frame[5]=160;
+    assert(decodeDaumRunData(frame,sizeof(frame),1,sample) && sample.valid(InvalidPower) && sample.watts==800);
+    frame[14]=200;
+    assert(decodeDaumRunData(frame,sizeof(frame),1,sample) && !sample.valid(InvalidPulse) && sample.valid(InvalidPower));
+    frame[14]=0; frame[6]=200;
+    assert(decodeDaumRunData(frame,sizeof(frame),1,sample) && !sample.valid(InvalidRpm) && !sample.controlMeasurementsValid());
+    frame[6]=75; frame[7]=100; frame[16]=29;
+    assert(decodeDaumRunData(frame,sizeof(frame),1,sample) && !sample.valid(InvalidSpeed) && !sample.valid(InvalidGear) && sample.controlMeasurementsValid());
     assert(!decodeDaumRunData(nullptr, 19, 1, sample));
     assert(decodeDaumRunData(oldExample, sizeof(oldExample), 1, sample) && !sample.hasRealEnergy);
 

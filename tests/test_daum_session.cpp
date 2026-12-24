@@ -10,11 +10,14 @@ int main() {
     uint8_t run[19]={0x40,0,0,1,0xc1,24,75,25,0,0,0,0,0,0,120,0x81,1,0,0};
     DaumRunData data{};
     assert(decodeDaumRunData(run,19,0,data));
-    for (const unsigned pos : {2u,3u,7u,16u}) {
+    for (const unsigned pos : {2u,3u}) {
         const uint8_t old=run[pos]; run[pos]=255;
         assert(!decodeDaumRunData(run,19,0,data)); run[pos]=old;
     }
-    run[5]=1; assert(!decodeDaumRunData(run,19,0,data)); run[5]=24;
+    run[5]=1; assert(decodeDaumRunData(run,19,0,data) && !data.valid(InvalidPower)); run[5]=24;
+    run[4]=0; run[6]=200; assert(decodeDaumRunData(run,19,0,data) && !daum::stationary(data));
+    run[6]=0; assert(decodeDaumRunData(run,19,0,data) && daum::stationary(data));
+    run[4]=0xc1; run[6]=75;
     assert(daum::cockpit(0x2a).modernTrs && daum::cockpit(0x2a).runBytes==19);
     assert(daum::cockpit(0x64).modernTrs && !daum::cockpit(0xff).modernTrs);
     const uint8_t identity[]={0x73,0,1,2,3,4,5,6,7,8,0x2a};

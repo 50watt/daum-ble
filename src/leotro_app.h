@@ -21,7 +21,7 @@ constexpr uint32_t kRecoveryMs = 1100;
 constexpr uint32_t kResponseTimeoutMs = 1500;
 constexpr uint32_t kPollMs = 1000;
 
-enum class Request { None, Address, Identify, Run, Control, Program, Diagnostic, Setting, ProfileRead };
+enum class Request { None, Address, Identify, Run, Control, Program, Diagnostic, Setting, ProfileRead, TrainingProfile };
 constexpr uint8_t diagnosticOps[]={0x10,0x73,0x32,0x61,0x63,0x65};
 constexpr size_t diagnosticCount=sizeof(diagnosticOps);
 DiagnosticResult diagnostics[diagnosticCount]{}, personBlock{};
@@ -34,6 +34,15 @@ uint8_t personDataMask=0, personDataId=255, personBatchStep=0;
 bool personBatch=false;
 uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
+daum::TrainingProfile trainingProfile{}, trainingProfileCandidate{};
+bool trainingProfileAttempted=false, trainingProfileAwaitRun=false;
+uint8_t trainingProfileReadSlot=255;
+uint32_t trainingProfileAttemptAt=0;
+void clearTrainingProfile() {
+    trainingProfile={}; trainingProfileCandidate={};
+    trainingProfileAttempted=false; trainingProfileAwaitRun=false;
+    trainingProfileReadSlot=255;
+}
 
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
@@ -136,7 +145,7 @@ bool freshRunData() {
 }
 bool writeCapable() {
     return identityValid && daum::cockpit(cockpitType).modernTrs &&
-           learnedRunBytes==19;
+           learnedRunBytes==19 && latest.controlMeasurementsValid();
 }
 bool serialReady() {
     return !recovering && pending==Request::None && uint32_t(millis()-lastWire)>=kPacketGapMs;
@@ -147,8 +156,9 @@ const char* webCockpitName() {
 int webCockpitType() { return identityValid ? int(cockpitType) : -1; }
 unsigned webRunLength() { return learnedRunBytes; }
 bool webWritesSupported() { return writeCapable(); }
+daum::TrainingProfile webTrainingProfile() { return trainingProfile; }
 unsigned webEstimatedSpeed() {
-    if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<1 || latest.gear>28) return 0;
+    if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<daum::minGear || latest.gear>daum::maxGear) return 0;
     return latest.pedalling ? daum::estimatedSpeedDeciKmh(latest.rpm,latest.gear) : 0;
 }
 void releaseControl() {
@@ -274,17 +284,18 @@ bool queueClock(unsigned year, unsigned month, unsigned day,
 }
 bool queuePerson(unsigned slot, const daum::Profile& profile) {
     if (!canWriteSettings() || slot!=latest.person || slot!=personDataId ||
-        personDataMask!=63 || uint32_t(millis()-personDataAt)>300000) return false;
+        personDataMask!=63 || uint32_t(millis()-personDataAt)>daum::profileRefreshMs) return false;
     daum::Profile expected{};
     memcpy(expected.values,personData+8,daum::profileFields);
     if (!profileTx.begin(slot,expected,profile)) return false;
+    clearTrainingProfile();
     settingCount=1; settingIndex=0;
     personDataMask=0; personDataAt=0;
     settingState="Profil wird vor dem Schreiben erneut gelesen";
     return true;
 }
 bool queueGear(unsigned gear) {
-    if (!canWriteSettings() || !daum::distanceProgram(latest.program) || gear<1 || gear>28) return false;
+    if (!canWriteSettings() || !daum::distanceProgram(latest.program) || gear<daum::minGear || gear>daum::maxGear) return false;
     gearProgram=latest.program;
     settingFrames[0][0]=0x53; settingFrames[0][1]=address; settingFrames[0][2]=uint8_t(gear);
     settingSizes[0]=3; settingIndex=0; settingCount=1;
@@ -315,6 +326,7 @@ void stopSession() {
     queuedProgram=-1; requestedProgram=-1;
     if (nativeSettingQueued()) nativeState="Abgebrochen, Cockpit prüfen";
     nativeZeroAnswered=false;
+    clearTrainingProfile();
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
@@ -370,10 +382,9 @@ void resumeAfterWebUpdate() {
 }
 WebLiveStatus webLiveStatus() {
     const bool fresh=freshRunData();
-    const unsigned rpm=fresh && latest.pedalling ? latest.rpm : 0;
-    return {fresh, rpm ? unsigned(latest.watts) : 0, rpm,
+    return {fresh, fresh ? latest.measuredWatts() : 0, fresh ? latest.measuredRpm() : 0,
             fresh ? unsigned(latest.pulse) : 0,
-            fresh && latest.pedalling ? lastSpeed : 0,
+            fresh ? latest.measuredSpeed() : 0,
             fresh ? uint32_t(millis()-lastData) : 0,
             latest};
 }
@@ -396,7 +407,7 @@ void handleCommand() {
         stopSession();
         Serial.println("Polling stopped");
     } else if (strcmp(command, "control on") == 0) {
-        if (setControlEnabled(true)) Serial.println("FTMS control enabled (program 0, max 200 W)");
+        if (setControlEnabled(true)) Serial.printf("FTMS control enabled (program 0, max %d W)\n",trainingProfile.effectiveMaxPower());
         else Serial.println("Control requires fresh Daum data, program 0 and no program change");
     } else if (strcmp(command, "control off") == 0) {
         setControlEnabled(false);

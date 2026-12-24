@@ -109,7 +109,8 @@ void beginFtms(NimBLEServer* server) {
     const uint8_t features[] = {0x06,0x54,0,0, 0x08,0x20,0,0};
     feature->setValue(features, sizeof(features));
     auto* range=service->createCharacteristic("2AD8", NIMBLE_PROPERTY::READ);
-    const uint8_t limits[] = {25,0, 200,0, 5,0};
+    uint8_t limits[6]{};
+    ftms::powerRange(limits);
     range->setValue(limits, sizeof(limits));
     bikeDataChar=service->createCharacteristic("2AD2", NIMBLE_PROPERTY::NOTIFY);
     controlChar=service->createCharacteristic("2AD9", NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::INDICATE);
@@ -120,9 +121,9 @@ void beginFtms(NimBLEServer* server) {
     trainingChar->setValue(idle, sizeof(idle));
     service->start();
 }
-void ftPublish(unsigned speed, unsigned rpm, unsigned watts, unsigned pulse, uint16_t distance, uint16_t elapsed) {
+void ftPublish(unsigned speed, unsigned rpm, unsigned watts, unsigned pulse, uint16_t distance, uint16_t elapsed, bool rpmValid, bool powerValid) {
     uint8_t buf[16];
-    const size_t n=ftms::bikeData(buf, speed, rpm, watts, pulse, distance, elapsed);
+    const size_t n=ftms::bikeData(buf, speed, rpm, watts, pulse, distance, elapsed, rpmValid, powerValid);
     bikeDataChar->setValue(buf,n);
     bikeDataChar->notify();
 }

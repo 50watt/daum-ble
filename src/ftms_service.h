@@ -6,7 +6,7 @@ void serviceFtms() {
     if (xQueueReceive(ftQueue,&e,0)==pdTRUE) {
         const uint8_t op=e.length ? e.bytes[0] : 0;
         ftms::Command cmd{};
-        const auto result=ftms::parse(e.bytes,e.length,cmd);
+        const auto result=ftms::parse(e.bytes,e.length,cmd,trainingProfile.effectiveMaxPower());
         if (result!=ftms::Success) { ftReply(e.handle,op,result); return; }
         if (op==0) {
             if (nativeSlopeBlocked || !controlEnabled || !writeCapable() || !freshRunData() || latest.program!=0 ||
@@ -47,22 +47,26 @@ void serviceFtms() {
                    trainingPhase==daum::TrainingPhase::Stopped) {
             ftReply(e.handle,op,ftms::NotPermitted); return;
         }
-        if (op==0x11) cmd.power=ftms::simulatedPower(cmd.sim,latest.pedalling ? lastSpeed : 0);
+        if (op==0x11) {
+            if (!latest.valid(InvalidSpeed)) { ftReply(e.handle,op,ftms::Failed); return; }
+            cmd.power=ftms::simulatedPower(cmd.sim,latest.pedalling ? lastSpeed : 0,
+                trainingProfile.systemMassKg(),trainingProfile.effectiveMaxPower());
+        }
         job={}; job.op=op; job.handle=e.handle; job.cmd=cmd;
         job.wire[0]=(op==0x07 ? 0x21 : (op==0x08 ? 0x22 : 0x51));
         job.wire[1]=address;
         job.size=2;
-        if (job.wire[0]==0x51) { job.wire[2]=cmd.power/5; job.size=3; }
+        if (job.wire[0]==0x51) { job.wire[2]=cmd.power/daum::powerStepW; job.size=3; }
         sendControlJob();
         return;
     }
     if (!nativeSlopeBlocked && writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
-        latest.program==0 && latest.pedalling && trainingPhase!=daum::TrainingPhase::Paused &&
+        latest.program==0 && latest.pedalling && latest.valid(InvalidSpeed) && trainingPhase!=daum::TrainingPhase::Paused &&
         trainingPhase!=daum::TrainingPhase::Stopped && !settingBusy()) {
-        const int watts=ftms::simulatedPower(simParams,lastSpeed);
+        const int watts=ftms::simulatedPower(simParams,lastSpeed,trainingProfile.systemMassKg(),trainingProfile.effectiveMaxPower());
         if (watts!=lastSimPower) {
             job={}; job.internal=true; job.cmd.power=watts;
-            job.wire[0]=0x51; job.wire[1]=address; job.wire[2]=watts/5; job.size=3;
+            job.wire[0]=0x51; job.wire[1]=address; job.wire[2]=watts/daum::powerStepW; job.size=3;
             sendControlJob();
         }
     }

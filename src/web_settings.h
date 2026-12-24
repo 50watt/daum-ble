@@ -45,13 +45,11 @@ void appendDeviceSettings(String& page, const String& tokenField) {
         page+=F("<input type='hidden' name='snapshot' value=''>");
         page+="<input type='hidden' name='slot' value='"+String(slot)+"'>";
         page+=F("<button type='button' class='secondary' data-read-profile>Gelesene Werte übernehmen</button>"
-                "<p class='hint' role='status' data-profile-state>Nur für die aktuell gelesene Person.</p>");
+                "<p class='hint' role='status' data-profile-state>Nur für die aktuell gelesene Person. Alter: 0 oder 10–99. Leistungslimit: 0 oder 25–800 W. Pulslimit: 0 oder 80–199.</p>");
         const char* labels[]={"Alter in Jahren","Geschlecht","Körpergröße in cm","Gewicht in kg",
             "Körperfett in %","Coaching-Leistungsstufe","Trainingstage pro Woche",
             "Leistungsgrenze in W","Pulsgrenze in bpm","Zeitgrenze (Daum-Wert)",
             "Distanzgrenze (Daum-Wert)","Kaloriengrenze in kcal"};
-        const unsigned minima[]={0,0,100,10,0,0,3,0,0,0,0,0};
-        const unsigned maxima[]={99,2,220,250,55,3,7,800,199,99,99,199};
         for (unsigned i=0;i<daum::profileFields;++i) {
             page+="<label>"+String(labels[i]);
             if (i==1 || i==5) {
@@ -62,8 +60,8 @@ void appendDeviceSettings(String& page, const String& tokenField) {
                     page+="<option value='"+String(j)+"'>"+String(i==1 ? genders[j] : levels[j])+"</option>";
                 page+="</select>";
             } else {
-                page+="<input type='number' name='p"+String(i)+"' min='"+String(minima[i])+
-                    "' max='"+String(maxima[i])+"' step='"+String(i==4 ? "0.5" : i==7 ? "5" : "1")+"' required>";
+                page+="<input type='number' name='p"+String(i)+"' min='"+String(daum::profileInputMin[i])+
+                    "' max='"+String(daum::profileInputMax[i])+"' step='"+String(i==4 ? "0.5" : i==7 ? "5" : "1")+"' required>";
             }
             page+="</label>";
         }
@@ -109,10 +107,10 @@ bool parseProfileForm(daum::Profile& profile) {
             }
             value=value*2+half;
         } else {
-            if (!parseUnsignedArg(key.c_str(),value,i==7 ? 800 : 255)) return false;
+            if (!parseUnsignedArg(key.c_str(),value,i==7 ? daum::maxPowerW : 255)) return false;
             if (i==7) {
-                if (value%5) return false;
-                value/=5;
+                if (value%daum::powerStepW) return false;
+                value/=daum::powerStepW;
             }
         }
         profile.values[i]=uint8_t(value);
@@ -138,7 +136,7 @@ bool settingsAction(const String& action) {
     }
     if (action=="gear") {
         unsigned gear=0;
-        return parseUnsignedArg("gear",gear,28) && queueGear(gear);
+        return parseUnsignedArg("gear",gear,daum::maxGear) && queueGear(gear);
     }
     if (action=="clock") {
         unsigned y,m,d,h,mi,s;

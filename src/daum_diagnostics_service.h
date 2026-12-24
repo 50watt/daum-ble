@@ -11,11 +11,11 @@ bool requestDaumDiagnostics() {
 }
 const uint8_t* webPersonData() { return personData; }
 uint8_t webPersonDataMask() {
-    return uint32_t(millis()-personDataAt)<=300000 ? personDataMask : 0;
+    return uint32_t(millis()-personDataAt)<=daum::profileRefreshMs ? personDataMask : 0;
 }
 uint8_t webPersonDataId() { return personDataId; }
 bool requestDaumPersonData() {
-    if (*diagnosticBlockReason() || latest.person>4)
+    if (*diagnosticBlockReason() || latest.person>daum::maxPerson)
         return false;
     memset(personData,0,sizeof(personData));
     personDataMask=0; personDataAt=0; personDataId=latest.person; personBatchStep=0;
@@ -24,7 +24,7 @@ bool requestDaumPersonData() {
     return true;
 }
 bool requestDaumPersonBlock(uint8_t op, uint8_t block) {
-    if (*diagnosticBlockReason() || latest.person>4 || (op!=0x74 && op!=0x75) ||
+    if (*diagnosticBlockReason() || latest.person>daum::maxPerson || (op!=0x74 && op!=0x75) ||
         (op==0x74 && block>5) || (op==0x75 && block>15)) return false;
     personBlock={}; personBlockId=latest.person;
     personBlockOp=op; personBlockNumber=block;

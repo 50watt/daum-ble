@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cmath>
 #include <limits>
+#include "daum_limits.h"
 namespace daum {
 inline bool nativeSetting(uint8_t op) { return op==0x55 || op==0x69; }
 inline size_t nativeReplyLength(uint8_t op) {
@@ -35,7 +36,7 @@ inline bool parseNativeGrade(const char* input, float& grade) {
         if (*input<'0' || *input>'9') return false;
         tenths=unsigned(*input++-'0');
     }
-    if (*input || whole*10+tenths>150) return false;
+    if (*input || whole*10+tenths>experimentalSlopeLimitPercent*10) return false;
     grade=(whole*10+tenths)/10.0f;
     if (negative) grade=-grade;
     return true;
@@ -48,7 +49,7 @@ inline bool nativeSlopeZero(const uint8_t* frame, size_t length) {
 
 inline size_t experimentalSlope(uint8_t* out, uint8_t address,float slope) {
     static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559,"IEEE-754 float required");
-    if (!out || !std::isfinite(slope) || slope<-15 || slope>15) return 0;
+    if (!out || !std::isfinite(slope) || slope<-experimentalSlopeLimitPercent || slope>experimentalSlopeLimitPercent) return 0;
     uint32_t bits; std::memcpy(&bits,&slope,4);
     out[0]=0x55; out[1]=address;
     for (unsigned i=0;i<4;++i) out[i+2]=uint8_t(bits>>(8*i));
