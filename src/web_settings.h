@@ -120,6 +120,22 @@ bool parseProfileForm(daum::Profile& profile) {
     return daum::validProfile(profile);
 }
 bool settingsAction(const String& action) {
+    if (action=="native-unlock") {
+        return portalWeb.arg("confirm")=="yes" && acknowledgeNativeReset(false);
+    }
+    if (action=="native-reset") {
+        return portalWeb.arg("confirm")=="yes" && acknowledgeNativeReset(true);
+    }
+    if (action=="native-slope") {
+        float grade=0;
+        return portalWeb.arg("confirm")=="yes" && portalWeb.hasArg("grade") &&
+            daum::parseNativeGrade(portalWeb.arg("grade").c_str(),grade) && queueNativeSlope(grade);
+    }
+    if (action=="native-bike") {
+        unsigned type=0;
+        return portalWeb.arg("confirm")=="yes" && parseUnsignedArg("bikeType",type,1) &&
+            queueNativeBikeType(type);
+    }
     if (action=="gear") {
         unsigned gear=0;
         return parseUnsignedArg("gear",gear,28) && queueGear(gear);

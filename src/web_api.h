@@ -217,6 +217,11 @@ void diagnosticsApi() {
     body+=F(",\"writesSupported\":"); body+=webWritesSupported() ? "true" : "false";
     body+=F(",\"gearSpeedDeci\":"); body+=String(webEstimatedSpeed());
     body+=F(",\"gearAvailable\":"); body+=canWriteSettings() && daum::distanceProgram(live.run.program) ? "true" : "false";
+    body+=F(",\"nativeAvailable\":"); body+=canWriteNativeSettings() ? "true" : "false";
+    body+=F(",\"nativeSlopeBlocked\":"); body+=webNativeSlopeBlocked() ? "true" : "false";
+    body+=F(",\"nativeZeroAnswered\":"); body+=webNativeZeroAnswered() ? "true" : "false";
+    body+=F(",\"nativeState\":"); body+=jsonString(webNativeState());
+    body+=F(",\"nativeReply\":"); body+=jsonString(webNativeReply());
     body+=F(",\"readReason\":"); body+=jsonString(String(diagnosticBlockReason()));
     body+=F(",\"version\":");
     body+=d[0].size==3 ? String(d[0].bytes[2]) : "null";

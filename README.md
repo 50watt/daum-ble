@@ -2,6 +2,32 @@
 
 PlatformIO-Firmware für den Daum 8008 TRS. Der LEOTRO ESP32-C3 RS232 V1.1 liest die Cockpit-Daten und veröffentlicht Leistung und geschätzte Kurbelereignisse über den Bluetooth Cycling Power Service. Der AtomS3 Lite behält den bisherigen Simulationstest mit 120 W und 75 U/min.
 
+## Danksagung und Protokollquellen
+
+Diese Brücke baut auf der Vorarbeit der Daum-Community auf. Vielen Dank an die
+Entwicklerinnen und Entwickler der folgenden Projekte. Ihre öffentlich
+zugänglichen Implementierungen dienen als unabhängige Referenz zur
+RS232-Protokollanalyse und zum Abgleich unserer eigenen Implementierung:
+
+- **[Incyclist / devices](https://github.com/incyclist/devices)** –
+  [Classic-Kommunikation](https://github.com/incyclist/devices/blob/main/src/serial/daum/classic/comms.ts)
+  und [Hilfsfunktionen](https://github.com/incyclist/devices/blob/main/src/serial/daum/classic/utils.ts):
+  Modellcodes, Telegrammlängen, native Steigung (0x55), Fahrradtyp (0x69)
+  und Vergleich der Quittierungen.
+- **[ergoFACE / daumUSB2BLE (sta-hems)](https://github.com/sta-hems/daumUSB2BLE)** –
+  [Classic-Treiber](https://github.com/sta-hems/daumUSB2BLE/blob/master/USB/daumUSB.js):
+  zweite unabhängige Referenz für 0x55, 0x69 und Gangsteuerung (0x53).
+- **[GoldenCheetah](https://github.com/GoldenCheetah/GoldenCheetah)** –
+  [Daum-Treiber](https://github.com/GoldenCheetah/GoldenCheetah/blob/master/src/Train/Daum.cpp):
+  Vergleich von Classic-Run-Daten, Antwortlängen und Kommunikation.
+- **[DaumErgoAnt](https://github.com/johanlovgren/DaumErgoAnt)** –
+  [8008-TRS-Treiber](https://github.com/johanlovgren/DaumErgoAnt/blob/master/src/daumergo/DaumErgo8008TRS.cpp):
+  Referenz für die Messdatenanbindung des 8008 TRS.
+
+Der eigene Firmwarecode ist MIT-lizenziert. Die verlinkten Projekte behalten
+ihre jeweiligen Lizenzen und Urheberrechte. Die Referenzen sind keine Aussage
+über eine offizielle Unterstützung aller Cockpit-Firmwareversionen.
+
 ## LEOTRO bauen und flashen
 
 **[USB-Web-Flasher öffnen](https://50watt.github.io/daum-ble/)** (Chrome oder Edge am Computer, LEOTRO ESP32-C3 RS232 V1.1, Entwicklungsstand). Für bestehende Installationen mit gespeicherten Einstellungen das lokale Web-Update bevorzugen.
@@ -601,9 +627,8 @@ nachfolgenden Run-Daten müssen den Gang bestätigen. Der berechnete
 Geschwindigkeitswert aus Trittfrequenz, Gangübersetzung und 2,10 m Umfang
 erscheint nur als Schätzung, nicht als BLE- oder Steuerungswert.
 Die undokumentierten Befehle 0x55 (Steigung) und 0x69 (Fahrradtyp) sind
-ausschließlich als getestete Offline-Encoder in `include/daum_experimental.h`
-vorbereitet. Kein Runtime-Pfad kann sie senden. Erst Modell und vorhandene
-Firmware-Version hardwareseitig bestätigen, danach separat evaluieren.
+in 0.6.11 zunächst als Offline-Encoder vorbereitet. Seit 0.6.12
+sind sie auch über die lokale WebUI im Stillstand nutzbar (siehe unten).
 Die bestehende Watt-Simulation und lokale 200-W-Grenze bleiben unverändert.
 
 Vergleichsquellen:
@@ -617,3 +642,47 @@ Hardware-Abnahme: zunächst reine Messdaten und Cockpit-Typ prüfen. Danach
 mit niedriger Last und beendeter App-Steuerung jeweils einen einzelnen
 Schreibvorgang prüfen. Nicht während des Trainings flashen oder Profile
 schreiben. Die bestehenden Programme und Profile am Cockpit vorher notieren.
+
+
+## Version 0.6.12 – Native Classic-Steuerung (experimentell)
+
+Unter **Konfiguration → Cockpit-Diagnose → Native Steigung und Fahrradtyp**
+stehen jetzt zwei ausdrücklich auszulösende RS232-Schreibaktionen bereit.
+Sie verwenden die Befehle, die in Incyclist und ergoFACE übereinstimmend
+implementiert sind, aber in der offiziellen Daum-Spezifikation v1.4.4 fehlen.
+
+| Befehl | Sendetelegramm | Erwartete Antwort |
+| --- | --- | --- |
+| Steigung (−15 bis +15 Prozent, 0,1-%-Schritte) | `55 adr float32-LE` | 6 Byte, Opcode und Adresse müssen passen |
+| Fahrradtyp (0 = Rennrad/Triathlon, 1 = MTB) | `69 adr 00 00 typ` | 3 Byte, Opcode und Adresse müssen passen |
+
+Die weiteren Antwortbytes sind nicht als bestätigter Istwert interpretiert.
+Die WebUI zeigt die Rohantwort zur Hardwarediagnose an. Alle Befehle
+benötigen gültige, aktuelle Run-Daten eines erkannten TRS-Cockpits,
+Programm 0, Stillstand, keinen FTMS-Besitzer und eine explizite Bestätigung.
+Vor dem Senden wird erneut Run_Data gelesen. Bei Zeitüberschreitung,
+abweichender Antwort oder Verbindungsfehler keine automatische Wiederholung.
+Es werden weder ein Programmwechsel noch eine Start-/Reset-Sequenz ausgelöst.
+
+Die native Steigung kann die Last ändern. Die bisherige lokale FTMS-Simulation
+mit `0x51` und maximal 200 W wird **nicht** durch die native Steigung ersetzt.
+Beim Senden einer Steigung wird FTMS zuvor gesperrt. Die Sperre wird im NVS
+gespeichert, bleibt nach Neustart des Dongles erhalten und kann nach einer
+korrekt adressierten Antwort auf 0 % und ausdrücklicher Bestätigung der
+Cockpitprüfung aufgehoben werden. Die Antwort belegt noch nicht,
+dass das Cockpit den Steigungswert tatsächlich angewendet hat. Vor der
+weiteren Nutzung daher Cockpit und Last prüfen. Wenn das Cockpit den Befehl
+nicht versteht, kann nach vollständigem Aus-/Einschalten des Cockpits und
+manueller Prüfung die Sperre explizit ohne weitere RS232-Schreibaktion
+aufgehoben werden. Ohne erfolgreiche NVS-Speicherung wird kein
+Steigungsbefehl gesendet. Ein vollständiges Löschen des Flashspeichers
+löscht auch die Sperre: vorher stets das Cockpit zurücksetzen und verifizieren.
+CPS und lesende Run-Daten bleiben unabhängig von der Sperre verfügbar.
+
+**Hardware-Abnahme noch offen:** Erst Programm 0 auswählen, Training und
+App-Steuerung beenden. Zunächst 0 % senden und Rohantwort sichern. Danach
+höchstens in kleinen Schritten (z. B. 1 %) testen und Lastverhalten beobachten.
+Vor dem Test des Fahrradtyps auf 0 % zurückstellen. Nach jedem Befehl die
+Cockpit-Anzeige und Antwort prüfen. Vor einer Firmware-Rückkehr auf 0.6.11
+das Cockpit wieder in den normalen Ausgangszustand bringen; ältere Versionen
+kennen die NVS-Sperre nicht.

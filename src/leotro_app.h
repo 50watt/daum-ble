@@ -4,6 +4,7 @@
 #include "daum_classic.h"
 #include "daum_commands.h"
 #include "daum_session.h"
+#include "daum_experimental.h"
 #include "daum_training.h"
 #include "daum_programs.h"
 #include "c3_ble.h"
@@ -86,6 +87,46 @@ const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
+// Persist the slope interlock before transmission so a dongle reboot cannot
+// silently re-enable bridge-driven Watt control after an ambiguous native write.
+bool nativeSlopeBlocked=false;
+bool nativeRunRequested=false;
+bool nativeZeroAnswered=false;
+const char* nativeState="Noch kein nativer Befehl gesendet";
+char nativeReply[3*6+1]="";
+bool saveNativeSlopeBlock(bool blocked) {
+    Preferences prefs;
+    if (!prefs.begin("daum-native",false)) return false;
+    const bool ok=prefs.putBool("slope-lock",blocked)==1;
+    prefs.end();
+    if (ok) nativeSlopeBlocked=blocked;
+    return ok;
+}
+void loadNativeSlopeBlock() {
+    Preferences prefs;
+    if (!prefs.begin("daum-native",false)) {
+        nativeSlopeBlocked=true;
+        nativeState="NVS nicht verfügbar, FTMS-Steuerung gesperrt";
+        return;
+    }
+    nativeSlopeBlocked=prefs.isKey("slope-lock") && prefs.getBool("slope-lock",true);
+    prefs.end();
+    if (nativeSlopeBlocked)
+        nativeState="Native Steigung möglicherweise aktiv, zuerst 0 % übertragen";
+}
+bool nativeSettingQueued() {
+    return settingCount && daum::nativeSetting(settingFrames[settingIndex][0]);
+}
+void captureNativeReply() {
+    nativeReply[0]=0;
+    const size_t count=rxLength<6 ? rxLength : 6;
+    for (size_t i=0;i<count;++i)
+        snprintf(nativeReply+i*3,sizeof(nativeReply)-i*3,i+1<count ? "%02X " : "%02X",unsigned(rx[i]));
+}
+bool webNativeSlopeBlocked() { return nativeSlopeBlocked; }
+bool webNativeZeroAnswered() { return nativeZeroAnswered; }
+const char* webNativeState() { return nativeState; }
+const char* webNativeReply() { return nativeReply; }
 int expectedGear=-1;
 uint8_t gearProgram=0;
 uint32_t gearConfirmAt=0;
@@ -147,7 +188,7 @@ const char* diagnosticBlockReason() {
 }
 bool setControlEnabled(bool enable) {
     if (enable) {
-        if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || latest.program!=0 ||
+        if (nativeSlopeBlocked || !writeCapable() || !freshRunData() || !daum::stationary(latest) || latest.program!=0 ||
             queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy())
             return false;
         ftmsAllowed=true;
@@ -184,6 +225,41 @@ bool canWriteSettings() {
     return writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
+}
+bool canWriteNativeSettings() {
+    return canWriteSettings() && latest.program==0;
+}
+bool queueNativeSlope(float grade) {
+    if (!canWriteNativeSettings()) return false;
+    const size_t n=daum::experimentalSlope(settingFrames[0],address,grade);
+    if (!n) return false;
+    settingSizes[0]=uint8_t(n); settingIndex=0; settingCount=1;
+    nativeRunRequested=false; nativeReply[0]=0;
+    nativeState="Steigung vorgemerkt";
+    settingState=nativeState;
+    return true;
+}
+bool queueNativeBikeType(unsigned type) {
+    if (!canWriteNativeSettings()) return false;
+    const size_t n=daum::experimentalBikeType(settingFrames[0],address,type);
+    if (!n) return false;
+    settingSizes[0]=uint8_t(n); settingIndex=0; settingCount=1;
+    nativeRunRequested=false; nativeReply[0]=0;
+    nativeState="Fahrradtyp vorgemerkt";
+    settingState=nativeState;
+    return true;
+}
+// A response is not a readback. The operator must verify the physical
+// cockpit before releasing the persistent interlock. A physical restart
+// is the recovery route for a cockpit that does not understand 0x55.
+bool acknowledgeNativeReset(bool restarted) {
+    if (!nativeSlopeBlocked || (!restarted && !nativeZeroAnswered) ||
+        !canWriteNativeSettings() || !saveNativeSlopeBlock(false)) return false;
+    nativeState=settingState=!restarted ?
+        "Cockpitprüfung durch Bediener bestätigt. FTMS-Sperre aufgehoben." :
+        "Cockpit-Neustart durch Bediener bestätigt. FTMS-Sperre aufgehoben.";
+    nativeZeroAnswered=false;
+    return true;
 }
 bool queueClock(unsigned year, unsigned month, unsigned day,
                 unsigned hour, unsigned minute, unsigned second) {
@@ -237,6 +313,8 @@ void stopSession() {
     if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
         programState="Abgebrochen, Cockpit pruefen";
     queuedProgram=-1; requestedProgram=-1;
+    if (nativeSettingQueued()) nativeState="Abgebrochen, Cockpit prüfen";
+    nativeZeroAnswered=false;
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
@@ -366,6 +444,7 @@ void readConsole() {
 
 void setup() {
     Serial.begin(115200);
+    loadNativeSlopeBlock();
     // LEOTRO V1.1 RTS passes through the inverting SP3232 driver.
     // LOW on GPIO0 produces positive RS232 voltage at DB9 pin 7.
     digitalWrite(0, LOW);

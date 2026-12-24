@@ -47,6 +47,33 @@ void configPage() {
     page+=tokenField;
     page+=F("<label>Gang<input type='number' name='gear' min='1' max='28' required></label>"
             "<button name='action' value='gear' id='gearSet' disabled>Gang übertragen</button></form></details>"
+            "<details id='nativeSettings'><summary>Native Steigung und Fahrradtyp (experimentell)</summary>"
+            "<p class='hint'>Nur im manuellen Programm 0, im Stillstand und ohne App-Steuerung. "
+            "Native Steigung kann die Last verändern. Die 200-W-Grenze der FTMS-Watt-Simulation gilt hier nicht. "
+            "Zuerst 0 %, anschließend kleine Schritte testen. Vor FTMS erneut 0 % übertragen, Cockpit prüfen und Sperre aufheben.</p>"
+            "<p id='nativeState' role='status'>Warte auf Cockpit.</p><pre id='nativeReply'>—</pre>"
+            "<p class='hint' id='nativeLock'></p><form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label>Steigung in %<input type='number' name='grade' min='-15' max='15' step='0.1' value='0' required></label>"
+            "<label><input type='checkbox' name='confirm' value='yes' required> Steigung bewusst übertragen</label>"
+            "<button name='action' value='native-slope' id='nativeSlopeSet' disabled>Steigung übertragen</button></form>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label>Fahrradtyp<select name='bikeType' required><option value='0'>Rennrad / Triathlon</option>"
+            "<option value='1'>Mountainbike</option></select></label>"
+            "<label><input type='checkbox' name='confirm' value='yes' required> Fahrradtyp bewusst übertragen</label>"
+            "<button name='action' value='native-bike' id='nativeBikeSet' disabled>Fahrradtyp übertragen</button></form>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label><input type='checkbox' name='confirm' value='yes' required> 0-%-Antwort erhalten und Cockpit geprüft</label>"
+            "<button name='action' value='native-unlock' id='nativeUnlock' disabled>FTMS wieder freigeben</button></form>"
+            "<details><summary>FTMS-Sperre nach Cockpit-Neustart aufheben</summary>"
+            "<p class='hint'>Nur wenn 0 % nicht beantwortet werden: Daum-Cockpit vollständig aus- und wieder einschalten, "
+            "manuelles Programm und normale Last am Gerät prüfen. Diese Aktion sendet keinen RS232-Befehl.</p>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label><input type='checkbox' name='confirm' value='yes' required> Cockpit neu gestartet und geprüft</label>"
+            "<button name='action' value='native-reset' id='nativeReset' disabled>FTMS-Sperre aufheben</button></form></details></details>"
             "<details><summary>Details der gewählten Person</summary>"
             "<p class='hint'>Personenprofil und letzte Trainingswerte. Einige Einheiten sind vorläufig.</p><button type='button' class='secondary' data-help='profile'>Details zu den Werten</button>"
             " <form id='readPersonForm' method='post' action='/control/action'>");
@@ -353,12 +380,21 @@ for(const form of document.querySelectorAll('.profileForm')){
 async function refreshDiagnostics(){
  try{
   const response=await fetch('/api/diagnostics',{cache:'no-store'});
-  if(!response.ok) return;
+  if(!response.ok) throw Error();
   const d=await response.json();
+  const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
   lastDiagnostic=d;
   el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
   el('gearSet').disabled=!d.gearAvailable;
+  el('nativeSlopeSet').disabled=!d.nativeAvailable;
+  el('nativeBikeSet').disabled=!d.nativeAvailable;
+  el('nativeState').textContent=d.nativeState;
+  el('nativeReply').textContent=d.nativeReply?'RX '+d.nativeReply:'—';
+  el('nativeLock').textContent=d.nativeSlopeBlocked?'FTMS-Steuerung gesperrt. 0 % übertragen und Freigabe bestätigen.':'Keine native Steigungssperre.';
+  el('nativeUnlock').disabled=!d.nativeAvailable || !d.nativeSlopeBlocked || !d.nativeZeroAnswered;
+  el('nativeReset').disabled=!d.nativeAvailable || !d.nativeSlopeBlocked;
+  if(d.nativeSlopeBlocked && !wasNativeBlocked) el('nativeSettings').open=true;
   if(d.time && d.date && clockSource!==d.date+' '+d.time){
    clockSource=d.date+' '+d.time;
    const [day,month,year]=d.date.split('.').map(Number);
@@ -399,7 +435,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<13?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){el('gearSet').disabled=true;el('diagnosticState').textContent='Diagnose nicht erreichbar.';}
+ }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose nicht erreichbar.';}
 }
 refreshDiagnostics();
 setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000);

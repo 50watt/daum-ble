@@ -32,7 +32,7 @@ void controlAction() {
         ok=portalActive;
     } else if (action=="wifi-close") {
         if (portalActive && !wifiProvisioning) { portalCloseRequested=true; ok=true; }
-    } else if (action=="clock" || action=="clock-ntp" || action=="gear" || action=="profile-name" ||
+    } else if (action=="clock" || action=="clock-ntp" || action=="gear" || action=="native-slope" || action=="native-bike" || action=="native-reset" || action=="native-unlock" || action=="profile-name" ||
                action=="profile-save" || action=="profile-apply" || action=="person-select") ok=settingsAction(action);
     else if (action=="diagnostics") ok=requestDaumDiagnostics();
     else if (action=="person-data") ok=requestDaumPersonData();

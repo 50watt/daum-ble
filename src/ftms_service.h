@@ -9,13 +9,13 @@ void serviceFtms() {
         const auto result=ftms::parse(e.bytes,e.length,cmd);
         if (result!=ftms::Success) { ftReply(e.handle,op,result); return; }
         if (op==0) {
-            if (!controlEnabled || !writeCapable() || !freshRunData() || latest.program!=0 ||
+            if (nativeSlopeBlocked || !controlEnabled || !writeCapable() || !freshRunData() || latest.program!=0 ||
                 diagnosticBusy || settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
                 (owner>=0 && owner!=e.handle)) ftReply(e.handle,op,ftms::NotPermitted);
             else { owner=e.handle; ftReply(e.handle,op,ftms::Success); }
             return;
         }
-        if (settingBusy() || !controlEnabled || owner!=e.handle) {
+        if (nativeSlopeBlocked || settingBusy() || !controlEnabled || owner!=e.handle) {
             ftReply(e.handle,op,ftms::NotPermitted); return;
         }
         if (!writeCapable() || !freshRunData() || latest.program!=0) {
@@ -56,7 +56,7 @@ void serviceFtms() {
         sendControlJob();
         return;
     }
-    if (writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
+    if (!nativeSlopeBlocked && writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
         latest.program==0 && latest.pedalling && trainingPhase!=daum::TrainingPhase::Paused &&
         trainingPhase!=daum::TrainingPhase::Stopped && !settingBusy()) {
         const int watts=ftms::simulatedPower(simParams,lastSpeed);

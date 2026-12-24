@@ -24,7 +24,13 @@ void failed(const char* reason) {
     if (pending==Request::Identify) { identityAttempted=true; identityValid=false; }
     if (profileTx.busy()) cancelProfile("Profilvorgang abgebrochen, Cockpit prüfen");
     if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
+    if (linkFailure && nativeSettingQueued()) {
+        settingCount=0; settingIndex=0;
+        memset(settingFrames,0,sizeof(settingFrames));
+        nativeState=settingState="Cockpit-Prüfung fehlgeschlagen, kein nativer Befehl gesendet";
+    }
     if (linkFailure) {
+        nativeZeroAnswered=false;
         hasLinkError=true;
         lastLinkError=reason;
         lastLinkErrorAt=millis();
@@ -39,6 +45,10 @@ void failed(const char* reason) {
         }
     }
     if (pending==Request::Setting) {
+        if (nativeSettingQueued()) {
+            captureNativeReply();
+            nativeState="Keine gültige native Antwort, Cockpit prüfen";
+        }
         settingCount=0; settingIndex=0;
         memset(settingFrames,0,sizeof(settingFrames));
         settingState="Keine gültige Quittierung, Cockpit prüfen";
@@ -121,16 +131,32 @@ void finishFrame() {
             settingState="Profil quittiert, lese Werte erneut";
         } else {
             const bool gear=sent[0]==0x53;
-            const bool ok=gear ? daum::controlAck(sent,size,rx,rxLength) :
+            const bool native=daum::nativeSetting(sent[0]);
+            if (native) {
+                captureNativeReply();
+                Serial.print("RX native setting "); printHex(rx,rxLength);
+            }
+            const bool ok=native ? daum::nativeSettingAck(sent[0],sent[1],rx,rxLength) :
+                          gear ? daum::controlAck(sent,size,rx,rxLength) :
                                  daum::settingAck(sent[0],address,rx,rxLength);
             if (!ok) { failed("invalid setting acknowledgement"); return; }
             if (gear) { expectedGear=sent[2]; gearConfirmAt=millis(); }
+            if (native) {
+                if (sent[0]==0x55 && daum::nativeSlopeZero(sent,size)) {
+                    nativeZeroAnswered=true;
+                    nativeState="Antwort auf 0 % erhalten. Cockpit prüfen und FTMS-Sperre bewusst aufheben.";
+                } else {
+                    nativeState=sent[0]==0x55 ?
+                        "Steigungsantwort erhalten, Wert am Cockpit prüfen. FTMS gesperrt." :
+                        "Fahrradtyp-Antwort erhalten, Wert am Cockpit prüfen.";
+                }
+            }
             ++settingIndex;
             if (settingIndex>=settingCount) {
                 const bool clockWritten=settingFrames[0][0]==0x64;
                 settingCount=0; settingIndex=0;
                 memset(settingFrames,0,sizeof(settingFrames));
-                settingState=gear ? "Gang quittiert, prüfe Cockpit-Daten" :
+                settingState=native ? nativeState : gear ? "Gang quittiert, prüfe Cockpit-Daten" :
                     "Quittiert, Datum und Uhrzeit unter Cockpit-Diagnose prüfen";
                 if (clockWritten) requestDaumDiagnostics();
             }
@@ -193,9 +219,9 @@ void finishFrame() {
         hasRunHistory=true;
         // Automatically allow FTMS in manual mode. Never retain ownership across
         // a program change or a lost session.
-        if ((!writeCapable() || data.program!=0) && (controlEnabled || owner>=0)) {
+        if ((nativeSlopeBlocked || !writeCapable() || data.program!=0) && (controlEnabled || owner>=0)) {
             releaseControl();
-        } else if (writeCapable() && data.program==0 && ftmsAllowed) {
+        } else if (!nativeSlopeBlocked && writeCapable() && data.program==0 && ftmsAllowed) {
             controlEnabled=true;
         }
         if (requestedProgram>=0 && pending!=Request::Program) {

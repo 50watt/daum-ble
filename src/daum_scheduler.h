@@ -8,8 +8,11 @@ size_t expectedReplyLength() {
         case Request::Program: return 4;
         case Request::Control: return 3;
         case Request::ProfileRead: return 19;
-        case Request::Setting:
-            return profileTx.busy() ? 16 : settingFrames[settingIndex][0]==0x53 ? 3 : 2;
+        case Request::Setting: {
+            const uint8_t op=settingFrames[settingIndex][0];
+            return profileTx.busy() ? 16 : daum::nativeSetting(op) ? daum::nativeReplyLength(op) :
+                   op==0x53 ? 3 : 2;
+        }
         case Request::Diagnostic:
             switch (diagnosticOp) {
                 case 0x10: case 0x61: return 3;
@@ -94,10 +97,36 @@ void serviceDaum() {
     if (profileTx.busy()) { serviceProfile(); return; }
     if (settingCount) {
         if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || owner>=0 ||
-            diagnosticBusy || (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram)) {
+            diagnosticBusy || (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram) ||
+            (nativeSettingQueued() && (latest.program!=0 || settingFrames[settingIndex][1]!=address))) {
+            if (nativeSettingQueued()) nativeState="Zustand geändert, Vorgang abgebrochen";
             settingCount=0; settingIndex=0;
             memset(settingFrames,0,sizeof(settingFrames));
             settingState="Zustand geändert, Vorgang abgebrochen"; return;
+        }
+        if (nativeSettingQueued()) {
+            if (!nativeRunRequested) {
+                // A new Run_Data response directly before the write, not just
+                // the cached state from the HTTP request.
+                nativeRunRequested=true;
+                nativeState="Prüfe Cockpit vor Übertragung";
+                sendRequest(Request::Run);
+                return;
+            }
+            if (settingFrames[settingIndex][0]==0x55) {
+                // Even a zero request can select native slope mode. Keep the
+                // interlock until the operator explicitly verifies the cockpit.
+                if (!saveNativeSlopeBlock(true)) {
+                    settingCount=0; settingIndex=0;
+                    memset(settingFrames,0,sizeof(settingFrames));
+                    nativeState=settingState="NVS-Fehler, kein Steigungsbefehl gesendet";
+                    return;
+                }
+                nativeZeroAnswered=false;
+                releaseControl();
+            }
+            nativeState="Warte auf Cockpit";
+            Serial.print("TX native setting "); printHex(settingFrames[settingIndex],settingSizes[settingIndex]);
         }
         writeSetting(); settingState="Warte auf Cockpit"; return;
     }

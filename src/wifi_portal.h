@@ -5,6 +5,7 @@
 #include <Update.h>
 #include "daum_classic.h"
 #include "daum_commands.h"
+#include "daum_experimental.h"
 #include "daum_diagnostics.h"
 #include "daum_programs.h"
 #include "firmware_version.h"
@@ -66,6 +67,14 @@ String controlToken;
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queuePerson(unsigned slot,const daum::Profile& profile);
 bool queueGear(unsigned gear);
+bool canWriteNativeSettings();
+bool queueNativeSlope(float grade);
+bool queueNativeBikeType(unsigned type);
+bool acknowledgeNativeReset(bool restarted);
+bool webNativeSlopeBlocked();
+bool webNativeZeroAnswered();
+const char* webNativeState();
+const char* webNativeReply();
 extern const char* settingState;
 bool canWriteSettings();
 extern float chipTemperature;
