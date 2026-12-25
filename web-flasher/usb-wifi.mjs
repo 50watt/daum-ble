@@ -28,7 +28,7 @@ scanButton.addEventListener("click", async () => {
     writer = port.writable.getWriter();
     const encoder = new TextEncoder(), decoder = new TextDecoder();
     let buffer = "";
-    const send = async command => writer.write(encoder.encode("\\n" + command + "\\n"));
+    const send = async command => writer.write(encoder.encode("\n" + command + "\n"));
     const readReply = async () => {
       const timeout = setTimeout(() => reader.cancel().catch(() => {}), 4500);
       try {
