@@ -1,6 +1,6 @@
 // Only accept the device's exact randomized setup-password response.
 export function parseSetup(text) {
-  const match = text.match(/Setup AP: (Daum-Setup-[0-9a-f]{6})\s+Passwort: ([0-9a-f]{16})\s+URL: http:\/\/192\.168\.4\.1\/(?: \(10 min\))?(?:\r?\n)/i);
+  const match = text.match(/Setup AP: (Daum-Setup-[0-9a-f]{6})\s+Passwort: ([0-9a-f]{12})\s+URL: http:\/\/192\.168\.4\.1\/(?: \(10 min\))?(?:\r?\n)/i);
   return match ? {ssid: match[1], password: match[2]} : null;
 }
 
