@@ -151,3 +151,10 @@ form.addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
+
+const skipWifi = document.getElementById("skip-wifi");
+skipWifi.addEventListener("click", () => {
+  // Do not erase existing saved Wi-Fi settings or modify device state.
+  document.getElementById("skip-status").textContent =
+    "Einrichtung abgeschlossen – Bluetooth benötigt kein WLAN. USB vom Laptop trennen, den Dongle bei ausgeschaltetem Daum an RS232 anschließen, USB-Stromversorgung verbinden und danach das Daum einschalten. WLAN lässt sich später nachholen.";
+});
