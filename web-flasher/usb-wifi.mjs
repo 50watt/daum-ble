@@ -20,7 +20,7 @@ form.addEventListener("submit", async event => {
       new TextEncoder().encode(ssid).length > 32 ||
       new TextEncoder().encode(password).length < 8 ||
       new TextEncoder().encode(password).length > 63 ||
-      /[\\x00-\\x1f\\x7f]/.test(webPassword) ||
+      /[\x00-\x1f\x7f]/.test(webPassword) ||
       new TextEncoder().encode(webPassword).length < 8 ||
       new TextEncoder().encode(webPassword).length > 64) {
     status.textContent = "Ungültige Eingabe: WLAN-Name maximal 32 Bytes, Passwort 8–63 Bytes, keine Steuerzeichen.";
