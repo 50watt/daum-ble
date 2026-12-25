@@ -8,6 +8,7 @@
   <title>DAUM Connect – WLAN-Setup</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="setup.mjs"></script>
+  <script type="module" src="usb-wifi.mjs"></script>
 </head>
 <body>
   <main>
@@ -18,7 +19,20 @@
       <p>USB angeschlossen lassen, den Flash-Dialog und andere serielle Monitore schließen. Das Passwort wird direkt vom Dongle gelesen und nur auf dieser Seite angezeigt.</p>
     </section>
     <section class="card">
-      <h2>Setup-Hotspot</h2>
+      <h2>Empfohlen: WLAN direkt über USB einrichten</h2>
+      <p>Kein zweites Gerät nötig. Chrome oder Edge auf dem Computer und eine freie USB-Verbindung verwenden. Das WLAN-Passwort wird nur über USB an den Dongle übertragen, nicht an einen Webserver.</p>
+      <form id="usb-wifi-form">
+        <label for="home-ssid">Heim-WLAN (2,4 GHz)</label>
+        <input id="home-ssid" name="ssid" required maxlength="32" autocomplete="off">
+        <label for="home-pass">WLAN-Passwort</label>
+        <input id="home-pass" name="password" type="password" required minlength="8" maxlength="63" autocomplete="off">
+        <button class="button" type="submit" id="usb-connect">Über USB verbinden</button>
+      </form>
+      <p id="usb-status" role="status" aria-live="polite"></p>
+      <p class="notice">WLAN-Zugangsdaten werden auf dem Dongle gespeichert. Die Verbindung erfolgt anschließend direkt mit deinem Heim-WLAN. Der Setup-Hotspot bleibt als Alternative verfügbar.</p>
+    </section>
+    <section class="card">
+      <h2>Alternative: Setup-Hotspot</h2>
       <button id="read-setup" class="button">Setup-Passwort anzeigen</button>
       <p id="serial-status" role="status" aria-live="polite"></p>
       <div id="credentials" class="credentials" hidden>
@@ -28,7 +42,7 @@
       <p>Der Dongle erzeugt bei jeder Öffnung ein zufälliges Passwort. Der Hotspot schließt spätestens nach zehn Minuten. Bei Bedarf hier erneut öffnen.</p>
     </section>
     <section class="card">
-      <h2>Heim-WLAN auswählen</h2>
+      <h2>Einrichtung über Hotspot</h2>
       <ol>
         <li>Am iPad oder Computer in den WLAN-Einstellungen mit dem angezeigten Hotspot verbinden.</li>
         <li><a href="http://192.168.4.1/" target="_blank" rel="noopener noreferrer">192.168.4.1</a> im Browser öffnen.</li>
