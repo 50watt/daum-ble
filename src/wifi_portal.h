@@ -235,16 +235,16 @@ void portalSetupStatus() {
 }
 bool matchingWebPassword() {
     const String pass=portalWeb.arg("password");
-    return pass.length()>=12 && pass.length()<=64 &&
+    return pass.length()>=8 && pass.length()<=64 &&
            pass==portalWeb.arg("confirmation");
 }
 void portalWebInit() {
-    if (!portalActive || !portalAuthorized() || webPassword.length()>=12) {
+    if (!portalActive || !portalAuthorized() || webPassword.length()>=8) {
         portalWeb.send(403,"text/plain","Forbidden"); return;
     }
     if (!matchingWebPassword()) {
         portalWeb.send(400,"text/plain; charset=utf-8",
-            "Passwörter müssen übereinstimmen und 12 bis 64 Bytes lang sein.");
+            "Passwörter müssen übereinstimmen und 8 bis 64 Bytes lang sein.");
         return;
     }
     if (!saveWebPassword(portalWeb.arg("password"))) {
@@ -353,12 +353,12 @@ async function status(){
 }
 scan();status();
 </script>)HTML");
-    if (webPassword.length()<12) {
+    if (webPassword.length()<8) {
         page+=F(R"HTML(<hr><h2>Web-Steuerung einrichten</h2>
 <p>Benutzername im Heimnetz ist daum.</p>
 <form method="post" action="/web-init">
-<label>Web-Passwort<input type="password" name="password" minlength="12" maxlength="64" autocomplete="new-password" required></label>
-<label>Passwort wiederholen<input type="password" name="confirmation" minlength="12" maxlength="64" autocomplete="new-password" required></label>
+<label>Web-Passwort<input type="password" name="password" minlength="8" maxlength="64" autocomplete="new-password" required></label>
+<label>Passwort wiederholen<input type="password" name="confirmation" minlength="8" maxlength="64" autocomplete="new-password" required></label>
 )HTML");
         page+="<input type='hidden' name='token' value='"+portalToken+"'>";
         page+=F("<button>Web-Passwort speichern</button></form>");
@@ -486,7 +486,7 @@ void servicePortal() {
     portalWeb.handleClient();
     if (portalActive && setupState=="connected") {
         if (WiFi.status()!=WL_CONNECTED) setupState="failed";
-        else if (webPassword.length()>=12 && !webInitializedInPortal &&
+        else if (webPassword.length()>=8 && !webInitializedInPortal &&
                  uint32_t(millis()-connectedAt)>=15000)
             portalCloseRequested=true;
     }
