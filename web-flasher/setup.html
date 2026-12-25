@@ -23,7 +23,10 @@
       <p>Kein zweites Gerät nötig. Chrome oder Edge auf dem Computer und eine freie USB-Verbindung verwenden. Das WLAN-Passwort wird nur über USB an den Dongle übertragen, nicht an einen Webserver.</p>
       <form id="usb-wifi-form">
         <label for="home-ssid">Heim-WLAN (2,4 GHz)</label>
-        <input id="home-ssid" name="ssid" required maxlength="32" autocomplete="off">
+        <button type="button" id="usb-scan" class="button secondary">Verfügbare WLANs suchen</button>
+        <p id="scan-status" role="status" aria-live="polite"></p>
+        <datalist id="wifi-networks"></datalist>
+        <input id="home-ssid" name="ssid" list="wifi-networks" required maxlength="32" autocomplete="off" placeholder="WLAN auswählen oder Namen eingeben">
         <label for="home-pass">WLAN-Passwort</label>
         <input id="home-pass" name="password" type="password" required minlength="8" maxlength="63" autocomplete="off">
         <label for="web-pass">Web-Passwort (mindestens 8 Zeichen)</label>
