@@ -65,7 +65,7 @@ void serviceWifiOta() {
 }
 // The setup AP and authenticated control page share this local NVS write.
 bool saveWebPassword(const String& pass) {
-    if (pass.length()<12 || pass.length()>64) return false;
+    if (pass.length()<8 || pass.length()>64) return false;
     Preferences prefs;
     if (!prefs.begin("daum-ota",false)) return false;
     const bool ok=prefs.putString("web-pass",pass)>0;
@@ -80,7 +80,7 @@ bool handleWifiCommand(const char* line) {
     if (strncmp(line,"web pass ",9)==0) {
         const char* pass=line+9;
         const size_t n=strlen(pass);
-        if (n<12 || n>64) { Serial.println("Web password must be 12-64 bytes"); return true; }
+        if (n<8 || n>64) { Serial.println("Web password must be 8-64 bytes"); return true; }
         if (saveWebPassword(pass)) Serial.println("Web password saved");
         else Serial.println("NVS write failed");
         return true;
