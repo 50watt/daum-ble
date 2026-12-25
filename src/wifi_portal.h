@@ -449,7 +449,7 @@ void startPortal(bool fromWeb) {
     snprintf(name,sizeof(name),"Daum-Setup-%06lx",static_cast<unsigned long>(ESP.getEfuseMac() & 0xffffff));
     portalName=name;
     // WiFi radio is enabled above, so esp_random() has hardware entropy.
-    portalPassword=randomHex(8);
+    portalPassword=randomHex(6);
     portalToken=randomHex(16);
     if (!WiFi.softAP(portalName.c_str(),portalPassword.c_str(),1,false,1)) {
         Serial.println("Cannot start setup AP");
