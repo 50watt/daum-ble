@@ -31,6 +31,7 @@ void liveStatusApi() {
     body+=F(",\"rpm\":"); body+=live.fresh && live.run.valid(InvalidRpm) ? String(live.rpm) : "null";
     body+=F(",\"pulse\":"); body+=live.fresh && live.run.valid(InvalidPulse) && live.pulse ? String(live.pulse) : "null";
     body+=F(",\"speed\":"); body+=live.fresh && live.run.valid(InvalidSpeed) ? String(live.speed) : "null";
+    body+=F(",\"wifiRssiDbm\":"); body+=WiFi.status()==WL_CONNECTED ? String(WiFi.RSSI()) : "null";
     body+=F(",\"ageMs\":"); body+=live.fresh ? String(live.ageMs) : "null";
     loadProfiles();
     body+=F(",\"chipTemp\":"); body+=isfinite(chipTemperature) ? String(chipTemperature,1) : "null";
