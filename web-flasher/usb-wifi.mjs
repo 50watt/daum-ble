@@ -7,6 +7,76 @@ if (!("serial" in navigator)) {
   button.disabled = true;
   status.textContent = "USB-Einrichtung benötigt Chrome oder Edge auf einem Computer.";
 }
+const scanButton = document.getElementById("usb-scan");
+const scanStatus = document.getElementById("scan-status");
+const networkList = document.getElementById("wifi-networks");
+const decodeHex = hex => {
+  if (!/^(?:[0-9A-F]{2})+$/i.test(hex)) return "";
+  const bytes = Uint8Array.from(hex.match(/../g).map(part => parseInt(part,16)));
+  return new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+};
+scanButton.addEventListener("click", async () => {
+  scanButton.disabled = true;
+  button.disabled = true;
+  networkList.replaceChildren();
+  let port, reader, writer, opened = false;
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    opened = true;
+    reader = port.readable.getReader();
+    writer = port.writable.getWriter();
+    const encoder = new TextEncoder(), decoder = new TextDecoder();
+    let buffer = "";
+    const send = async command => writer.write(encoder.encode("\\n" + command + "\\n"));
+    const readReply = async () => {
+      const timeout = setTimeout(() => reader.cancel().catch(() => {}), 4500);
+      try {
+        for (;;) {
+          const {value,done} = await reader.read();
+          if (done) throw new Error("USB-Antwort ausgeblieben");
+          buffer = (buffer + decoder.decode(value,{stream:true})).slice(-8192);
+          if (/WIFI_SCAN_END|WIFI_SCAN_BUSY|WIFI_SCAN_ERROR/.test(buffer)) {
+            const reply = buffer;
+            buffer = "";
+            return reply;
+          }
+        }
+      } finally { clearTimeout(timeout); }
+    };
+    scanStatus.textContent = "Suche nach 2,4-GHz-WLANs …";
+    await send("wifi scan");
+    let reply = await readReply();
+    for (let attempt=0; attempt<12 && reply.includes("WIFI_SCAN_BUSY"); ++attempt) {
+      await new Promise(resolve => setTimeout(resolve,700));
+      await send("wifi scan result");
+      reply = await readReply();
+    }
+    if (!reply.includes("WIFI_SCAN_END")) throw new Error("WLAN-Suche fehlgeschlagen oder Zeitüberschreitung");
+    const names = new Set();
+    for (const match of reply.matchAll(/^WIFI_SSID_HEX ([0-9A-F]+)$/gm)) {
+      try { const name = decodeHex(match[1]); if (name) names.add(name); } catch {}
+    }
+    for (const name of names) {
+      const option = document.createElement("option");
+      option.value = name;
+      networkList.append(option);
+    }
+    scanStatus.textContent = names.size
+      ? names.size + " WLAN(s) gefunden. WLAN-Namen im Feld auswählen oder selbst eingeben."
+      : "Keine sichtbaren WLANs gefunden. Namen manuell eingeben oder erneut suchen.";
+  } catch (error) {
+    scanStatus.textContent = "WLAN-Suche nicht abgeschlossen: " + (error?.message || "USB-Port und Firmware prüfen") + ". SSID kann manuell eingegeben werden.";
+  } finally {
+    if (reader) { try { await reader.cancel(); } catch {} try { reader.releaseLock(); } catch {} }
+    if (writer) { try { writer.releaseLock(); } catch {} }
+    if (opened) { try { await port.close(); } catch {} }
+    scanButton.disabled = false;
+    button.disabled = false;
+    scanButton.disabled = false;
+  }
+});
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const ssid = document.getElementById("home-ssid").value;
@@ -27,6 +97,7 @@ form.addEventListener("submit", async event => {
     return;
   }
   button.disabled = true;
+  scanButton.disabled = true;
   let port, reader, writer, opened = false;
   try {
     port = await navigator.serial.requestPort();
