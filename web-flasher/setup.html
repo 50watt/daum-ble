@@ -26,6 +26,8 @@
         <input id="home-ssid" name="ssid" required maxlength="32" autocomplete="off">
         <label for="home-pass">WLAN-Passwort</label>
         <input id="home-pass" name="password" type="password" required minlength="8" maxlength="63" autocomplete="off">
+        <label for="web-pass">Web-Passwort (mindestens 8 Zeichen)</label>
+        <input id="web-pass" name="web-password" type="password" required minlength="8" maxlength="64" autocomplete="new-password">
         <button class="button" type="submit" id="usb-connect">Über USB verbinden</button>
       </form>
       <p id="usb-status" role="status" aria-live="polite"></p>
