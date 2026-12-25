@@ -67,13 +67,23 @@ Nur für das angegebene LEOTRO-Board flashen. Eine Neuinstallation kann lokale E
 
 Bluetooth funktioniert ohne WLAN. Für das WebUI und Fitness+ mit den vier Leistungsstufen ist WLAN erforderlich.
 
-1. Im Web-Flasher „Zum WLAN-Setup“ wählen. Den USB-Port verbinden und das zufällige zwölfstellige Setup-Passwort anzeigen lassen.
-2. Mit dem WLAN `Daum-Setup-XXXXXX` verbinden und [http://192.168.4.1/](http://192.168.4.1/) aufrufen.
-3. Das eigene 2,4-GHz-WLAN auswählen, dessen Passwort eingeben und verbinden. Ein eigenes Web-Passwort mit mindestens acht Zeichen festlegen.
-4. Nach erfolgreicher Einrichtung zum Heim-WLAN zurückkehren. Die angezeigte WLAN-IP notieren.
-5. Die Weboberfläche unter `http://<WLAN-IP>/` mit Benutzer **daum** und dem eigenen Web-Passwort öffnen.
+**Empfohlen – direkt über USB (Chrome oder Edge am Computer):**
 
-Der Setup-Hotspot ist auf zehn Minuten begrenzt und verwendet bei jeder Öffnung ein neues Passwort. Zugangsdaten bleiben lokal. Bei Bedarf kann das Setup per USB mit `portal on` erneut geöffnet werden. HTTP ist unverschlüsselt, daher nur im vertrauenswürdigen lokalen Netz verwenden, nicht per Portweiterleitung aus dem Internet.
+1. Im Web-Flasher „Zum WLAN-Setup“ öffnen und den Installationsdialog sowie andere serielle Monitore schließen.
+2. Heim-WLAN (2,4 GHz), WLAN-Passwort und ein eigenes Web-Passwort (8–64 Bytes) eingeben.
+3. „Über USB verbinden“ wählen und den LEOTRO-USB-Port freigeben. Der Flasher überträgt die Zugangsdaten lokal per Web Serial und schaltet WLAN ein.
+4. Die IP-Adresse am USB-Port mit `wifi status` ermitteln, sobald die Verbindung hergestellt ist. WebUI: `http://<WLAN-IP>/`, Benutzer **daum**, eigenes Web-Passwort.
+
+Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert sie lokal. Der aktuelle USB-Ablauf bestätigt die Speicherung, aber noch nicht automatisch die erfolgreiche Verbindung zum Router.
+
+**Alternative – temporärer Setup-Hotspot:**
+
+1. Auf derselben Seite „Setup-Passwort anzeigen“ wählen und den USB-Port verbinden.
+2. Mit `Daum-Setup-XXXXXX` und dem zufälligen zwölfstelligen Passwort verbinden.
+3. `http://192.168.4.1/` öffnen, Heim-WLAN auswählen und ein Web-Passwort mit mindestens acht Zeichen festlegen.
+4. Nach erfolgreicher Verbindung zurück ins Heim-WLAN wechseln und die angezeigte IP öffnen.
+
+Der Setup-Hotspot ist auf zehn Minuten begrenzt und verwendet bei jeder Öffnung ein neues Passwort. Bei Bedarf per USB mit `portal on` erneut öffnen. Die Weboberfläche verwendet HTTP und gehört nur in ein vertrauenswürdiges lokales Netz, nicht hinter eine Internet-Portweiterleitung.
 
 ## 4. Ergometer verbinden
 
