@@ -18,7 +18,7 @@ void configPage() {
 )HTML");
     page+=tokenField;
     page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
-<h2 class="section">Bluetooth</h2>
+<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p></section><h2 class="section">Bluetooth</h2>
 <section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
 <p>Daum 8008 TRS · <span id="bleClients">—</span> Verbindungen</p>
 <p class="hint">Dienste 1818 (Cycling Power) und 1826 (FTMS)</p>
@@ -148,6 +148,9 @@ async function refreshBle(){
   for(const [id,key,unit] of [['cfgWatts','watts',' W'],['cfgRpm','rpm',' U/min'],['cfgPulse','pulse',' bpm'],['cfgSpeed','speed',' km/h']])
    el(id).textContent=data[key]===null?'—':data[key]+unit;
   const serial=data.serial;
+  const daumIcon=data.fresh?'🟢':serial.active?'🟡':'🔴';
+  const bluetoothCount=Number(ble.clients)||0;
+  el('connectionSummary').textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  🟢 WLAN verbunden';
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
@@ -184,6 +187,7 @@ async function refreshBle(){
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
   for(const id of ['cfgWatts','cfgRpm','cfgPulse','cfgSpeed']) el(id).textContent='—';
   el('serialState').textContent='Webverbindung unterbrochen';
+  el('connectionSummary').textContent='⚪ Daum unbekannt · ⚪ Bluetooth unbekannt · 🔴 WLAN-Verbindung unterbrochen';
  }
 }
 el('browserTime').addEventListener('click',()=>{
