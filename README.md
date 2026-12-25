@@ -14,11 +14,16 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 
 > **Entwicklungsstand:** Das Projekt befindet sich in der Hardware-Erprobung. Insbesondere Langzeitstabilität, Apple-Watch-Aufzeichnung, App-Kompatibilität, digitale Bedienung und FTMS-Steuerung sind noch nicht umfassend am echten Gerät abgenommen. Die Beschreibung der Anwendungsfälle ist daher kein Versprechen bereits verifizierter Kompatibilität.
 
-## So kommst du zur ersten Trainingsanzeige
+## Schnellstart: In sechs Schritten zum ersten Training
 
-1. **Adapter vorbereiten:** LEOTRO ESP32-C3 RS232 Adapter V1.1 mit einem 4,7-kΩ-Widerstand gemäß Anleitung versehen.
-2. **Firmware installieren:** Über den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) installieren.
-3. **Verbinden und trainieren:** Adapter am Daum anschließen, per USB versorgen und mit einer kompatiblen Bluetooth-Uhr oder Trainings-App koppeln. WLAN ist für die reine BLE-Datenübertragung nicht erforderlich.
+1. **Dongle vorbereiten:** Am stromlosen LEOTRO ESP32-C3 RS232 Adapter V1.1 einen 4,7-kΩ-Widerstand zwischen DB9-Pin 2 und Pin 7 einlöten. Pinbelegung und Spannungen wie in [Abschnitt 1](#1-adapter-vorbereiten) prüfen.
+2. **Am Laptop anschließen:** Den Dongle **noch nicht** an den Daum stecken. Stattdessen per USB-Datenkabel an einen Computer mit Chrome oder Edge anschließen.
+3. **Firmware flashen:** Den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) öffnen, „Firmware installieren“ wählen und den USB-Port freigeben. **„Alle Einstellungen löschen (Werkseinstellungen)“ ist standardmäßig deaktiviert.** Bei einer bestehenden Installation im ESP-Web-Tools-Dialog ausdrücklich die Variante ohne Löschen wählen. Die Checkbox allein steuert das Löschen noch nicht zuverlässig. Für Updates vorzugsweise das lokale Web-Update verwenden.
+4. **WLAN einrichten oder überspringen:** Nach dem Flashen USB angeschlossen lassen, Installationsdialog schließen und „Zum WLAN-Setup“ öffnen. Über „Verfügbare WLANs suchen“ ein sichtbares 2,4-GHz-Netz auswählen oder die SSID manuell eingeben. WLAN-Passwort und Web-Passwort setzen und „Über USB verbinden“ wählen. **Nur Bluetooth gewünscht?** Auf „WLAN überspringen“ klicken. Die Auswahl verändert vorhandene WLAN-Einstellungen nicht.
+5. **Dongle am Ergometer anschließen:** USB vom Laptop trennen. Bei **ausgeschaltetem Daum** den Dongle an die RS232-Buchse stecken, über USB mit Strom versorgen und danach den Daum einschalten.
+6. **Verbindung prüfen und trainieren:** Bei eingerichtetem WLAN das lokale Webinterface öffnen. Dort werden Daum-RS232-Status, Anzahl verbundener Bluetooth-Geräte und WLAN-Signalstärke (RSSI in dBm) angezeigt. Ohne WLAN den Bluetooth-Sensor **Daum 8008 TRS** auf der Apple Watch oder in einer kompatiblen Trainings-App koppeln.
+
+**Wichtig zum Entwicklungsstand:** Der Ablauf ist noch nicht vollständig am echten LEOTRO geprüft. Die USB-Einrichtung speichert Zugangsdaten, bestätigt aber noch nicht automatisch die erfolgreiche Routerverbindung samt IP-Adresse. Diese muss derzeit bei Bedarf über die USB-Konsole mit `wifi status` oder über die Router-Geräteliste ermittelt werden. Die automatische Erfolgsmeldung mit anklickbarer WebUI-Adresse ist geplant. Die neuen Statusanzeigen sind implementiert, aber noch nicht hardwaregetestet.
 
 **Selbstbau-Hinweis:** Die derzeitige Variante erfordert eine Lötarbeit. Ein fertig montiertes Gerät im Gehäuse ist noch nicht verfügbar.
 
@@ -65,14 +70,14 @@ Nur für das angegebene LEOTRO-Board flashen. Eine Neuinstallation kann lokale E
 
 ## 3. Optional: WLAN einrichten
 
-Bluetooth funktioniert ohne WLAN. Für das WebUI und Fitness+ mit den vier Leistungsstufen ist WLAN erforderlich.
+Im USB-Setup kann mit **„WLAN überspringen“** direkt zur Inbetriebnahme am Daum übergegangen werden. Diese Aktion ändert keine bereits gespeicherten Zugangsdaten. Bluetooth funktioniert ohne WLAN. Für das WebUI und Fitness+ mit den vier Leistungsstufen ist WLAN erforderlich.
 
 **Empfohlen – direkt über USB (Chrome oder Edge am Computer):**
 
 1. Im Web-Flasher „Zum WLAN-Setup“ öffnen und den Installationsdialog sowie andere serielle Monitore schließen.
 2. „Verfügbare WLANs suchen“ wählen. Der Dongle scannt sichtbare 2,4-GHz-Netze über USB. SSID aus den Vorschlägen auswählen oder für versteckte Netze manuell eingeben. WLAN-Passwort und eigenes Web-Passwort (8–64 Bytes) eingeben.
 3. „Über USB verbinden“ wählen und den LEOTRO-USB-Port freigeben. Der Flasher überträgt die Zugangsdaten lokal per Web Serial und schaltet WLAN ein.
-4. Die IP-Adresse am USB-Port mit `wifi status` ermitteln, sobald die Verbindung hergestellt ist. WebUI: `http://<WLAN-IP>/`, Benutzer **daum**, eigenes Web-Passwort.
+4. Die IP-Adresse derzeit über `wifi status` an der USB-Konsole oder in der Router-Geräteliste ermitteln, sobald die Verbindung hergestellt ist. WebUI: `http://<WLAN-IP>/`, Benutzer **daum**, eigenes Web-Passwort. Die automatische IP-Anzeige im Flasher ist noch nicht umgesetzt.
 
 Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert sie lokal. Der aktuelle USB-Ablauf bestätigt die Speicherung, aber noch nicht automatisch die erfolgreiche Verbindung zum Router.
 
