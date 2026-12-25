@@ -9,7 +9,7 @@ bool controlAuthorized() {
         return false;
     }
     portalWeb.sendHeader("Cache-Control","no-store");
-    if (webPassword.length()<12) {
+    if (webPassword.length()<8) {
         portalWeb.send(503,"text/plain; charset=utf-8",
             "Web-Passwort einmalig per USB mit web pass <Passwort> setzen.");
         return false;
@@ -121,7 +121,7 @@ bool webUploadAuthorized() {
     return wifiEnabled && WiFi.status()==WL_CONNECTED &&
         portalWeb.client().localIP()==WiFi.localIP() &&
         portalWeb.hostHeader()==WiFi.localIP().toString() &&
-        webPassword.length()>=12 && portalWeb.authenticate("daum",webPassword.c_str()) &&
+        webPassword.length()>=8 && portalWeb.authenticate("daum",webPassword.c_str()) &&
         controlToken.length() && portalWeb.hasHeader("X-CSRF-Token") &&
         portalWeb.header("X-CSRF-Token")==controlToken;
 }
