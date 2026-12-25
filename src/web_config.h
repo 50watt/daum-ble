@@ -96,8 +96,8 @@ void configPage() {
     page+=F("<h2 class='section'>Einstellungen</h2><details class='card'><summary>Web-Passwort ändern</summary>"
             "<form method='post' action='/control/password'>");
     page+=tokenField;
-    page+=F("<label>Neues Passwort<input type='password' name='password' minlength='12' maxlength='64' autocomplete='new-password' required></label>"
-            "<label>Wiederholen<input type='password' name='confirmation' minlength='12' maxlength='64' autocomplete='new-password' required></label>"
+    page+=F("<label>Neues Passwort<input type='password' name='password' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
+            "<label>Wiederholen<input type='password' name='confirmation' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
             "<button>Passwort ändern</button></form></details>"
             "<details class='card settings'><summary>WLAN ändern</summary>");
     if (portalActive) {
