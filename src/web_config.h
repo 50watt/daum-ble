@@ -149,7 +149,9 @@ async function refreshBle(){
    el(id).textContent=data[key]===null?'—':data[key]+unit;
   const serial=data.serial;
   const daumIcon=data.fresh?'🟢':serial.active?'🟡':'🔴';
-  const bluetoothCount=Number(ble.clients)||0;
+  const bluetoothCount=Number(ble.connected)||0;
+  const rssi=data.wifiRssiDbm;
+  const wifiSignal=rssi===null?'WLAN-Signal unbekannt':(rssi>=-55?'▂▄▆█':rssi>=-67?'▂▄▆▁':rssi>=-75?'▂▄▁▁':'▂▁▁▁')+' '+rssi+' dBm';
   el('connectionSummary').textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  🟢 WLAN verbunden';
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
