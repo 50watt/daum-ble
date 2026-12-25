@@ -69,7 +69,7 @@ Bluetooth funktioniert ohne WLAN. Für das WebUI und Fitness+ mit den vier Leist
 
 1. Im Web-Flasher „Zum WLAN-Setup“ wählen. Den USB-Port verbinden und das zufällige Setup-Passwort anzeigen lassen.
 2. Mit dem WLAN `Daum-Setup-XXXXXX` verbinden und [http://192.168.4.1/](http://192.168.4.1/) aufrufen.
-3. Das eigene 2,4-GHz-WLAN auswählen, dessen Passwort eingeben und verbinden. Ein eigenes Web-Passwort mit mindestens zwölf Zeichen festlegen.
+3. Das eigene 2,4-GHz-WLAN auswählen, dessen Passwort eingeben und verbinden. Ein eigenes Web-Passwort mit mindestens acht Zeichen festlegen.
 4. Nach erfolgreicher Einrichtung zum Heim-WLAN zurückkehren. Die angezeigte WLAN-IP notieren.
 5. Die Weboberfläche unter `http://<WLAN-IP>/` mit Benutzer **daum** und dem eigenen Web-Passwort öffnen.
 
