@@ -73,8 +73,54 @@ bool saveWebPassword(const String& pass) {
     if (ok) webPassword=pass;
     return ok;
 }
+// Non-blocking 2.4 GHz scan for the USB installer. No credentials are returned.
+bool usbScanRunning=false;
+bool usbScanStarted=false;
+void usbWifiScanResult() {
+    if (!usbScanStarted) { Serial.println("WIFI_SCAN_IDLE"); return; }
+    const int count=WiFi.scanComplete();
+    if (count==WIFI_SCAN_RUNNING) { Serial.println("WIFI_SCAN_BUSY"); return; }
+    if (count<0) {
+        usbScanRunning=false; usbScanStarted=false;
+        WiFi.scanDelete();
+        Serial.println("WIFI_SCAN_ERROR");
+        return;
+    }
+    Serial.println("WIFI_SCAN_BEGIN");
+    String seen[20];
+    unsigned used=0;
+    for (int i=0; i<count && used<20; ++i) {
+        const String name=WiFi.SSID(i);
+        if (!name.length() || name.indexOf('\\n')>=0 || name.indexOf('\\r')>=0 ||
+            name.indexOf('\\t')>=0) continue;
+        bool duplicate=false;
+        for (unsigned j=0; j<used; ++j) if (seen[j]==name) duplicate=true;
+        if (duplicate) continue;
+        seen[used++]=name;
+        Serial.print("WIFI_SSID_HEX ");
+        for (size_t j=0; j<name.length(); ++j) Serial.printf("%02X",uint8_t(name[j]));
+        Serial.println();
+    }
+    Serial.println("WIFI_SCAN_END");
+    WiFi.scanDelete();
+    usbScanRunning=false; usbScanStarted=false;
+}
 // USB remains an emergency provisioning route. Never print secrets.
 bool handleWifiCommand(const char* line) {
+    if (strcmp(line,"wifi scan")==0) {
+        if (wifiProvisioning || portalActive) { Serial.println("WIFI_SCAN_ERROR"); return true; }
+        if (usbScanStarted) { usbWifiScanResult(); return true; }
+        WiFi.mode(WIFI_STA);
+        const int result=WiFi.scanNetworks(true,true);
+        if (result==WIFI_SCAN_RUNNING) {
+            usbScanStarted=true; usbScanRunning=true;
+            Serial.println("WIFI_SCAN_BUSY");
+        } else if (result>=0) {
+            usbScanStarted=true; usbWifiScanResult();
+        } else Serial.println("WIFI_SCAN_ERROR");
+        return true;
+    }
+    if (strcmp(line,"wifi scan result")==0) { usbWifiScanResult(); return true; }
     const char* value=nullptr;
     const char* key=nullptr;
     if (strncmp(line,"web pass ",9)==0) {
