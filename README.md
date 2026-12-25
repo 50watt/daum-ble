@@ -70,7 +70,7 @@ Bluetooth funktioniert ohne WLAN. Für das WebUI und Fitness+ mit den vier Leist
 **Empfohlen – direkt über USB (Chrome oder Edge am Computer):**
 
 1. Im Web-Flasher „Zum WLAN-Setup“ öffnen und den Installationsdialog sowie andere serielle Monitore schließen.
-2. Heim-WLAN (2,4 GHz), WLAN-Passwort und ein eigenes Web-Passwort (8–64 Bytes) eingeben.
+2. „Verfügbare WLANs suchen“ wählen. Der Dongle scannt sichtbare 2,4-GHz-Netze über USB. SSID aus den Vorschlägen auswählen oder für versteckte Netze manuell eingeben. WLAN-Passwort und eigenes Web-Passwort (8–64 Bytes) eingeben.
 3. „Über USB verbinden“ wählen und den LEOTRO-USB-Port freigeben. Der Flasher überträgt die Zugangsdaten lokal per Web Serial und schaltet WLAN ein.
 4. Die IP-Adresse am USB-Port mit `wifi status` ermitteln, sobald die Verbindung hergestellt ist. WebUI: `http://<WLAN-IP>/`, Benutzer **daum**, eigenes Web-Passwort.
 
