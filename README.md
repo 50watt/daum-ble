@@ -1,5 +1,31 @@
 # Daum Connect
 
+**Bewährte Technik. Neue Möglichkeiten.**
+
+Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veralteten Schnittstelle ersetzen? Daum Connect verbindet den bewährten Daum 8008 TRS mit moderner Trainingssoftware und Fitnessuhren. Die Originalfunktionen des Cockpits bleiben erhalten.
+
+## Was bringt dir Daum Connect?
+
+- **Ergometer weiterverwenden:** Hochwertige, funktionierende Daum-Hardware erhalten statt ersetzen.
+- **Apple Watch und Trainingsarchiv:** Leistung in Watt und Trittfrequenz über Bluetooth an die Apple Watch übertragen. So lassen sich bei unterstützter Aufzeichnung Leistungsdaten gemeinsam mit Puls und Trainingsdauer in Apple Health auswerten.
+- **Apple Fitness+ einfacher bedienen:** Vier individuell einstellbare Wattstufen (Easy, Moderate, Hard, All Out) im lokalen Webinterface direkt auswählen – weniger Drehen am Jog-Dial. Fitness+ steuert den Widerstand dabei **nicht automatisch**.
+- **Andere Fitness-Apps anbinden:** Standardisierte Bluetooth-Leistungsdaten bereitstellen. Kompatible Apps können über FTMS eine Zielleistung vorgeben, soweit die jeweilige App und der Adapter dies unterstützen.
+- **Digitales Zusatz-Cockpit:** Trainingswerte auf Smartphone oder Tablet übersichtlich darstellen und unterstützte Einstellungen bedienen. Besonders hilfreich, wenn das originale Display schlechter ablesbar wird. **Kein Ersatz für einen defekten Cockpit-Controller.**
+
+> **Entwicklungsstand:** Das Projekt befindet sich in der Hardware-Erprobung. Insbesondere Langzeitstabilität, Apple-Watch-Aufzeichnung, App-Kompatibilität, digitale Bedienung und FTMS-Steuerung sind noch nicht umfassend am echten Gerät abgenommen. Die Beschreibung der Anwendungsfälle ist daher kein Versprechen bereits verifizierter Kompatibilität.
+
+## So kommst du zur ersten Trainingsanzeige
+
+1. **Adapter vorbereiten:** LEOTRO ESP32-C3 RS232 Adapter V1.1 mit einem 4,7-kΩ-Widerstand gemäß Anleitung versehen.
+2. **Firmware installieren:** Über den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) installieren.
+3. **Verbinden und trainieren:** Adapter am Daum anschließen, per USB versorgen und mit einer kompatiblen Bluetooth-Uhr oder Trainings-App koppeln. WLAN ist für die reine BLE-Datenübertragung nicht erforderlich.
+
+**Selbstbau-Hinweis:** Die derzeitige Variante erfordert eine Lötarbeit. Ein fertig montiertes Gerät im Gehäuse ist noch nicht verfügbar.
+
+<!-- Produktfoto und Screenshots folgen nach Prüfung am echten Gerät. Keine Symbolbilder als echte Hardwareaufnahmen verwenden. -->
+
+## Technischer Überblick
+
 Daum Connect verbindet ältere Daum-Ergometer über ihre serielle RS232-Schnittstelle mit modernen Trainings-Apps und Fitnessuhren. Die Firmware läuft auf dem **LEOTRO ESP32-C3 RS232 Adapter V1.1**, nicht im Daum-Cockpit. Sie überträgt Leistung und Trittfrequenz über Bluetooth Low Energy (BLE) und ermöglicht kompatiblen Apps die Steuerung der Zielleistung. Optional bietet sie eine lokale WLAN-Bedienoberfläche mit Fitness+-Modus.
 
 Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich Protokoll und Schreibzugriff separat geprüft werden. Der ursprüngliche Repository-Name `daum-ble` und der Bluetooth-Gerätename `Daum 8008 TRS` bleiben erhalten.
