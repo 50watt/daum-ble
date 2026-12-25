@@ -76,7 +76,7 @@ void controlPassword() {
     }
     if (!matchingWebPassword()) {
         portalWeb.send(400,"text/plain; charset=utf-8",
-            "Passwörter müssen übereinstimmen und 12 bis 64 Bytes lang sein.");
+            "Passwörter müssen übereinstimmen und 8 bis 64 Bytes lang sein.");
         return;
     }
     if (!saveWebPassword(portalWeb.arg("password"))) {
