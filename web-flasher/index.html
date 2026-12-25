@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="https://unpkg.com/esp-web-tools@10.1.0/dist/web/install-button.js?module"></script>
   <script type="module" src="build.mjs"></script>
+  <script type="module" src="reset-choice.mjs"></script>
 </head>
 <body>
   <main>
@@ -29,7 +30,10 @@
         <li>Den LEOTRO per USB-Datenkabel am Computer anschließen.</li>
         <li>Chrome oder Edge öffnen und den USB-Port auswählen.</li>
       </ol>
-      <p class="warning">Nur für dieses Board. Eine Neuinstallation kann WLAN, Passwörter und Profile auf dem Dongle löschen. Für bestehende Installationen das lokale Web-Update bevorzugen.</p>
+      <p class="warning">Nur für dieses Board. ESP Web Tools kann bei einer Neuinstallation auch ohne gesetzte Checkbox eine Löschoption anbieten. Im Installationsdialog immer „Einstellungen behalten“ wählen, wenn die Daten erhalten bleiben sollen. Für bestehende Installationen das lokale Web-Update bevorzugen.</p>
+      <label class="reset-choice"><input type="checkbox" id="reset-settings"> Alle Einstellungen löschen (Werkseinstellungen)</label>
+      <p id="reset-warning" class="warning" hidden>Alle gespeicherten Einstellungen einschließlich WLAN-Zugangsdaten und Passwörtern gehen verloren. Im folgenden ESP-Web-Tools-Dialog musst du das Löschen zusätzlich ausdrücklich auswählen.</p>
+      <p id="reset-info" role="status">Standard: Einstellungen behalten. Im folgenden Installationsdialog die Option ohne Löschen auswählen.</p>
       <esp-web-install-button manifest="manifest.json" id="installer" hidden>
         <button slot="activate" class="button">Firmware installieren</button>
         <p slot="unsupported" class="warning">Dieser Browser unterstützt kein Web Serial. Bitte Chrome oder Edge auf einem Computer verwenden.</p>
