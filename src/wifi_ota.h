@@ -1,7 +1,23 @@
 #pragma once
 #include <Arduino.h>
 #include <WiFi.h>
+#ifdef DAUM_ARDUINO_OTA
 #include <ArduinoOTA.h>
+#else
+// Push OTA costs too much flash. Web file and GitHub updates remain.
+using ota_error_t=int;
+struct NoArduinoOta {
+    void setHostname(const char*) {}
+    void setPassword(const char*) {}
+    template<class F> void onStart(F) {}
+    template<class F> void onEnd(F) {}
+    template<class F> void onError(F) {}
+    void begin() {}
+    void handle() {}
+    void end() {}
+};
+static NoArduinoOta ArduinoOTA;
+#endif
 #include <Preferences.h>
 
 namespace {
@@ -13,7 +29,11 @@ bool wifiConfigured() {
     return otaSsid.length()>0 && otaWifiPassword.length()>=8;
 }
 bool otaConfigured() {
+#ifdef DAUM_ARDUINO_OTA
     return wifiConfigured() && otaPassword.length()>=12;
+#else
+    return false;
+#endif
 }
 void connectWifi() {
     if (!wifiConfigured()) return;

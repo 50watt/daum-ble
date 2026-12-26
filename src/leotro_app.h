@@ -82,6 +82,8 @@ uint32_t retrySince = 0;
 constexpr uint32_t kRetryMs = 5000;
 bool discovered = false;
 bool identityAttempted=false, identityValid=false;
+constexpr uint8_t kIdentifyAttempts=3;
+uint8_t identifyFailures=0;
 uint8_t cockpitType=0;
 uint8_t learnedRunBytes=0;
 uint32_t recoveryAt=0;
@@ -356,7 +358,7 @@ void stopSession() {
     active = false;
     invalidatePower();
     discovered = false;
-    identityAttempted=false; identityValid=false; cockpitType=0; learnedRunBytes=0;
+    identityAttempted=false; identityValid=false; identifyFailures=0; cockpitType=0; learnedRunBytes=0;
     trainingPhase=daum::TrainingPhase::Idle;
     diagnosticStep=-1;
     diagnosticBusy=false;
@@ -485,7 +487,7 @@ void setup() {
         enabled=false;
         stopSession();
     });
-    if (!wifiConfigured() || webPassword.length()<12) startPortal();
+    if (!wifiConfigured() || webPassword.length()<8) startPortal();
     Serial.println("LEOTRO C3 Daum BLE bridge. Commands: start, stop, status, ble, advertise, control on, control off");
 }
 
