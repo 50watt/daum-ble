@@ -3,6 +3,11 @@
 #include <DNSServer.h>
 #include <esp_system.h>
 #include <Update.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <mbedtls/sha256.h>
+#include "github_roots.h"
+#include "update_check.h"
 #include "daum_classic.h"
 #include "daum_commands.h"
 #include "daum_experimental.h"
@@ -278,6 +283,7 @@ void portalOta() {
 void controlPage();
 void configPage();
 #include "web_api.h"
+#include "web_github_update.h"
 
 #include "web_training.h"
 #include "web_fitness.h"
@@ -413,6 +419,8 @@ void ensureWebServer() {
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
     portalWeb.on("/api/diagnostics",HTTP_GET,diagnosticsApi);
     portalWeb.on("/control/firmware",HTTP_POST,webUploadFinish,webUpload);
+    portalWeb.on("/control/update/check",HTTP_POST,githubUpdateCheck);
+    portalWeb.on("/control/update/install",HTTP_POST,githubUpdateInstall);
     portalWeb.on("/save",HTTP_POST,portalSave);
     portalWeb.on("/scan",HTTP_GET,portalScan);
     portalWeb.on("/setup-status",HTTP_GET,portalSetupStatus);

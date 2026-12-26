@@ -6,10 +6,12 @@
 #include "crank_estimator.h"
 #include "daum_classic.h"
 #include "ftms_ble.h"
+#include "heart_rate.h"
 
 namespace {
 NimBLECharacteristic* powerMeasurement = nullptr;
 CrankEstimator crankEstimator;
+NimBLECharacteristic* heartRateMeasurement = nullptr;
 
 void beginPowerBle() {
     NimBLEDevice::init("Daum 8008 TRS");
@@ -26,6 +28,9 @@ void beginPowerBle() {
     const uint8_t sensorLocation = 0x00;
     location->setValue(&sensorLocation, 1);
     service->start();
+    NimBLEService* heartRate = server->createService("180D");
+    heartRateMeasurement = heartRate->createCharacteristic("2A37", NIMBLE_PROPERTY::NOTIFY);
+    heartRate->start();
     NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
     advertising->addServiceUUID("1818");
     advertising->addServiceUUID("1826");
@@ -36,8 +41,12 @@ void beginPowerBle() {
     // Put the name in the primary advertisement for scanners that omit scan responses.
     const bool nameAdvertised=advertising->setName("Daum 8008 TRS");
     advertising->enableScanResponse(true);
+    // The primary advertisement is full: announce heart rate in the scan response.
+    NimBLEAdvertisementData scanResponse;
+    scanResponse.addServiceUUID(NimBLEUUID("180D"));
+    const bool heartRateAdvertised=advertising->setScanResponseData(scanResponse);
     const bool started=advertising->start();
-    Serial.printf("BLE advertising start=%u CPS=1818 FTMS=1826 serviceData=%u name=%u\n", started, ftmsAdvertised, nameAdvertised);
+    Serial.printf("BLE advertising start=%u CPS=1818 FTMS=1826 serviceData=%u name=%u HRS=%u\n", started, ftmsAdvertised, nameAdvertised, heartRateAdvertised);
 }
 
 void printBleAdvertisement() {
@@ -61,6 +70,14 @@ void serviceBleAdvertising() {
 
 void invalidatePower() {
     crankEstimator.breakContinuity();
+}
+
+// The caller passes freshly received run data only. No value means no packet.
+void publishHeartRate(const DaumRunData& data) {
+    if (!data.valid(InvalidPulse) || !data.pulse) return;
+    const auto encoded=encodeHeartRate(data.pulse);
+    heartRateMeasurement->setValue(encoded.data(),encoded.size());
+    heartRateMeasurement->notify();
 }
 
 void publishPower(const DaumRunData& data, uint32_t now) {

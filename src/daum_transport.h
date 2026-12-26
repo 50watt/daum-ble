@@ -21,7 +21,10 @@ void quarantineBus() { recovering=true; recoveryAt=millis(); }
 void failed(const char* reason) {
     quarantineBus();
     const bool linkFailure=pending==Request::Address || pending==Request::Run;
-    if (pending==Request::Identify) { identityAttempted=true; identityValid=false; }
+    if (pending==Request::Identify) {
+        identityValid=false;
+        identityAttempted=++identifyFailures>=kIdentifyAttempts;
+    }
     if (pending==Request::TrainingProfile) {
         daum::TrainingProfile unread{};
         unread.person=trainingProfileReadSlot;
@@ -300,6 +303,7 @@ void finishFrame() {
         }
         lastSpeed=data.valid(InvalidSpeed) ? data.speed : 0;
         publishPower(data, millis());
+        publishHeartRate(data);
         // Speed is mandatory in the normal Indoor Bike Data packet. A bad
         // speed does not affect CPS, while optional damaged fields can be omitted.
         if (data.valid(InvalidSpeed))

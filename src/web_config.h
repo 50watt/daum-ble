@@ -122,7 +122,11 @@ void configPage() {
     page+=F("</strong></p>");
     page+=F(R"HTML(<button id="uploadButton">Firmware hochladen</button>
 <progress id="uploadProgress" max="100" value="0" hidden></progress>
-<p id="uploadState" class="hint" role="status"></p></form></details>
+<p id="uploadState" class="hint" role="status"></p></form>
+<p class="muted">Oder direkt von GitHub (Internet nötig):</p>
+<button type="button" id="updateCheck">Auf Update prüfen</button>
+<button type="button" id="updateInstall" hidden>Update installieren</button>
+<p id="updateState" class="hint" role="status"></p></details>
 <dialog id="helpDialog"><h2 id="helpTitle"></h2><p id="helpText"></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=7" target="_blank" rel="noopener">RS232-Schnittstellenbeschreibung</a></p>
@@ -474,6 +478,21 @@ el('firmwareForm').addEventListener('submit',event=>{
  xhr.onerror=()=>done('Verbindung unterbrochen. Gerätestatus prüfen, bevor du erneut hochlädst.');
  xhr.send(form);
 });
+async function githubUpdate(action){
+ if(uploading) return;
+ uploading=true; el('updateCheck').disabled=true; el('updateInstall').disabled=true;
+ el('updateState').textContent=action==='check'?'Prüfe …':'Lade und installiere. Gerät nicht ausschalten …';
+ try{
+  const token=el('firmwareForm').querySelector('[name=token]').value;
+  const r=await fetch('/control/update/'+action,{method:'POST',headers:{'X-CSRF-Token':token}});
+  const text=await r.text();
+  el('updateState').textContent=text;
+  el('updateInstall').hidden=!(action==='check' && r.ok && text.startsWith('Neue Version'));
+ }catch(e){el('updateState').textContent='Verbindung unterbrochen. Seite neu laden und Version prüfen.';}
+ uploading=false; el('updateCheck').disabled=false; el('updateInstall').disabled=false;
+}
+el('updateCheck').addEventListener('click',()=>githubUpdate('check'));
+el('updateInstall').addEventListener('click',()=>{if(confirm('Firmware jetzt von GitHub installieren?')) githubUpdate('install');});
 </script>)HTML");
     dashboardEnd(page);
     portalWeb.send(200,"text/html; charset=utf-8",page);
