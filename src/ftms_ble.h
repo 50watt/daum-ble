@@ -48,6 +48,8 @@ time_t bleEventEpoch(const BleDisconnectEvent& event) {
 }
 
 std::atomic<bool> ftDisconnectOverflow{false};
+// Shared with BLE callbacks: no control requests may be queued during updates.
+std::atomic<bool> bleUpdateLock{false};
 
 class FtControlCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
@@ -56,6 +58,11 @@ class FtControlCallbacks : public NimBLECharacteristicCallbacks {
         e.handle = info.getConnHandle();
         e.length = value.size() > sizeof(e.bytes) ? sizeof(e.bytes)+1 : value.size();
         for (size_t i=0; i<e.length && i<sizeof(e.bytes); ++i) e.bytes[i]=value[i];
+        if (bleUpdateLock.load()) {
+            const uint8_t response[] = {0x80, uint8_t(value.size() ? value[0] : 0), 0x05};
+            ch->indicate(response, sizeof(response), e.handle);
+            return;
+        }
         if (xQueueSend(ftQueue, &e, 0) != pdTRUE) {
             const uint8_t response[] = {0x80, uint8_t(value.size() ? value[0] : 0), 0x04};
             ch->indicate(response, sizeof(response), e.handle);
@@ -66,7 +73,7 @@ class FtServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer* server, NimBLEConnInfo&) override {
         ++bleConnects;
         // Connectable advertising stops when a central connects.
-        if (server->getConnectedCount() < kMaxBlePeers) server->startAdvertising();
+        if (!bleUpdateLock.load() && server->getConnectedCount() < kMaxBlePeers) server->startAdvertising();
     }
     void onDisconnect(NimBLEServer* server, NimBLEConnInfo& info, int reason) override {
         bleDisconnectReason.store(reason);
@@ -76,7 +83,7 @@ class FtServerCallbacks : public NimBLEServerCallbacks {
         const uint16_t handle=info.getConnHandle();
         if (xQueueSend(ftDisconnectQueue, &handle, 0) != pdTRUE)
             ftDisconnectOverflow=true;
-        if (server->getConnectedCount() < kMaxBlePeers) server->startAdvertising();
+        if (!bleUpdateLock.load() && server->getConnectedCount() < kMaxBlePeers) server->startAdvertising();
     }
 };
 FtControlCallbacks ftCallbacks;
