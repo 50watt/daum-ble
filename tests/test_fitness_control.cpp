@@ -13,7 +13,8 @@ String fitnessTab, controlToken="configured";
 uint32_t fitnessSeen=0, now=100;
 const char* fitnessMessage="";
 bool wifiEnabled=true, ftmsAllowed=true, fresh=true, capable=true, nativeSlopeBlocked=false;
-bool diagnosticBusy=false, recovering=false, simulation=false, settings=false, otaUpdating=false;
+bool diagnosticBusy=false, recovering=false, simulation=false, settings=false, otaUpdating=false, updatePrepared=false;
+bool webUpdatePrepared() { return updatePrepared; }
 int lastSimPower=-1, queuedProgram=-1, requestedProgram=-1;
 struct Wifi { int connection=WL_CONNECTED; int status() const { return connection; } } WiFi;
 DaumRunData latest{};
@@ -50,6 +51,7 @@ void sendControlJob() { ++sends; pending=Request::Control; }
 int main() {
     latest.person=1; latest.program=47;
     assert(fitnessCanSelectManualProgram());
+    updatePrepared=true; assert(!fitnessSelectManualProgram()); updatePrepared=false;
     latest.pedalling=true; assert(!fitnessSelectManualProgram()); latest.pedalling=false;
     latest.rpm=15; assert(!fitnessSelectManualProgram()); latest.rpm=0;
     latest.invalidFields=InvalidRpm; assert(!fitnessSelectManualProgram()); latest.invalidFields=0;
@@ -69,6 +71,7 @@ int main() {
     latest.program=0; assert(!fitnessSelectManualProgram() && programRequests==1);
     fitnessProfiles[1]=daum::fitnessFromFtp(140);
     assert(webFitnessStatus("a").available);
+    updatePrepared=true; assert(!fitnessAcquire("a") && !webFitnessStatus("a").available); updatePrepared=false;
     owner=42; assert(!fitnessAcquire("a")); owner=-1;
     assert(fitnessAcquire("a") && sends==0 && !fitnessAcquire("b"));
     assert(!fitnessTarget("b",0,0) && !fitnessTarget("a",-1,5));

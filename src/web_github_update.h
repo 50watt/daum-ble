@@ -36,14 +36,29 @@ bool updateAllowed() {
         portalWeb.send(403,"text/plain; charset=utf-8","Ungültige Anmeldung oder CSRF-Token.");
         return false;
     }
-    const auto st=webControlStatus();
     // Do not block RS232 polling while a BLE client may be training.
-    if (otaUpdating || st.owner || st.busy || NimBLEDevice::getServer()->getConnectedCount()!=0 ||
-        (st.fresh && st.pedalling)) {
-        portalWeb.send(409,"text/plain; charset=utf-8","Training beenden und Trainings-App trennen.");
+    const auto block=daum::updateBlock(webUpdateGate());
+    if (block!=daum::UpdateBlock::None) {
+        portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(block));
         return false;
     }
     return true;
+}
+void webUpdatePrepare() {
+    if (!controlAuthorized()) return;
+    if (!webUploadAuthorized()) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    if (!prepareWebUpdate()) {
+        portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(daum::updateBlock(webUpdateGate())));
+        return;
+    }
+    portalWeb.send(200,"text/plain; charset=utf-8","Steuerung freigegeben. Bluetooth pausiert bis zum Update oder Abbruch (maximal 5 Minuten).");
+}
+void webUpdateCancel() {
+    if (!controlAuthorized()) return;
+    if (!webUploadAuthorized()) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    if (otaUpdating) { portalWeb.send(409,"text/plain; charset=utf-8","Firmware-Update läuft bereits."); return; }
+    cancelWebUpdatePreparation();
+    portalWeb.send(200,"text/plain; charset=utf-8","Update-Vorbereitung beendet. Bluetooth wieder verfügbar.");
 }
 void githubUpdateCheck() {
     if (!updateAllowed()) return;

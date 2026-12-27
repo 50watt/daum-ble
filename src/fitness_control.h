@@ -1,7 +1,7 @@
 #pragma once
 // All state changes run on the same loop as FTMS, HTTP and the serial bus.
 bool fitnessReady() {
-    return wifiEnabled && WiFi.status()==WL_CONNECTED && controlToken.length() && ftmsAllowed &&
+    return !otaUpdating && !webUpdatePrepared() && wifiEnabled && WiFi.status()==WL_CONNECTED && controlToken.length() && ftmsAllowed &&
         writeCapable() && freshRunData() && latest.program==0 &&
         latest.person<=daum::maxPerson && !nativeSlopeBlocked &&
         !diagnosticBusy && !settingBusy() && queuedProgram<0 &&
@@ -9,7 +9,7 @@ bool fitnessReady() {
 }
 // This shortcut must not take control away from another app or send a start command.
 bool fitnessCanSelectManualProgram() {
-    return !otaUpdating && !recovering && !simulation && owner<0 &&
+    return !otaUpdating && !webUpdatePrepared() && !recovering && !simulation && owner<0 &&
         writeCapable() && freshRunData() && latest.program!=0 && daum::stationary(latest) &&
         !diagnosticBusy && !settingBusy() && queuedProgram<0 && requestedProgram<0 &&
         pending!=Request::Program && pending!=Request::Control && fitnessQueued<0;

@@ -182,6 +182,8 @@ Incyclist unterstützt außerdem WiFi-Direct-Connect-Trainer. Das ist jedoch ein
 
 ## 8. Konfiguration und Updates
 
+**Firmware-Update vorbereiten:** Training in Apple Fitness+, auf der Watch beziehungsweise in der Trainings-App beenden und aufhören zu treten. In der Konfiguration unter „Firmware per Web aktualisieren“ zeigt der Live-Status, was ein Update noch verhindert. „Update vorbereiten“ gibt eine aktive Steuerung frei und trennt Bluetooth-Verbindungen vorübergehend. Die Cockpit-Last bleibt unverändert. Bei Abbruch, erneuter Bewegung oder nach spätestens fünf Minuten ohne Installation wird Bluetooth automatisch wieder verfügbar. Es wird kein Training auf der Watch oder in einer externen App automatisch beendet und kein Update automatisch installiert. Ohne angeschlossenes Cockpit bleibt ein Update bei fehlenden Bluetooth-Verbindungen und inaktiver Steuerung möglich.
+
 Die Weboberfläche bietet Training, Fitness+ und Konfiguration: Live-Messwerte, Programmauswahl, Personenprofil, Cockpit-Einstellungen, Verbindungsdiagnose und Firmware-Update. Programm- und Profiländerungen am Cockpit nur im Stillstand. Experimentelle native Befehle nur nach Prüfung verwenden.
 
 In der lokalen Konfiguration kann über „Auf Update prüfen“ nach einer neueren Version gesucht und diese direkt installiert werden. Internetzugang ist erforderlich. Download über TLS und SHA-256-Prüfung erfolgen auf dem Dongle. Training beenden und alle Bluetooth-Geräte trennen. Alternativ ist das lokale Update per Firmware-Datei weiterhin möglich. ArduinoOTA (PlatformIO-Upload über WLAN) wird nicht mehr unterstützt.

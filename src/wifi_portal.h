@@ -10,6 +10,7 @@
 #include <mbedtls/sha256.h>
 #include "github_roots.h"
 #include "update_check.h"
+#include "update_gate.h"
 #include "daum_classic.h"
 #include "daum_commands.h"
 #include "daum_experimental.h"
@@ -57,7 +58,26 @@ bool retryWebSerial();
 const char* diagnosticBlockReason();
 void stopForWebUpdate();
 void resumeAfterWebUpdate();
+bool webUpdatePrepared();
+bool prepareWebUpdate();
+void cancelWebUpdatePreparation();
 WebControlStatus webControlStatus();
+daum::UpdateGate webUpdateGate() {
+    const auto st=webControlStatus();
+    return {otaUpdating,st.busy,st.fresh,st.pedalling,st.owner,
+            unsigned(NimBLEDevice::getServer()->getConnectedCount())};
+}
+const char* webUpdateBlockMessage(daum::UpdateBlock block) {
+    switch (block) {
+        case daum::UpdateBlock::Updating: return "Firmware-Update läuft bereits.";
+        case daum::UpdateBlock::Busy: return "Cockpit-Vorgang läuft. Bitte kurz warten.";
+        case daum::UpdateBlock::Moving: return "Bitte aufhören zu treten und Stillstand abwarten.";
+        case daum::UpdateBlock::Unknown: return "Cockpit-Status unklar. Training beenden und Apps manuell trennen.";
+        case daum::UpdateBlock::Owner: return "Eine Trainingssteuerung ist aktiv. Update vorbereiten.";
+        case daum::UpdateBlock::Peers: return "Bluetooth-Geräte verbunden. Update vorbereiten.";
+        default: return "Bereit für das Update.";
+    }
+}
 bool setControlEnabled(bool enable);
 bool queueProgram(unsigned program);
 bool requestDaumDiagnostics();
@@ -402,6 +422,8 @@ void ensureWebServer() {
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
     portalWeb.on("/api/diagnostics",HTTP_GET,diagnosticsApi);
     portalWeb.on("/control/firmware",HTTP_POST,webUploadFinish,webUpload);
+    portalWeb.on("/control/update/prepare",HTTP_POST,webUpdatePrepare);
+    portalWeb.on("/control/update/cancel",HTTP_POST,webUpdateCancel);
     portalWeb.on("/control/update/check",HTTP_POST,githubUpdateCheck);
     portalWeb.on("/control/update/install",HTTP_POST,githubUpdateInstall);
     portalWeb.on("/save",HTTP_POST,portalSave);

@@ -381,9 +381,51 @@ bool retryWebSerial() {
     return true;
 }
 
+// Explicit, temporary update preparation. Keep polling the cockpit so
+// movement is detected. No native start, stop or Watt command is sent.
+bool updatePrepActive=false, updatePrepHadFresh=false;
+uint32_t updatePrepStarted=0, updatePrepDisconnectAt=0;
+bool webUpdatePrepared() { return updatePrepActive; }
+bool prepareWebUpdate() {
+    const auto gate=webUpdateGate();
+    if (!daum::canPrepareUpdate(gate)) return false;
+    if (updatePrepActive) return true;
+    bleUpdateLock.store(true);
+    NimBLEDevice::getAdvertising()->stop();
+    updatePrepActive=true; updatePrepHadFresh=gate.fresh; updatePrepStarted=updatePrepDisconnectAt=millis();
+    if (gate.owner) releaseControl("Für Firmware-Update freigegeben. Last am Cockpit unverändert.");
+    if (ftQueue) xQueueReset(ftQueue);
+    auto* server=NimBLEDevice::getServer();
+    for (const auto peer:server->getPeerDevices()) server->disconnect(peer);
+    return true;
+}
+void cancelWebUpdatePreparation() {
+    if (!updatePrepActive || otaUpdating) return;
+    updatePrepActive=false;
+    if (ftQueue) xQueueReset(ftQueue);
+    bleUpdateLock.store(false);
+}
+void serviceWebUpdatePreparation() {
+    if (!updatePrepActive || otaUpdating) return;
+    const auto gate=webUpdateGate();
+    if (daum::updatePrepExpired(millis(),updatePrepStarted) ||
+        (gate.fresh && gate.pedalling) || (updatePrepHadFresh && !gate.fresh)) {
+        cancelWebUpdatePreparation();
+        return;
+    }
+    // Handle a connection which raced with stopping advertising.
+    if ((gate.peers || NimBLEDevice::getAdvertising()->isAdvertising()) &&
+        uint32_t(millis()-updatePrepDisconnectAt)>=1000) {
+        updatePrepDisconnectAt=millis();
+        NimBLEDevice::getAdvertising()->stop();
+        auto* server=NimBLEDevice::getServer();
+        for (const auto peer:server->getPeerDevices()) server->disconnect(peer);
+    }
+}
 // Browser updates stop polling and never restore FTMS write access.
 bool resumePollingAfterWebUpdate=false;
 void stopForWebUpdate() {
+    updatePrepActive=false;
     bleUpdateLock.store(true);
     NimBLEDevice::getAdvertising()->stop();
     resumePollingAfterWebUpdate=enabled;
@@ -513,6 +555,7 @@ void loop() {
     servicePeerDisconnects();
     serviceBleAdvertising();
     serviceDaum();
+    serviceWebUpdatePreparation();
     serviceFitness();
     serviceFtms();
     serviceUsbWifiScan();

@@ -112,20 +112,20 @@ void configPage() {
         page+=tokenField;
         page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
     }
-    page+=F("</details><details class='card settings'><summary>Firmware per Web aktualisieren</summary>"
-            "<p class='muted'>Nur firmware.bin für den LEOTRO C3 auswählen. Training beenden und die Trainings-App trennen.</p>"
+    page+=F("</details><details class='card settings' id='updateSection'><summary>Firmware per Web aktualisieren</summary>"
+            "<p class='muted'>Training in der App beenden und aufhören zu treten. Danach die Update-Vorbereitung wählen, um die Steuerung freizugeben und Bluetooth vorübergehend zu trennen. Die Last am Cockpit bleibt unverändert.</p><p id='updateReady' role='status'>Update-Status wird geladen …</p><button type='button' id='updatePrepare' disabled>Update vorbereiten</button> <button type='button' id='updateCancel' class='secondary' hidden>Vorbereitung abbrechen</button><p class='hint'>Bluetooth wird spätestens nach 5 Minuten wieder freigegeben, wenn kein Update läuft.</p><p class='muted'>Nur firmware.bin für den LEOTRO C3 auswählen.</p>"
             "<form id='firmwareForm'><label>Firmware-Datei<input type='file' id='firmwareFile' accept='.bin' required></label>"
             );
     page+=tokenField;
     page+=F("<p class='hint'>Installierte Firmware: <strong>");
     page+=kFirmwareVersion;
     page+=F("</strong></p>");
-    page+=F(R"HTML(<button id="uploadButton">Firmware hochladen</button>
+    page+=F(R"HTML(<button id="uploadButton" disabled>Firmware hochladen</button>
 <progress id="uploadProgress" max="100" value="0" hidden></progress>
 <p id="uploadState" class="hint" role="status"></p></form>
 <p class="muted">Oder direkt von GitHub (Internet nötig):</p>
-<button type="button" id="updateCheck">Auf Update prüfen</button>
-<button type="button" id="updateInstall" hidden>Update installieren</button>
+<button type="button" id="updateCheck" disabled>Auf Update prüfen</button>
+<button type="button" id="updateInstall" hidden disabled>Update installieren</button>
 <p id="updateState" class="hint" role="status"></p></details>
 <dialog id="helpDialog"><h2 id="helpTitle"></h2><p id="helpText"></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
@@ -133,13 +133,24 @@ void configPage() {
 <button type="button" class="secondary" id="closeHelp">Schließen</button></dialog>
 <script>
 const el=id=>document.getElementById(id);
-let uploading=false, lastPeerList="";
+let uploading=false, lastPeerList="", updateInfo=null;
+function renderUpdate(d){
+ updateInfo=d;
+ el('updateReady').textContent=d?(d.prepared?'Vorbereitung aktiv · ':'')+d.message+' · '+d.peers+' Bluetooth-Verbindungen · '+(d.owner?'Steuerung aktiv':'keine aktive Steuerung'):'Update-Status unbekannt. Warte auf Verbindung.';
+ el('updatePrepare').disabled=uploading||!d||!d.canPrepare||d.prepared;
+ el('updatePrepare').hidden=!!d&&d.prepared;
+ el('updateCancel').hidden=!d||!d.prepared;
+ el('updateCancel').disabled=uploading;
+ for(const id of ['updateCheck','updateInstall','uploadButton'])el(id).disabled=uploading||!d||!d.ready;
+}
+
 async function refreshBle(){
  try{
   const response=await fetch('/api/status',{cache:'no-store'});
   if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
+  renderUpdate(data.update);
   el('settingState').textContent=data.settingState;
   if(el('chipTemp')) el('chipTemp').textContent=data.chipTemp===null?'—':data.chipTemp.toFixed(1)+' °C';
   el('bleBadge').textContent=ble.advertising?'Advertising aktiv':'Advertising aus';
@@ -189,6 +200,7 @@ async function refreshBle(){
   if(ble.dropped){const item=document.createElement('li');item.textContent='Verlorene Ereignisse: '+ble.dropped;list.append(item);}
   el('bleHistory').textContent='Verbunden seit Start: '+ble.connects+' · Getrennt: '+ble.disconnects;
  }catch(e){
+  renderUpdate(null);
   el('bleBadge').textContent='Status unbekannt'; el('bleBadge').classList.remove('good');
   el('bleClients').textContent='—'; el('bleHistory').textContent='Keine aktuellen Diagnosedaten';
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
@@ -365,6 +377,7 @@ function renderPerson(d){
 // Read once on entering configuration and when the cockpit person changes.
 // Never issue writes automatically. A failed read can be retried manually.
 async function autoRead(d){
+ if(el('updateSection').open||uploading) return;
  if(d.busy || d.readReason || readPending || d.person===null) return;
  if(!clockAttempted){
   clockAttempted=true;
@@ -464,38 +477,43 @@ setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000)
 el('firmwareForm').addEventListener('submit',event=>{
  event.preventDefault();
  const file=el('firmwareFile').files[0];
- if(!file || uploading) return;
+ if(!file || uploading || !updateInfo?.ready) return;
 
  const xhr=new XMLHttpRequest(), form=new FormData();
  form.append('firmware',file,file.name);
  xhr.open('POST','/control/firmware');
  xhr.setRequestHeader('X-CSRF-Token',el('firmwareForm').querySelector('[name=token]').value);
- uploading=true; el('uploadButton').disabled=true;
+ uploading=true; renderUpdate(updateInfo);
  el('uploadProgress').hidden=false; el('uploadProgress').value=0;
  el('uploadState').textContent='Upload läuft …';
  xhr.upload.onprogress=e=>{if(e.lengthComputable) el('uploadProgress').value=100*e.loaded/e.total;};
  function done(message){
   el('uploadState').textContent=message;
-  uploading=false; el('uploadButton').disabled=false;
+  uploading=false; renderUpdate(null); refreshBle();
  }
  xhr.onload=()=>done(xhr.status===200?'Firmware übertragen. Neustart abwarten und Seite neu laden.':xhr.responseText||'Upload fehlgeschlagen.');
  xhr.onerror=()=>done('Verbindung unterbrochen. Gerätestatus prüfen, bevor du erneut hochlädst.');
  xhr.send(form);
 });
 async function githubUpdate(action){
- if(uploading) return;
- uploading=true; el('updateCheck').disabled=true; el('updateInstall').disabled=true;
- el('updateState').textContent=action==='check'?'Prüfe …':'Lade und installiere. Gerät nicht ausschalten …';
+ if(uploading || !updateInfo) return;
+ if(action==='prepare' && !updateInfo.canPrepare) return;
+ if((action==='check'||action==='install')&&!updateInfo.ready) return;
+ uploading=true; renderUpdate(updateInfo);
+ el('updateState').textContent=action==='check'?'Prüfe …':action==='prepare'?'Bereite vor …':action==='cancel'?'Beende Vorbereitung …':'Lade und installiere. Gerät nicht ausschalten …';
  try{
   const token=el('firmwareForm').querySelector('[name=token]').value;
   const r=await fetch('/control/update/'+action,{method:'POST',headers:{'X-CSRF-Token':token}});
   if(r.status===401){location.assign('/login'); return;}
   const text=await r.text();
   el('updateState').textContent=text;
-  el('updateInstall').hidden=!(action==='check' && r.ok && text.startsWith('Neue Version'));
+  if(action==='check')el('updateInstall').hidden=!(r.ok&&text.startsWith('Neue Version'));
+  if(action==='install'&&r.ok)el('updateInstall').hidden=true;
  }catch(e){el('updateInstall').hidden=true; el('updateState').textContent='Verbindung unterbrochen. Seite neu laden und Version prüfen.';}
- uploading=false; el('updateCheck').disabled=false; el('updateInstall').disabled=false;
+ uploading=false; renderUpdate(null); refreshBle();
 }
+el('updatePrepare').addEventListener('click',()=>{if(confirm('Training beendet? Daum Connect gibt die Steuerung frei und trennt Bluetooth-Geräte vorübergehend.')) githubUpdate('prepare');});
+el('updateCancel').addEventListener('click',()=>githubUpdate('cancel'));
 el('updateCheck').addEventListener('click',()=>githubUpdate('check'));
 el('updateInstall').addEventListener('click',()=>{if(confirm('Firmware jetzt von GitHub installieren?')) githubUpdate('install');});
 </script>)HTML");
