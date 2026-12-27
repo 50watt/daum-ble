@@ -27,7 +27,7 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 
 **Selbstbau-Hinweis:** Die derzeitige Variante erfordert eine Lötarbeit. Ein fertig montiertes Gerät im Gehäuse ist noch nicht verfügbar.
 
-<!-- Produktfoto und Screenshots folgen nach Prüfung am echten Gerät. Keine Symbolbilder als echte Hardwareaufnahmen verwenden. -->
+
 
 ## Technischer Überblick
 
@@ -45,6 +45,12 @@ Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich 
 - Optional: Apple Watch oder andere kompatible Bluetooth-Leistungsuhren sowie eine Trainings-App (z. B. Apple Fitness+ oder Incyclist).
 
 ## 1. Adapter vorbereiten
+
+| Vorderseite mit USB-C-Anschluss | Rückseite mit eingelötetem 4,7-kΩ-Widerstand |
+|---|---|
+| <img src="docs/images/leotro-front.jpg" width="280" alt="LEOTRO ESP32-C3 RS232 Adapter V1.1 mit USB-C-Kabel"> | <img src="docs/images/leotro-resistor.jpg" width="280" alt="Lötseite des LEOTRO V1.1 mit 4,7-kΩ-Widerstand"> |
+
+Die Fotos zeigen den tatsächlich verwendeten Adapter. Die Platine ist klein, lässt sich direkt am Cockpit anschließen und erfordert nur einen zusätzlich eingelöteten Widerstand. Ein separates RS232-Kabel ist nicht erforderlich.
 
 Am LEOTRO V1.1 einen **4,7-kΩ-Widerstand zwischen DB9-Pin 2 (RX) und Pin 7 (RTS)** einlöten. Er dient der Erkennung der seriellen Verbindung durch das Cockpit. Ausschließlich am stromlosen Adapter löten.
 
@@ -96,6 +102,12 @@ Im Trainingsdisplay zeigt ein Diagramm Leistung (W), Puls (bpm) und optional Tri
 
 Den Adapter nach Beendigung des USB-Setups bei ausgeschaltetem Ergometer an die RS232-Buchse des Cockpits stecken und über USB versorgen. Das Cockpit einschalten. Die Abfrage der Messwerte beginnt automatisch.
 
+| RS232-Buchse am Cockpit | Direkt eingesteckter Adapter | Mit USB-C-Stromversorgung |
+|---|---|---|
+| <img src="docs/images/daum-rs232-port.jpg" width="240" alt="Versenkte RS232-Buchse am Daum 8008 TRS"> | <img src="docs/images/leotro-direct-fit.jpg" width="240" alt="LEOTRO direkt in der RS232-Buchse ohne Zwischenkabel"> | <img src="docs/images/leotro-connected-usb.jpg" width="240" alt="Am Cockpit eingesteckter LEOTRO mit USB-C-Kabel"> |
+
+Der Adapter passt direkt in die Vertiefung des Cockpits. Die Führung des USB-C-Kabels ist individuell und sollte so erfolgen, dass kein Zug auf die Steckverbindungen kommt. Eine isolierende mechanische Abdeckung der offenen Platine ist für den dauerhaften Betrieb empfehlenswert.
+
 Bluetooth-Name: **Daum 8008 TRS**. Die Brücke unterstützt bis zu zwei gleichzeitige BLE-Verbindungen; nur ein Controller darf die Last steuern.
 
 ## 5. Apple Watch und Apple Fitness+
@@ -128,6 +140,10 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 5. In Daum Connect „Steuerung übernehmen“ wählen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Plus/Minus verändern das zuletzt vom Cockpit quittierte Ziel um jeweils 5 W.
 6. Nach dem Training „Freigeben“ wählen. Die Last am Cockpit bleibt unverändert.
 
+<img src="docs/images/fitness-ipad.webp" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, Leistungsstufe Moderate mit 105 W gewählt, quittiert und gemessen">
+
+*Praxistest auf dem iPad: Fitness+ und Safari nebeneinander. Moderate gewählt: 105 W quittiert und 105 W gemessen. Name, lokale Adresse und Dock wurden aus Datenschutzgründen entfernt. Das Fitness+-Video ist im Screenshot nicht sichtbar.*
+
 | Stufe | Berechnungsvorschlag | Beispiel FTP 140 W |
 |---|---:|---:|
 | Easy | 55 % FTP | 75 W |
@@ -139,7 +155,7 @@ Die Berechnung rundet auf 5 W und begrenzt den Vorschlag auf den Gerätebereich 
 
 FTP und alle vier Stufen werden ausschließlich auf dem Adapter pro Cockpit-Person (einschließlich Gast) gespeichert. Eine FTP-Berechnung oder Profilspeicherung sendet keine Wattbefehle. Es erfolgt kein automatischer FTP-Abgleich mit der Watch. Eine Stufe wird nur nach ausdrücklicher Bedienung übertragen, ausschließlich bei frischen gültigen Daten und im manuellen Programm. Der angezeigte Zielwert ist die RS232-Quittierung, keine unabhängige Messung der tatsächlichen Last. Die aktuelle Leistung wird getrennt angezeigt.
 
-Steuerung über FTMS und Fitness+ ist gegenseitig exklusiv. BLE-Messdaten bleiben für die Watch verfügbar. Bei Personen-/Programmwechsel, Kommunikationsfehler, WLAN-Verlust oder 60 Sekunden ohne Kontakt zur Steuerseite endet die Web-Steuerung. Die tatsächliche Cockpit-Last bleibt unverändert, auch bei Freigabe. Die lokale Cockpit-Bedienung bleibt verfügbar. Die neue Steuerung benötigt eine Hardware-Abnahme.
+Steuerung über FTMS und Fitness+ ist gegenseitig exklusiv. BLE-Messdaten bleiben für die Watch verfügbar. Bei Personen-/Programmwechsel, Kommunikationsfehler, WLAN-Verlust oder 30 Minuten ohne Browserkontakt endet die Web-Steuerung. iPadOS kann Safari im Hintergrund pausieren; beim Zurückwechseln wird der Status sofort neu abgefragt. Während der Browserpausen werden keine neuen Wattbefehle automatisch gesendet. Eine geschlossene Steuerseite kann die exklusive Steuerung bis zum Timeout reservieren. Deshalb nach dem Training ausdrücklich „Freigeben“ wählen. Die tatsächliche Cockpit-Last bleibt unverändert, auch bei Freigabe. Die lokale Cockpit-Bedienung bleibt verfügbar. Die neue Steuerung benötigt eine Hardware-Abnahme.
 
 ## 6. Garmin, Polar und andere Fitnessuhren
 

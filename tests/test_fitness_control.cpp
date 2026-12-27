@@ -85,8 +85,13 @@ int main() {
     assert(fitnessAcquire("a") && fitnessTarget("a",0,0));
     WiFi.connection=0; serviceFitness(); assert(owner<0 && sends==1);
     WiFi.connection=WL_CONNECTED; assert(fitnessAcquire("a"));
-    now+=59999; fitnessHeartbeat("b"); assert(fitnessSeen!=now);
-    now+=1; fitnessHeartbeat("a"); serviceFitness(); assert(owner<0);
+    now+=5*60000; serviceFitness(); assert(fitnessOwns("a") && sends==1);
+    // Returning after a Safari focus loss renews only ownership, not the last Watt command.
+    fitnessHeartbeat("a"); assert(fitnessSeen==now); serviceFitness(); assert(sends==1);
+    now+=daum::fitnessLeaseMs-1; fitnessHeartbeat("b"); assert(fitnessSeen!=now);
+    serviceFitness(); assert(fitnessOwns("a") && sends==1);
+    now+=1; fitnessHeartbeat("a"); serviceFitness(); assert(owner<0 && sends==1);
+    assert(std::string(fitnessMessage).find("30 Minuten")!=std::string::npos);
     assert(fitnessAcquire("a"));
     now+=10000; fitnessHeartbeat("a"); assert(fitnessSeen==now);
     assert(!fitnessRelease("b") && fitnessRelease("a"));

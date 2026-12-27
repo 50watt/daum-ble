@@ -187,7 +187,7 @@ function render(d,action){
 }
 async function request(action,extra={}){
  if(busy){
-  if(action!=='status'&&!posting&&!queued){queued=[action,extra];disabled();}
+  if(action!=='status'&&!posting&&!queued){queued=[action,extra,Date.now()];disabled();}
   return;
  }
  busy=true;posting=action!=='status';if(posting)disabled();
@@ -197,7 +197,7 @@ async function request(action,extra={}){
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
  }catch(e){state=null;disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
- finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next)request(...next);}
+ finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));
 el('manual').onclick=()=>request('manual');
@@ -206,6 +206,11 @@ for(const action of ['release','minus','plus'])el(action).onclick=()=>request(ac
 el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
 el('calculate').onclick=()=>request('calculate',{person,ftp:el('ftp').value||'0'});
 el('save').onclick=()=>request('save',{person,ftp:el('ftp').value||'0',...Object.fromEntries(stages.map(i=>['w'+i,el('w'+i).value]))});
+// Discard not-yet-sent button actions on backgrounding. Resume with status only.
+function refreshOnReturn(){if(!document.hidden)request('status');}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)queued=null;else refreshOnReturn();});
+window.addEventListener('focus',refreshOnReturn);
+window.addEventListener('pageshow',refreshOnReturn);
 async function tick(){await request('status');setTimeout(tick,2000);}tick();
 </script></body></html>)HTML");
     portalWeb.send(200,"text/html; charset=utf-8",page);

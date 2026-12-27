@@ -67,9 +67,12 @@ WebFitnessStatus webFitnessStatus(const String& tab) {
 }
 void serviceFitness() {
     if (!webFitnessActive()) return;
-    if (!fitnessReady() || latest.person!=fitnessPerson ||
-        daum::fitnessLeaseExpired(millis(),fitnessSeen)) {
+    if (!fitnessReady() || latest.person!=fitnessPerson) {
         releaseControl("Steuerung unterbrochen. Last am Cockpit prüfen.");
+        return;
+    }
+    if (daum::fitnessLeaseExpired(millis(),fitnessSeen)) {
+        releaseControl("Nach 30 Minuten ohne Browserkontakt freigegeben. Last am Cockpit unverändert.");
         return;
     }
     if (fitnessQueued<0 || !serialReady()) return;

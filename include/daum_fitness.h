@@ -25,7 +25,10 @@ inline FitnessProfile fitnessFromFtp(unsigned ftp, int maximum=maxPowerW) {
     }
     return p;
 }
+// iPadOS may suspend browser polling while Fitness+ is foregrounded.
+// This is only ownership retention, never permission to use stale cockpit data.
+constexpr uint32_t fitnessLeaseMs=30UL*60UL*1000UL;
 inline bool fitnessLeaseExpired(uint32_t now,uint32_t seen) {
-    return uint32_t(now-seen)>=60000;
+    return uint32_t(now-seen)>=fitnessLeaseMs;
 }
 }
