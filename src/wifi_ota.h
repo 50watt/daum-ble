@@ -96,6 +96,12 @@ bool saveWebPassword(const String& pass) {
 // Non-blocking 2.4 GHz scan for the USB installer. No credentials are returned.
 bool usbScanRunning=false;
 bool usbScanStarted=false;
+uint32_t usbScanRequestedAt=0;
+void serviceUsbWifiScan() {
+    if (usbScanStarted && uint32_t(millis()-usbScanRequestedAt)>30000 && WiFi.scanComplete()!=WIFI_SCAN_RUNNING) {
+        WiFi.scanDelete(); usbScanStarted=false; usbScanRunning=false;
+    }
+}
 void usbWifiScanResult() {
     if (!usbScanStarted) { Serial.println("WIFI_SCAN_IDLE"); return; }
     const int count=WiFi.scanComplete();
@@ -131,6 +137,7 @@ bool handleWifiCommand(const char* line) {
         if (wifiProvisioning) { Serial.println("WIFI_SCAN_ERROR"); return true; }
         if (usbScanStarted) { usbWifiScanResult(); return true; }
         WiFi.mode(portalActive ? WIFI_AP_STA : WIFI_STA);
+        usbScanRequestedAt=millis();
         const int result=WiFi.scanNetworks(true,true);
         if (result==WIFI_SCAN_RUNNING) {
             usbScanStarted=true; usbScanRunning=true;
