@@ -51,7 +51,7 @@ void webUpdatePrepare() {
         portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(daum::updateBlock(webUpdateGate())));
         return;
     }
-    portalWeb.send(200,"text/plain; charset=utf-8","Steuerung freigegeben. Bluetooth pausiert bis zum Update oder Abbruch (maximal 5 Minuten).");
+    portalWeb.send(200,"text/plain; charset=utf-8","Steuerung freigegeben. Bluetooth pausiert bis zur Installation (maximal 30 Sekunden ohne Installation).");
 }
 void webUpdateCancel() {
     if (!controlAuthorized()) return;
@@ -59,20 +59,6 @@ void webUpdateCancel() {
     if (otaUpdating) { portalWeb.send(409,"text/plain; charset=utf-8","Firmware-Update läuft bereits."); return; }
     cancelWebUpdatePreparation();
     portalWeb.send(200,"text/plain; charset=utf-8","Update-Vorbereitung beendet. Bluetooth wieder verfügbar.");
-}
-void githubUpdateCheck() {
-    if (!updateAllowed()) return;
-    const String version=remoteVersion();
-    if (!version.length()) {
-        cancelWebUpdatePreparation();
-        portalWeb.send(502,"text/plain; charset=utf-8","GitHub nicht erreichbar.");
-        return;
-    }
-    const bool newer=isNewerVersion(version.c_str(),kFirmwareVersion);
-    if (!newer) cancelWebUpdatePreparation();
-    portalWeb.send(200,"text/plain; charset=utf-8",
-        newer ? "Neue Version verfügbar: "+version
-              : "Kein Update. Veröffentlicht ist "+version+".");
 }
 // Returns nullptr on success, otherwise the reason. Nothing is activated on error.
 const char* downloadFirmware(const String& expectedHash) {

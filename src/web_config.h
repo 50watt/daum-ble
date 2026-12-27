@@ -112,34 +112,41 @@ void configPage() {
         page+=tokenField;
         page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
     }
-    page+=F("</details><details class='card settings' id='updateSection'><summary>Firmware per Web aktualisieren</summary>"
-            "<p class='muted'>Training in der App beenden und aufhören zu treten. Die Update-Prüfung oder Installation hat im Stillstand Vorrang: Eine aktive Steuerung wird automatisch freigegeben und Bluetooth vorübergehend getrennt. Die Last am Cockpit bleibt unverändert.</p><p id='updateReady' role='status'>Update-Status wird geladen …</p><button type='button' id='updateCancel' class='secondary' hidden>Vorbereitung abbrechen</button><p class='hint'>Bluetooth wird spätestens nach 5 Minuten wieder freigegeben, wenn kein Update läuft.</p><p class='muted'>Nur firmware.bin für den LEOTRO C3 auswählen.</p>"
-            "<form id='firmwareForm'><label>Firmware-Datei<input type='file' id='firmwareFile' accept='.bin' required></label>"
-            );
-    page+=tokenField;
-    page+=F("<p class='hint'>Installierte Firmware: <strong>");
+    page+=F("</details><details class='card settings' id='updateSection'><summary>Firmware-Update</summary>"
+            "<p>Installierte Version: <strong id='installedFirmwareVersion'>");
     page+=kFirmwareVersion;
-    page+=F("</strong></p>");
-    page+=F(R"HTML(<button id="uploadButton" disabled>Firmware hochladen</button>
+    page+=F(R"HTML(</strong></p>
+<h3>Online-Update</h3>
+<button type="button" id="updateCheck">Auf Update prüfen</button>
+<p id="updateState" class="hint" role="status"></p>
+<button type="button" id="updateInstall" hidden disabled>Update installieren</button>
+<p id="updateReady" class="hint" role="status" hidden></p>
+<details id="manualUpdateSection"><summary>Manuelles Update (Datei)</summary>
+<p class="muted">Nur firmware.bin für den LEOTRO C3 auswählen.</p>
+<form id="firmwareForm"><label>Firmware-Datei<input type="file" id="firmwareFile" accept=".bin" required></label>
+)HTML");
+    page+=tokenField;
+    page+=F(R"HTML(<button id="uploadButton" disabled>Firmware installieren</button>
 <progress id="uploadProgress" max="100" value="0" hidden></progress>
 <p id="uploadState" class="hint" role="status"></p></form>
-<p class="muted">Oder direkt von GitHub (Internet nötig):</p>
-<button type="button" id="updateCheck" disabled>Auf Update prüfen</button>
-<button type="button" id="updateInstall" hidden disabled>Update installieren</button>
-<p id="updateState" class="hint" role="status"></p></details>
+<p id="manualUpdateReady" class="hint" role="status"></p></details>
+<p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
 <dialog id="helpDialog"><h2 id="helpTitle"></h2><p id="helpText"></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=7" target="_blank" rel="noopener">RS232-Schnittstellenbeschreibung</a></p>
 <button type="button" class="secondary" id="closeHelp">Schließen</button></dialog>
 <script>
 const el=id=>document.getElementById(id);
-let uploading=false, lastPeerList="", updateInfo=null;
+let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
 function renderUpdate(d){
  updateInfo=d;
- el('updateReady').textContent=d?(d.prepared?'Vorbereitung aktiv · ':'')+d.message+' · '+d.peers+' Bluetooth-Verbindungen · '+(d.owner?'Steuerung aktiv':'keine aktive Steuerung'):'Update-Status unbekannt. Warte auf Verbindung.';
- el('updateCancel').hidden=!d||!d.prepared;
- el('updateCancel').disabled=uploading;
- for(const id of ['updateCheck','updateInstall','uploadButton'])el(id).disabled=uploading||!d||!d.canPrepare;
+ const message=d?d.message:'Verbindungsstatus wird geladen …';
+ el('updateReady').textContent=message;
+ el('updateReady').hidden=el('updateInstall').hidden;
+ el('manualUpdateReady').textContent=message;
+ el('updateCheck').disabled=uploading||checkingUpdate;
+ el('updateInstall').disabled=uploading||checkingUpdate||!d||!d.canPrepare;
+ el('uploadButton').disabled=uploading||checkingUpdate||!d||!d.canPrepare;
 }
 
 async function refreshBle(){
@@ -491,13 +498,13 @@ async function readUpdateStatus(){
 // An explicit update click takes precedence over idle app connections.
 // BLE termination is asynchronous; wait for the real server-side idle state.
 async function ensureUpdatePreparation(message){
- el(message).textContent='Bereite Update vor – Steuerung und Bluetooth werden freigegeben …';
+ el(message).textContent='Trenne Bluetooth für die Installation …';
  const prepared=await updateCommand('prepare');
- if(!prepared.ok)throw Error(prepared.text||'Update-Vorbereitung nicht möglich.');
+ if(!prepared.ok)throw Error(prepared.text||'Installation derzeit nicht möglich.');
  try{
   for(let i=0;i<20;i++){
    const d=await readUpdateStatus();
-   if(!d.prepared||!d.canPrepare)throw Error(d.message||'Update-Vorbereitung beendet.');
+   if(!d.prepared||!d.canPrepare)throw Error(d.message||'Installation konnte nicht gestartet werden.');
    if(d.ready)return;
    await new Promise(resolve=>setTimeout(resolve,500));
   }
@@ -510,7 +517,7 @@ async function cancelPreparationQuietly(){
 el('firmwareForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const file=el('firmwareFile').files[0];
- if(!file || uploading || !updateInfo?.canPrepare) return;
+ if(!file || uploading || checkingUpdate || !updateInfo?.canPrepare) return;
  if(!confirm('Training beendet? Ausgewählte Firmware jetzt installieren?'))return;
  uploading=true; renderUpdate(updateInfo);
  try{
@@ -531,35 +538,60 @@ el('firmwareForm').addEventListener('submit',async event=>{
    xhr.onerror=()=>{el('uploadState').textContent='Verbindung unterbrochen. Gerätestatus und Version vor erneutem Upload prüfen.';resolve();};
    xhr.send(form);
   });
- }catch(e){el('uploadState').textContent=e.message||'Update-Vorbereitung fehlgeschlagen.';await cancelPreparationQuietly();}
+ }catch(e){el('uploadState').textContent=e.message||'Installation konnte nicht gestartet werden.';await cancelPreparationQuietly();}
  finally{uploading=false;renderUpdate(null);refreshBle();}
 });
-async function githubUpdate(action){
- if(uploading || !updateInfo) return;
- if(action!=='cancel'&&!updateInfo.canPrepare) return;
+// Read public metadata from the browser, never via the ESP32 control loop.
+function versionParts(value){
+ if(typeof value!=='string'||!/^\d{1,10}\.\d{1,10}\.\d{1,10}$/.test(value))throw Error('Ungültige Versionsinformation.');
+ const parts=value.split('.').map(Number);
+ if(parts.some(n=>n>4294967295))throw Error('Ungültige Versionsinformation.');
+ return parts;
+}
+function compareVersions(remote,local){
+ const r=versionParts(remote), l=versionParts(local);
+ for(let i=0;i<3;i++)if(r[i]!==l[i])return r[i]>l[i]?1:-1;
+ return 0;
+}
+async function checkOnlineUpdate(){
+ if(checkingUpdate||uploading)return;
+ checkingUpdate=true;
+ el('updateInstall').hidden=true;
+ el('updateState').textContent='Suche nach neuer Version …';
+ renderUpdate(updateInfo);
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+  const response=await fetch('https://50watt.github.io/daum-ble/build.json',{
+   cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal
+  });
+  if(!response.ok)throw Error('Update-Server nicht erreichbar.');
+  const {version}=await response.json();
+  const newer=compareVersions(version,el('installedFirmwareVersion').textContent.trim())>0;
+  el('updateState').textContent=newer?'Neue Version verfügbar: '+version:'Kein Update verfügbar. Veröffentlicht ist '+version+'.';
+  el('updateInstall').hidden=!newer;
+ }catch(e){el('updateState').textContent='Update-Suche fehlgeschlagen. Internetverbindung prüfen und erneut versuchen.';}
+ finally{clearTimeout(timeout);checkingUpdate=false;renderUpdate(updateInfo);}
+}
+async function githubUpdateInstall(){
+ if(uploading||checkingUpdate||!updateInfo?.canPrepare||el('updateInstall').hidden)return;
  uploading=true; renderUpdate(updateInfo);
  let prepared=false, submitted=false;
  try{
-  if(action!=='cancel'){
-   await ensureUpdatePreparation('updateState');prepared=true;
-   el('updateState').textContent=action==='check'?'Prüfe …':'Lade und installiere. Gerät nicht ausschalten …';
-  }else el('updateState').textContent='Beende Vorbereitung …';
+  await ensureUpdatePreparation('updateState');prepared=true;
+  el('updateState').textContent='Lade und installiere. Gerät nicht ausschalten …';
   submitted=true;
-  const r=await updateCommand(action);
+  const r=await updateCommand('install');
   el('updateState').textContent=r.text;
-  const newer=action==='check'&&r.ok&&r.text.startsWith('Neue Version');
-  if(action==='check')el('updateInstall').hidden=!newer;
-  if(action==='install'&&r.ok)el('updateInstall').hidden=true;
-  if(prepared&&(!r.ok||(action==='check'&&!newer)))await cancelPreparationQuietly();
+  if(r.ok)el('updateInstall').hidden=true;
+  else await cancelPreparationQuietly();
  }catch(e){
-  if(action==='check')el('updateInstall').hidden=true;
-  el('updateState').textContent=action==='install'&&submitted?'Verbindung unterbrochen. Seite neu laden und Version prüfen.':e.message||'Update-Vorbereitung fehlgeschlagen.';
-  if(prepared&&(action!=='install'||!submitted))await cancelPreparationQuietly();
+  el('updateState').textContent=submitted?'Verbindung unterbrochen. Seite neu laden und Version prüfen.':e.message||'Installation konnte nicht gestartet werden.';
+  if(prepared&&!submitted)await cancelPreparationQuietly();
  }finally{uploading=false;renderUpdate(null);refreshBle();}
 }
-el('updateCancel').addEventListener('click',()=>githubUpdate('cancel'));
-el('updateCheck').addEventListener('click',()=>githubUpdate('check'));
-el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdate('install');});
+el('updateCheck').addEventListener('click',checkOnlineUpdate);
+el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
 // END update flow
 </script>)HTML");
     dashboardEnd(page);

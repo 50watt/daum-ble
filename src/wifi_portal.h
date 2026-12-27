@@ -73,9 +73,9 @@ const char* webUpdateBlockMessage(daum::UpdateBlock block) {
         case daum::UpdateBlock::Busy: return "Cockpit-Vorgang läuft. Bitte kurz warten.";
         case daum::UpdateBlock::Moving: return "Bitte aufhören zu treten und Stillstand abwarten.";
         case daum::UpdateBlock::Unknown: return "Cockpit-Status unklar. Training beenden und Apps manuell trennen.";
-        case daum::UpdateBlock::Owner: return "Eine Trainingssteuerung ist aktiv. Update vorbereiten.";
-        case daum::UpdateBlock::Peers: return "Bluetooth-Geräte verbunden. Update vorbereiten.";
-        default: return "Bereit für das Update.";
+        case daum::UpdateBlock::Owner: return "Die Trainingssteuerung wird bei der Installation freigegeben.";
+        case daum::UpdateBlock::Peers: return "Bluetooth wird bei der Installation getrennt.";
+        default: return "Bereit für die Installation.";
     }
 }
 bool setControlEnabled(bool enable);
@@ -424,7 +424,7 @@ void ensureWebServer() {
     portalWeb.on("/control/firmware",HTTP_POST,webUploadFinish,webUpload);
     portalWeb.on("/control/update/prepare",HTTP_POST,webUpdatePrepare);
     portalWeb.on("/control/update/cancel",HTTP_POST,webUpdateCancel);
-    portalWeb.on("/control/update/check",HTTP_POST,githubUpdateCheck);
+    // Online version lookup runs in the browser, not in the control loop.
     portalWeb.on("/control/update/install",HTTP_POST,githubUpdateInstall);
     portalWeb.on("/save",HTTP_POST,portalSave);
     portalWeb.on("/scan",HTTP_GET,portalScan);

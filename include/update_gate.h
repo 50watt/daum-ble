@@ -19,7 +19,7 @@ inline bool canPrepareUpdate(const UpdateGate& s) {
     const auto block=updateBlock(s);
     return block==UpdateBlock::None || block==UpdateBlock::Owner || block==UpdateBlock::Peers;
 }
-constexpr uint32_t updatePrepMs=5UL*60UL*1000UL;
+constexpr uint32_t updatePrepMs=30UL*1000UL;
 inline bool updatePrepExpired(uint32_t now,uint32_t started) {
     return uint32_t(now-started)>=updatePrepMs;
 }

@@ -20,7 +20,7 @@ int main() {
     assert(updateBlock(s)==UpdateBlock::Busy && !canPrepareUpdate(s));
     s.updating=true;
     assert(updateBlock(s)==UpdateBlock::Updating && !canPrepareUpdate(s));
-    assert(updatePrepMs==300000 && !updatePrepExpired(299999,0) && updatePrepExpired(300000,0));
+    assert(updatePrepMs==30000 && !updatePrepExpired(29999,0) && updatePrepExpired(30000,0));
     const uint32_t start=UINT32_MAX-10;
     assert(!updatePrepExpired(uint32_t(start+updatePrepMs-1),start));
     assert(updatePrepExpired(uint32_t(start+updatePrepMs),start));
