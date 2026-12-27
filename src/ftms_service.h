@@ -1,7 +1,7 @@
 #pragma once
 // Internal module included within the application namespace.
 void serviceFtms() {
-    if (!serialReady()) return;
+    if (bleUpdateLock.load() || otaUpdating || !serialReady()) return;
     FtEvent e{};
     if (xQueueReceive(ftQueue,&e,0)==pdTRUE) {
         const uint8_t op=e.length ? e.bytes[0] : 0;
