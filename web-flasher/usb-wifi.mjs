@@ -73,7 +73,6 @@ scanButton.addEventListener("click", async () => {
     if (opened) { try { await port.close(); } catch {} }
     scanButton.disabled = false;
     button.disabled = false;
-    scanButton.disabled = false;
   }
 });
 
@@ -135,9 +134,29 @@ form.addEventListener("submit", async event => {
     webField.value = "";
     status.textContent = "Verbinde den Dongle mit dem Heim-WLAN …";
     await command("wifi on", /WiFi connecting/);
-    await writer.write(encoder.encode("\nwifi status\n"));
-    // Connecting is asynchronous; show IP only if reported, never claim success prematurely.
-    status.textContent = "Zugangsdaten gespeichert. Der Dongle verbindet sich. Die IP-Adresse kannst du über „wifi status“ am USB-Port prüfen.";
+    // Poll until the device reports a station IP, not merely saved credentials.
+    let ip = null;
+    const deadline = Date.now() + 45000;
+    while (Date.now() < deadline) {
+      buffer = "";
+      await writer.write(encoder.encode("\nwifi status\n"));
+      const reply = await readUntil(/(?:^|\n)wifi enabled=\d+ connected=0[^\r\n]*\r?\n|(?:^|\n)IP (?:\d{1,3}\.){3}\d{1,3}\r?\n/, 6000);
+      const match = reply.match(/(?:^|\n)IP ((?:\d{1,3}\.){3}\d{1,3})\r?\n/);
+      if (match && match[1] !== "0.0.0.0" && match[1].split(".").every(n => Number(n) <= 255)) {
+        ip = match[1];
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve,1500));
+    }
+    if (!ip) throw new Error("Keine WLAN-Verbindung bestätigt. WLAN-Name und Passwort prüfen.");
+    await writer.write(encoder.encode("\nportal off\n"));
+    status.textContent = "WLAN verbunden. Weboberfläche: ";
+    const link = document.createElement("a");
+    link.href = "http://" + ip + "/";
+    link.textContent = ip;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    status.append(link, document.createTextNode(" – Einrichtung abgeschlossen. USB vom Laptop trennen, Dongle bei ausgeschaltetem Daum anschließen, USB-Stromversorgung verbinden und Daum einschalten."));
   } catch (error) {
     status.textContent = error?.name === "NotFoundError"
       ? "Kein USB-Port ausgewählt."
@@ -149,6 +168,7 @@ form.addEventListener("submit", async event => {
     if (writer) { try { writer.releaseLock(); } catch {} }
     if (opened) { try { await port.close(); } catch {} }
     button.disabled = false;
+    scanButton.disabled = false;
   }
 });
 
