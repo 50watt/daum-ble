@@ -37,7 +37,9 @@ bool updateAllowed() {
         return false;
     }
     const auto st=webControlStatus();
-    if (otaUpdating || st.owner || st.busy || (st.fresh && st.pedalling)) {
+    // Do not block RS232 polling while a BLE client may be training.
+    if (otaUpdating || st.owner || st.busy || NimBLEDevice::getServer()->getConnectedCount()!=0 ||
+        (st.fresh && st.pedalling)) {
         portalWeb.send(409,"text/plain; charset=utf-8","Training beenden und Trainings-App trennen.");
         return false;
     }
@@ -64,7 +66,9 @@ const char* downloadFirmware(const String& expectedHash) {
     if (size<=0 || !Update.begin(size,U_FLASH)) { http.end(); return "Firmware-Größe ungültig."; }
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
-    mbedtls_sha256_starts_ret(&sha,0);
+    if (mbedtls_sha256_starts_ret(&sha,0)!=0) {
+        mbedtls_sha256_free(&sha); Update.abort(); http.end(); return "SHA-256 Initialisierung fehlgeschlagen.";
+    }
     WiFiClient* stream=http.getStreamPtr();
     uint8_t buf[1024];
     int done=0;
@@ -75,19 +79,22 @@ const char* downloadFirmware(const String& expectedHash) {
         if (available<=0) { delay(2); continue; }
         const int n=stream->read(buf,min(min(available,int(sizeof(buf))),size-done));
         if (n<=0) continue;
-        mbedtls_sha256_update_ret(&sha,buf,n);
+        if (mbedtls_sha256_update_ret(&sha,buf,n)!=0) break;
         if (Update.write(buf,n)!=size_t(n)) break;
         done+=n;
         lastByte=millis();
     }
     uint8_t digest[32];
-    mbedtls_sha256_finish_ret(&sha,digest);
+    const bool hashOk=mbedtls_sha256_finish_ret(&sha,digest)==0;
     mbedtls_sha256_free(&sha);
     http.end();
     char hex[65];
+    if (!hashOk) { Update.abort(); return "SHA-256 Prüfung fehlgeschlagen."; }
     for (int i=0;i<32;++i) snprintf(hex+2*i,3,"%02x",digest[i]);
     if (done!=size || expectedHash!=hex) { Update.abort(); return "Download unvollständig oder Prüfsumme falsch."; }
-    return Update.end() ? nullptr : "Firmware-Prüfung fehlgeschlagen.";
+    if (Update.end()) return nullptr;
+    Update.abort();
+    return "Firmware-Prüfung fehlgeschlagen.";
 }
 void githubUpdateInstall() {
     if (!updateAllowed()) return;
@@ -103,9 +110,18 @@ void githubUpdateInstall() {
         portalWeb.send(502,"text/plain; charset=utf-8","Prüfsumme nicht gefunden.");
         return;
     }
+    // Validate the checksum before stopping polling or opening the flash writer.
+    const String hash=sums.substring(name-64,name);
+    for (size_t i=0;i<hash.length();++i) {
+        const char c=hash[i];
+        if (!((c>='0' && c<='9') || (c>='a' && c<='f'))) {
+            portalWeb.send(502,"text/plain; charset=utf-8","Prüfsumme ungültig."); return;
+        }
+    }
+    if (!updateAllowed()) return;
     otaUpdating=true;
     stopForWebUpdate();
-    const char* error=downloadFirmware(sums.substring(name-64,name));
+    const char* error=downloadFirmware(hash);
     if (error) {
         otaUpdating=false;
         resumeAfterWebUpdate();
