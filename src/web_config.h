@@ -21,7 +21,7 @@ void configPage() {
 <h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p></section><h2 class="section">Bluetooth</h2>
 <section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
 <p>Daum 8008 TRS · <span id="bleClients">—</span> Verbindungen</p>
-<p class="hint">Dienste 1818 (Cycling Power) und 1826 (FTMS)</p>
+<p class="hint">Dienste 1818 (Cycling Power), 1826 (FTMS) und 180D (Herzfrequenz)</p>
 <p>ESP32-Chiptemperatur · <strong id="chipTemp">—</strong></p>
 <p class="hint">Interner Sensor, kein Raumthermometer.</p>
 <p id="bleControl">Steuerstatus wird geladen …</p><p class="hint" id="ftmsLimits">Leistungsbereich wird gelesen …</p>
@@ -155,8 +155,8 @@ async function refreshBle(){
   const daumIcon=data.fresh?'🟢':serial.active?'🟡':'🔴';
   const bluetoothCount=Number(ble.connected)||0;
   const rssi=data.wifiRssiDbm;
-  const wifiSignal=rssi===null?'WLAN-Signal unbekannt':(rssi>=-55?'▂▄▆█':rssi>=-67?'▂▄▆▁':rssi>=-75?'▂▄▁▁':'▂▁▁▁')+' '+rssi+' dBm';
-  el('connectionSummary').textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  🟢 WLAN verbunden';
+  const wifiSignal=!Number.isFinite(rssi)?'WLAN-Signal unbekannt':(rssi>=-55?'▂▄▆█':rssi>=-67?'▂▄▆▁':rssi>=-75?'▂▄▁▁':'▂▁▁▁')+' '+rssi+' dBm';
+  el('connectionSummary').textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  WLAN '+wifiSignal;
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
@@ -193,7 +193,7 @@ async function refreshBle(){
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
   for(const id of ['cfgWatts','cfgRpm','cfgPulse','cfgSpeed']) el(id).textContent='—';
   el('serialState').textContent='Webverbindung unterbrochen';
-  el('connectionSummary').textContent='⚪ Daum unbekannt · ⚪ Bluetooth unbekannt · 🔴 WLAN-Verbindung unterbrochen';
+  el('connectionSummary').textContent='⚪ Daum unbekannt · ⚪ Bluetooth unbekannt · ⚪ WLAN-Status unbekannt (Webverbindung unterbrochen)';
  }
 }
 el('browserTime').addEventListener('click',()=>{
@@ -488,7 +488,7 @@ async function githubUpdate(action){
   const text=await r.text();
   el('updateState').textContent=text;
   el('updateInstall').hidden=!(action==='check' && r.ok && text.startsWith('Neue Version'));
- }catch(e){el('updateState').textContent='Verbindung unterbrochen. Seite neu laden und Version prüfen.';}
+ }catch(e){el('updateInstall').hidden=true; el('updateState').textContent='Verbindung unterbrochen. Seite neu laden und Version prüfen.';}
  uploading=false; el('updateCheck').disabled=false; el('updateInstall').disabled=false;
 }
 el('updateCheck').addEventListener('click',()=>githubUpdate('check'));
