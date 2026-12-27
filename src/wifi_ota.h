@@ -23,6 +23,7 @@ static NoArduinoOta ArduinoOTA;
 namespace {
 constexpr char kOtaHostname[]="daum-ble";
 String otaSsid, otaWifiPassword, otaPassword, webPassword;
+uint32_t webPasswordGeneration=0;
 bool wifiEnabled=false, otaReady=false, otaUpdating=false, portalActive=false, wifiProvisioning=false;
 
 bool wifiConfigured() {
@@ -90,7 +91,7 @@ bool saveWebPassword(const String& pass) {
     if (!prefs.begin("daum-ota",false)) return false;
     const bool ok=prefs.putString("web-pass",pass)>0;
     prefs.end();
-    if (ok) webPassword=pass;
+    if (ok) { webPassword=pass; ++webPasswordGeneration; }
     return ok;
 }
 // Non-blocking 2.4 GHz scan for the USB installer. No credentials are returned.

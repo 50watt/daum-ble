@@ -2,6 +2,8 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <esp_system.h>
+#include <esp_timer.h>
+#include "web_session.h"
 #include <Update.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -263,6 +265,7 @@ void portalWebInit() {
 
 void controlPage();
 void configPage();
+#include "web_auth.h"
 #include "web_api.h"
 #include "web_github_update.h"
 
@@ -387,6 +390,9 @@ void ensureWebServer() {
     if (!routesReady) {
     portalWeb.on("/",HTTP_GET,portalPage);
     portalWeb.on("/control",HTTP_GET,controlPage);
+    portalWeb.on("/login",HTTP_GET,[](){ loginPage(); });
+    portalWeb.on("/login",HTTP_POST,loginSubmit);
+    portalWeb.on("/logout",HTTP_POST,logoutSubmit);
     portalWeb.on("/fitness",HTTP_GET,fitnessPage);
     portalWeb.on("/fitness/action",HTTP_POST,fitnessAction);
     portalWeb.on("/config",HTTP_GET,configPage);
@@ -417,8 +423,8 @@ void ensureWebServer() {
     routesReady=true;
     }
     if (!webStarted) {
-        const char* headers[]={"X-CSRF-Token"};
-        portalWeb.collectHeaders(headers,1);
+        const char* headers[]={"X-CSRF-Token","Cookie"};
+        portalWeb.collectHeaders(headers,2);
         portalWeb.begin();
         webStarted=true;
     }

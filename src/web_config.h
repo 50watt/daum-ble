@@ -137,6 +137,7 @@ let uploading=false, lastPeerList="";
 async function refreshBle(){
  try{
   const response=await fetch('/api/status',{cache:'no-store'});
+  if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
   el('settingState').textContent=data.settingState;
@@ -288,6 +289,7 @@ async function requestRead(action){
   const body=new URLSearchParams(new FormData(el('readPersonForm')));
   body.set('action',action);
   const response=await fetch('/control/action',{method:'POST',body});
+  if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error(await response.text());
   return true;
  }catch(error){
@@ -380,7 +382,8 @@ for(const form of document.querySelectorAll('.profileForm')){
   submit.disabled=true;
   try{
    const response=await fetch('/api/diagnostics',{cache:'no-store'});
-   if(!response.ok) throw Error();
+   if(response.status===401){location.assign('/login'); return;}
+  if(!response.ok) throw Error();
    const d=await response.json();
    if(d.busy || d.person!==Number(form.dataset.slot) || d.personMask!==63 || !d.personData)
     throw Error('Bitte zuerst die passende Person auswählen und ihre Daten lesen.');
@@ -397,6 +400,7 @@ for(const form of document.querySelectorAll('.profileForm')){
 async function refreshDiagnostics(){
  try{
   const response=await fetch('/api/diagnostics',{cache:'no-store'});
+  if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
@@ -485,6 +489,7 @@ async function githubUpdate(action){
  try{
   const token=el('firmwareForm').querySelector('[name=token]').value;
   const r=await fetch('/control/update/'+action,{method:'POST',headers:{'X-CSRF-Token':token}});
+  if(r.status===401){location.assign('/login'); return;}
   const text=await r.text();
   el('updateState').textContent=text;
   el('updateInstall').hidden=!(action==='check' && r.ok && text.startsWith('Neue Version'));

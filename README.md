@@ -88,7 +88,9 @@ Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert
 3. `http://192.168.4.1/` öffnen, Heim-WLAN auswählen und ein Web-Passwort mit mindestens acht Zeichen festlegen.
 4. Nach erfolgreicher Verbindung zurück ins Heim-WLAN wechseln und die angezeigte IP öffnen.
 
-Der Setup-Hotspot ist auf zehn Minuten begrenzt und verwendet bei jeder Öffnung ein neues Passwort. Bei Bedarf per USB mit `portal on` erneut öffnen. Die Weboberfläche verwendet HTTP und gehört nur in ein vertrauenswürdiges lokales Netz, nicht hinter eine Internet-Portweiterleitung.
+Der Setup-Hotspot ist auf zehn Minuten begrenzt und verwendet bei jeder Öffnung ein neues Passwort. Bei Bedarf per USB mit `portal on` erneut öffnen. Die Weboberfläche verwendet HTTP und gehört nur in ein vertrauenswürdiges lokales Netz, nicht hinter eine Internet-Portweiterleitung. Das Loginformular unterstützt Passwortmanager mit dem Benutzernamen `daum` und dem vorhandenen Web-Passwort. Eine DHCP-Reservierung für den Dongle sorgt für eine gleichbleibende URL. Sitzungen liegen nur im RAM und enden bei Neustart, Passwortänderung, Abmeldung oder zwölf Stunden Inaktivität. Die lesenden Status-APIs akzeptieren weiterhin explizite HTTP-Basic-Anmeldung.
+
+Im Trainingsdisplay zeigt ein Diagramm Leistung (W), Puls (bpm) und optional Trittfrequenz (U/min) auf zwei beschrifteten Achsen. Die Zeitachse wächst von 5 bis 60 Minuten und zeigt danach die letzten 60 Minuten. Messwerte bleiben nur im geöffneten Browser-Tab, fehlende Werte werden als Lücken dargestellt. Beim Neuladen oder erkannten Wechsel des Trainings beginnt die Anzeige neu.
 
 ## 4. Ergometer verbinden
 

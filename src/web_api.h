@@ -1,25 +1,5 @@
 #pragma once
 // Internal module included within the application namespace.
-// Control is available only through the station IP, never through the setup AP.
-bool controlAuthorized() {
-    if (!wifiEnabled || WiFi.status()!=WL_CONNECTED ||
-        portalWeb.client().localIP()!=WiFi.localIP() ||
-        portalWeb.hostHeader()!=WiFi.localIP().toString()) {
-        portalWeb.send(403,"text/plain","Forbidden");
-        return false;
-    }
-    portalWeb.sendHeader("Cache-Control","no-store");
-    if (webPassword.length()<8) {
-        portalWeb.send(503,"text/plain; charset=utf-8",
-            "Web-Passwort einmalig per USB mit web pass <Passwort> setzen.");
-        return false;
-    }
-    if (!portalWeb.authenticate("daum",webPassword.c_str())) {
-        portalWeb.requestAuthentication(BASIC_AUTH,"Daum Steuerung");
-        return false;
-    }
-    return true;
-}
 // Live training values are available only to authenticated LAN clients.
 void liveStatusApi() {
     if (!controlAuthorized()) return;
@@ -119,10 +99,7 @@ void liveStatusApi() {
 }
 
 bool webUploadAuthorized() {
-    return wifiEnabled && WiFi.status()==WL_CONNECTED &&
-        portalWeb.client().localIP()==WiFi.localIP() &&
-        portalWeb.hostHeader()==WiFi.localIP().toString() &&
-        webPassword.length()>=8 && portalWeb.authenticate("daum",webPassword.c_str()) &&
+    return webLanLocal() && webPassword.length()>=8 && webSessionAuthorized() &&
         controlToken.length() && portalWeb.hasHeader("X-CSRF-Token") &&
         portalWeb.header("X-CSRF-Token")==controlToken;
 }

@@ -23,9 +23,14 @@ void controlPage() {
 <div class="card metric"><div class="label">Reale Arbeit</div><div class="value" id="liveRealEnergy">—</div></div>
 </div>
 <section class="card" style="margin-top:12px">
-<div class="label">Leistungsverlauf · letzte 5 Minuten</div>
-<canvas id="powerChart" width="640" height="180" style="width:100%;height:auto;display:block" role="img" aria-label="Leistungsverlauf in Watt"></canvas>
-<p class="hint">Messwerte seit Öffnen dieser Seite. Der Verlauf wird im Browser gehalten.</p>
+<h2>Trainingsverlauf</h2>
+<div style="display:flex;gap:12px 20px;flex-wrap:wrap" aria-label="Messkurven auswählen">
+<label class="check" style="color:var(--accent)"><input id="showWatts" type="checkbox" checked> Leistung (W)</label>
+<label class="check" style="color:var(--pulse-line)"><input id="showPulse" type="checkbox" checked> Puls (bpm)</label>
+<label class="check" style="color:var(--green)"><input id="showRpm" type="checkbox" checked> Trittfrequenz (U/min)</label>
+</div>
+<canvas id="trainingChart" width="640" height="240" style="width:100%;height:240px;display:block" role="img" aria-label="Trainingsverlauf mit Leistung links, Puls und Trittfrequenz rechts"></canvas>
+<p class="hint" id="chartRange">Zeit seit Beginn der Anzeige · bis zu 60 Minuten · lokal im Browser</p>
 </section>
 <p class="hint" id="controlSource">Steuerstatus wird geladen …</p><p class="hint" id="liveState">Live-Daten werden geladen …</p>
 <h2 class="section">Trainingsprogramm</h2><section class="card">
@@ -57,40 +62,99 @@ function describeProgram(){
  el('programDescription').textContent=option.dataset.description;
 }
 select.addEventListener('change',describeProgram); describeProgram();
-// Browser-only history. Missing readings leave gaps in the chart.
-const powerSamples=[];
-function drawPower(value){
- const now=Date.now();
- powerSamples.push([now,Number.isFinite(value)?value:null]);
- while(powerSamples.length && powerSamples[0][0]<now-300000) powerSamples.shift();
- const canvas=el('powerChart'), ctx=canvas.getContext('2d');
- if(!ctx) return;
- const left=45, top=12, right=630, bottom=150;
- const max=Math.max(100,Math.ceil(Math.max(0,...powerSamples.map(p=>p[1]??0))/50)*50);
- ctx.clearRect(0,0,640,180); ctx.font='12px system-ui'; ctx.lineWidth=1;
- ctx.strokeStyle='#cbd5e1'; ctx.fillStyle='#526477';
- for(let i=0;i<=4;i++){
-  const y=bottom-(bottom-top)*i/4;
-  ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke();
-  ctx.fillText(Math.round(max*i/4)+' W',1,y+4);
+// Browser-only history. Timestamps are monotonic; missing values break each line.
+const samples=[], minute=60000, maxWindow=60*minute, maxSamples=1801;
+const curves=[
+ {key:'watts',toggle:'showWatts',axis:'left',color:'--accent'},
+ {key:'pulse',toggle:'showPulse',axis:'right',color:'--pulse-line'},
+ {key:'rpm',toggle:'showRpm',axis:'right',color:'--green'}
+];
+let chartStart=null, previousRun=null;
+function chartSample(data,now=performance.now()){
+ const run=data && data.fresh && data.run ? data.run : null;
+ if(run && previousRun && (run.person!==previousRun.person || run.seconds+2<previousRun.seconds)){
+  samples.length=0; chartStart=null;
  }
- ctx.fillText('−5 min',left,171); ctx.fillText('Jetzt',right-32,171);
- ctx.strokeStyle='#1769d2'; ctx.lineWidth=2; ctx.beginPath();
- let previous=null;
- for(const [at,w] of powerSamples){
-  if(w===null){previous=null; continue;}
-  const x=right-(now-at)/300000*(right-left), y=bottom-Math.max(0,w)/max*(bottom-top);
-  if(previous===null || at-previous>5000) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-  previous=at;
- }
- ctx.stroke();
+ if(run) previousRun={person:run.person,seconds:run.seconds};
+ if(chartStart===null && data && data.fresh) chartStart=now;
+ if(chartStart===null){drawChart(now); return;}
+ const sample={at:now};
+ for(const c of curves) sample[c.key]=data && data.fresh && Number.isFinite(data[c.key]) && data[c.key]>=0 ? data[c.key]:null;
+ samples.push(sample);
+ while(samples.length>maxSamples || (samples.length && samples[0].at<now-maxWindow)) samples.shift();
+ drawChart(now);
 }
+function chartDomain(now){
+ const elapsed=chartStart===null?0:Math.max(0,now-chartStart);
+ const span=([5,15,30,60].find(m=>elapsed<=m*minute)||60)*minute;
+ const start=Math.max(0,elapsed-span);
+ return {start,end:start+span,span};
+}
+function drawChart(now=performance.now()){
+ const canvas=el('trainingChart'),ctx=canvas.getContext('2d');
+ if(!ctx) return;
+ const width=canvas.clientWidth,height=canvas.clientHeight;
+ if(width<100 || height<100) return;
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ const style=getComputedStyle(canvas), color=k=>style.getPropertyValue(k).trim();
+ const left=40,right=width-40,top=22,bottom=height-28;
+ if(right<=left) return;
+ const domain=chartDomain(now);
+ const visible=curves.filter(c=>el(c.toggle).checked);
+ const t=p=>p.at-chartStart;
+ const maxFor=(axis,min)=>{
+  let max=min;
+  for(const p of samples) if(t(p)>=domain.start && t(p)<=domain.end)
+   for(const c of visible) if(c.axis===axis && p[c.key]!==null) max=Math.max(max,p[c.key]);
+  return Math.ceil(max/100)*100;
+ };
+ const leftMax=maxFor('left',100),rightMax=maxFor('right',200);
+ const y=(v,max)=>bottom-v/max*(bottom-top),x=v=>left+(v-domain.start)/domain.span*(right-left);
+ ctx.font='12px system-ui'; ctx.lineWidth=1; ctx.strokeStyle=color('--line'); ctx.fillStyle=color('--muted');
+ ctx.textAlign='left'; ctx.fillText('W',4,12);
+ ctx.textAlign='right'; ctx.fillText('bpm / U/min',width-2,12);
+ for(let i=0;i<=4;i++){
+  const yy=y(i,4);
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
+  ctx.textAlign='right';ctx.fillText(String(leftMax*i/4),left-5,yy+4);
+  ctx.textAlign='left';ctx.fillText(String(rightMax*i/4),right+5,yy+4);
+ }
+ const step=({5:1,15:3,30:5,60:10})[domain.span/minute]*minute;
+ for(let at=Math.ceil(domain.start/step)*step;at<=domain.end;at+=step){
+  const xx=x(at);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
+  ctx.textAlign=xx-left<18?'left':right-xx<18?'right':'center';
+  ctx.fillText(Math.round(at/minute)+' min',xx,height-5);
+ }
+ ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+ for(const c of visible){
+  const max=c.axis==='left'?leftMax:rightMax;
+  ctx.strokeStyle=color(c.color);ctx.fillStyle=color(c.color);ctx.lineWidth=2;
+  let previous=null;
+  ctx.beginPath();
+  for(const p of samples){
+   const value=p[c.key],at=t(p);
+   if(value===null || at<domain.start || at>domain.end){previous=null;continue;}
+   const xx=x(at), yy=y(value,max);
+   if(previous===null || p.at-previous>5000){ctx.moveTo(xx,yy);ctx.lineTo(xx+.6,yy);}
+   else ctx.lineTo(xx,yy);
+   previous=p.at;
+  }
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+for(const c of curves) el(c.toggle).addEventListener('change',()=>drawChart());
+window.addEventListener('resize',()=>drawChart());
+drawChart();
 async function refreshLive(){
  try{
   const response=await fetch('/api/status',{cache:'no-store'});
+  if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), run=data.run;
-  drawPower(data.fresh ? data.watts : null);
+  chartSample(data);
   el('controlSource').textContent=data.ble.webControlled?'Fitness+-Steuerung aktiv':data.ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   for(const [id,key] of [['liveWatts','watts'],['liveRpm','rpm'],['livePulse','pulse'],['liveSpeed','speed']])
    el(id).textContent=data[key]===null?'—':data[key];
@@ -105,7 +169,7 @@ async function refreshLive(){
   el('programState').textContent=data.programState;
   el('programSelect').form.querySelector('button').disabled=!data.canSelectProgram;
  }catch(e){
-  drawPower(null);
+  chartSample(null);
   for(const id of ['liveWatts','liveRpm','livePulse','liveSpeed','liveGear','liveDistance','liveTime','livePerson','liveEnergy','liveRealEnergy','currentProgram']) el(id).textContent='—';
   el('liveState').textContent='Webverbindung unterbrochen';
   el('controlSource').textContent='Steuerstatus unbekannt';

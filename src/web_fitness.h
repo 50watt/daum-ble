@@ -178,6 +178,7 @@ async function request(action,extra={}){
  busy=true;posting=action!=='status';if(posting)disabled();
  try{
   const res=await fetch('/fitness/action',{method:'POST',body:new URLSearchParams({token,tab,action,...extra}),cache:'no-store'});
+  if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
  }catch(e){state=null;disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}

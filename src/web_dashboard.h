@@ -6,7 +6,7 @@ String dashboardStart(bool control) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Daum Connect</title>
 <style>
-:root{color-scheme:light;--bg:#f1f5f9;--card:#fff;--ink:#17263a;--muted:#52647a;--line:#dce4ed;--accent:#1769d2;--soft:#eaf2ff;--green:#08775e;--green-bg:#e1f5ed;--shadow:0 6px 22px #19344f0b}
+:root{color-scheme:light;--bg:#f1f5f9;--card:#fff;--ink:#17263a;--muted:#52647a;--line:#dce4ed;--accent:#1769d2;--soft:#eaf2ff;--green:#08775e;--pulse-line:#b8324b;--green-bg:#e1f5ed;--shadow:0 6px 22px #19344f0b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 .shell{max-width:1000px;margin:auto;padding:20px 20px 48px}
@@ -19,7 +19,7 @@ h1,h2,p{margin:0}h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.15;letter-s
 .hero p{margin-top:12px;color:#dceaf5;position:relative;z-index:1}
 nav{display:flex;gap:8px;margin:16px 0 22px;flex-wrap:wrap}
 nav a,.button,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:11px;font:inherit;font-weight:650;text-decoration:none}
-nav a{padding:9px 16px;color:var(--muted);border:1px solid transparent}
+nav form{margin:0 0 0 auto}nav form button{margin:0;background:transparent;color:var(--muted);padding:9px 16px}nav a{padding:9px 16px;color:var(--muted);border:1px solid transparent}
 nav a[aria-current=page]{color:var(--accent);background:var(--soft);border-color:var(--line)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);min-width:0}
@@ -50,7 +50,7 @@ summary{cursor:pointer;font-weight:700;min-height:44px;display:list-item;padding
 .secret{overflow-wrap:anywhere;border-radius:10px;background:var(--soft);padding:10px 12px}
 footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}
 @media(max-width:680px){.shell{padding:12px 12px 32px}.hero{padding:20px;border-radius:17px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:16px}.metric{padding:13px}}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111a26;--card:#1c2938;--ink:#e7eef7;--muted:#afbed0;--line:#344559;--accent:#79b2ff;--soft:#253c59;--green:#82e0bc;--green-bg:#193d35;--shadow:none}button:not(.secondary),.button{background:#2469bd;color:#fff}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111a26;--card:#1c2938;--ink:#e7eef7;--muted:#afbed0;--line:#344559;--accent:#79b2ff;--soft:#253c59;--green:#82e0bc;--pulse-line:#ff8297;--green-bg:#193d35;--shadow:none}button:not(.secondary),.button{background:#2469bd;color:#fff}}
 </style></head><body><main class="shell">
 <header class="hero"><div class="brand"><div class="mark" aria-hidden="true">
 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l3-7 4 13 3-6h4"/></svg></div>
@@ -59,7 +59,9 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}
     page+=F("</h1></div></div><p>8008 TRS · LEOTRO ESP32-C3</p></header><nav aria-label='Navigation'>");
     page+=control ? F("<a href='/'>Training</a><a href='/config' aria-current='page'>Konfiguration</a>") :
                     F("<a href='/' aria-current='page'>Training</a><a href='/config'>Konfiguration</a>");
-    page+=F("<a href='/fitness'>Fitness+</a></nav>");
+    page+=F("<a href='/fitness'>Fitness+</a><form method='post' action='/logout'><input type='hidden' name='token' value='");
+    page+=controlToken;
+    page+=F("'><button class='secondary' type='submit'>Abmelden</button></form></nav>");
     return page;
 }
 void dashboardEnd(String& page) {
