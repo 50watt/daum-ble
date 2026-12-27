@@ -384,6 +384,8 @@ bool retryWebSerial() {
 // Browser updates stop polling and never restore FTMS write access.
 bool resumePollingAfterWebUpdate=false;
 void stopForWebUpdate() {
+    bleUpdateLock.store(true);
+    NimBLEDevice::getAdvertising()->stop();
     resumePollingAfterWebUpdate=enabled;
     enabled=false;
     stopSession();
@@ -394,6 +396,9 @@ void resumeAfterWebUpdate() {
         active=true;
         lastPoll=millis()-kPollMs;
     }
+    // Discard any request that raced with the callback lock.
+    if (ftQueue) xQueueReset(ftQueue);
+    bleUpdateLock.store(false);
     resumePollingAfterWebUpdate=false;
 }
 WebLiveStatus webLiveStatus() {
