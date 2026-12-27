@@ -95,7 +95,7 @@ uint8_t webPersonBlockId();
 String controlToken;
 struct WebFitnessStatus {
     bool available, owns, occupied, busy, canSave;
-    int person, actual, rpm, confirmed, maximum;
+    int person, actual, rpm, confirmed, requested, maximum;
     const char* message;
 };
 WebFitnessStatus webFitnessStatus(const String& tab);

@@ -36,6 +36,7 @@ jobs:
           done
           node tests/test_training_chart.cjs
           node tests/test_update_flow.cjs
+          node tests/test_fitness_feedback.cjs
           node tests/test_person_layout.cjs
           node tests/test_web_flasher.mjs
           node --check web-flasher/build.mjs

@@ -71,6 +71,7 @@ void fitnessAction() {
     body+=F(",\"actual\":"); body+=String(st.actual);
     body+=F(",\"rpm\":"); body+=String(st.rpm);
     body+=F(",\"confirmed\":"); body+=String(st.confirmed);
+    body+=F(",\"requested\":"); body+=String(st.requested);
     body+=F(",\"maximum\":"); body+=String(st.maximum);
     body+=F(",\"ftp\":"); body+=String(profile.ftp);
     body+=F(",\"configured\":"); body+=daum::validFitnessProfile(profile) ? "true" : "false";
@@ -107,7 +108,12 @@ h1{font-size:1.28rem;margin:0}p{margin:8px 0}.muted{color:#b4c0ce;font-size:.85r
 button,input{font:inherit;border:0;border-radius:10px;min-height:44px;padding:8px}
 button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disabled{opacity:.42;cursor:not-allowed}
 .stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;color:#fff;gap:3px}
-.stage strong{font-size:1.55rem;font-variant-numeric:tabular-nums}.stage[aria-pressed=true]{outline:3px solid white;outline-offset:-4px}
+.stage strong{font-size:1.55rem;font-variant-numeric:tabular-nums}
+.stage small{min-height:1em;font-size:.73rem;font-weight:600;line-height:1.15;text-align:center}
+.stage[data-confirmed=true]{outline:3px solid white;outline-offset:-4px}
+.stage[data-requested=true]{outline:3px dashed #ffe49a;outline-offset:-4px}
+.stage[data-actual=true]:disabled{opacity:.75}
+.stage[data-confirmed=true]:disabled,.stage[data-requested=true]:disabled{opacity:1}
 #s0{background:#176e50}#s1{background:#806518}#s2{background:#9b4d25}#s3{background:#a22d36}
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1}
 details{margin-top:12px;background:#243244;padding:12px;border-radius:12px}summary{cursor:pointer;font-weight:650}
@@ -118,15 +124,15 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 </style></head><body>
 <header><h1>Fitness+ <span class="muted" id="person">—</span></h1><a href="/">Training</a></header>
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
-<div class="metric"><span class="muted">Ziel quittiert</span><strong id="target">—</strong><small>W</small></div>
+<div class="metric"><span class="muted">Soll</span><strong id="target">—</strong><small id="targetState">W</small></div>
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
 <div class="row"><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 <div class="stages">
-<button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong></button>
-<button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong></button>
-<button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong></button>
-<button id="s3" class="stage" disabled><span>All Out</span><strong>—</strong></button></div>
+<button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong><small></small></button>
+<button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong><small></small></button>
+<button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong><small></small></button>
+<button id="s3" class="stage" disabled><span>All Out</span><strong>—</strong><small></small></button></div>
 <div class="row"><button id="minus" disabled>−5 W</button><button id="plus" disabled>+5 W</button></div>
 <div class="row"><button id="start" disabled>Steuerung übernehmen</button><button id="release" disabled>Freigeben</button></div>
 <p id="status" role="status" class="muted">Lade Cockpit-Daten …</p>
@@ -155,6 +161,33 @@ fields.forEach(f=>f.addEventListener('input',()=>{dirty=true;el('start').disable
 function disabled(){
  for(const id of ['s0','s1','s2','s3','minus','plus','manual','start','release','calculate','save','discard']) el(id).disabled=true;
 }
+// BEGIN fitness power feedback
+function renderPower(d){
+ const valid=n=>Number.isFinite(n)&&n>=0;
+ const actual=d?.actual, rpm=d?.rpm;
+ const requested=d?.owns&&valid(d.requested)?d.requested:-1;
+ const confirmed=d?.owns&&valid(d.confirmed)?d.confirmed:-1;
+ const target=requested>=0?requested:confirmed;
+ el('actual').textContent=valid(actual)?actual:'—';
+ el('rpm').textContent=valid(rpm)?rpm:'—';
+ el('target').textContent=valid(target)?target:'—';
+ el('targetState').textContent=requested>=0?'W · angenommen':confirmed>=0?'W · quittiert':'W';
+ stages.forEach(i=>{
+  const b=el('s'+i),w=d?.watts?.[i];
+  const configured=Number.isFinite(w)&&w>0;
+  const isRequested=configured&&requested===w;
+  const isConfirmed=configured&&confirmed===w&&!isRequested;
+  const isActual=configured&&valid(actual)&&actual===w;
+  if(d)b.querySelector('strong').textContent=configured?w+' W':'—';
+  b.dataset.requested=String(isRequested);
+  b.dataset.confirmed=String(isConfirmed);
+  b.dataset.actual=String(isActual);
+  b.setAttribute('aria-pressed',String(configured&&target===w));
+  b.querySelector('small').textContent=[isRequested?'Soll angenommen':isConfirmed?'Soll quittiert':'',isActual?'Ist':''].filter(Boolean).join(' · ');
+  b.disabled=!d?.owns||d.busy||!configured||w>d.maximum;
+ });
+}
+// END fitness power feedback
 function render(d,action){
  if(d.person!==person){person=d.person;dirty=false;fill(d);}
  if(action==='calculate'&&d.ok){stages.forEach(i=>el('w'+i).value=d.preview[i]);dirty=true;}
@@ -162,13 +195,7 @@ function render(d,action){
  else if(!dirty)fill(d);
  state=d;
  el('person').textContent=d.name;
- for(const [id,key] of [['actual','actual'],['target','confirmed'],['rpm','rpm']])el(id).textContent=d[key]<0?'—':d[key];
- stages.forEach(i=>{
-  const b=el('s'+i),w=d.watts[i];
-  b.querySelector('strong').textContent=w?w+' W':'—';
-  b.setAttribute('aria-pressed',String(d.owns&&d.confirmed===w));
-  b.disabled=!d.owns||d.busy||!w||w>d.maximum;
- });
+ renderPower(d);
  el('manual').disabled=!d.canSelectManual;
  el('manual').textContent=d.program===0?'Manuelles Training (0) aktiv':'Manuelles Training (0) wählen';
  const programLabel=d.program===null?'Keine aktuellen Cockpit-Daten.':d.program===0?'Cockpit: Manuelles Programm 0.':'Cockpit: '+d.programName+' (Programm '+d.program+').';
@@ -196,7 +223,7 @@ async function request(action,extra={}){
   if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
- }catch(e){state=null;disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){state=null;renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));

@@ -26,7 +26,7 @@ struct Job { bool fitnessWeb=false; uint8_t op=0, wire[3]{}; size_t size=0; stru
 uint8_t address=0;
 struct WebFitnessStatus {
     bool available, owns, occupied, busy, canSave;
-    int person, actual, rpm, confirmed, maximum;
+    int person, actual, rpm, confirmed, requested, maximum;
     const char* message;
 };
 void loadFitnessProfiles() {}
@@ -76,10 +76,14 @@ int main() {
     assert(fitnessAcquire("a") && sends==0 && !fitnessAcquire("b"));
     assert(!fitnessTarget("b",0,0) && !fitnessTarget("a",-1,5));
     assert(fitnessTarget("a",1,0) && !fitnessTarget("a",2,0));
+    assert(webFitnessStatus("a").requested==105 && webFitnessStatus("a").confirmed==-1);
+    assert(webFitnessStatus("b").requested==-1);
     serviceFitness();
     assert(sends==1 && job.fitnessWeb && job.wire[0]==0x51 && job.wire[2]==21);
     assert(!fitnessTarget("a",2,0));
+    assert(webFitnessStatus("a").requested==105);
     pending=Request::None; fitnessConfirmed=105;
+    assert(webFitnessStatus("a").requested==-1 && webFitnessStatus("a").confirmed==105);
     trainingProfile.personalLimitW=110; trainingProfile.limitKnown=true;
     assert(!fitnessTarget("a",3,0) && fitnessTarget("a",-1,5));
     latest.person=2; serviceFitness();

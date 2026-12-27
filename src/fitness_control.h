@@ -56,13 +56,17 @@ WebFitnessStatus webFitnessStatus(const String& tab) {
     const bool fresh=freshRunData();
     const int person=fresh && latest.person<=daum::maxPerson ? latest.person : -1;
     const bool busy=pending==Request::Control || fitnessQueued>=0;
+    const bool owns=fitnessOwns(tab);
+    // Report the accepted Watt command across both queueing and RS232 transport.
+    const int requested=owns ? (fitnessQueued>=0 ? fitnessQueued :
+        pending==Request::Control && job.fitnessWeb ? job.cmd.power : -1) : -1;
     return {fitnessReady() && owner<0 && !busy && person>=0 &&
                 daum::validFitnessProfile(fitnessProfiles[person]),
-            fitnessOwns(tab),owner>=0,busy,
+            owns,owner>=0,busy,
             person>=0 && canWriteSettings(),person,
             fresh && latest.valid(InvalidPower) ? int(latest.measuredWatts()) : -1,
             fresh && latest.valid(InvalidRpm) ? int(latest.measuredRpm()) : -1,
-            fitnessOwns(tab) ? fitnessConfirmed : -1,
+            owns ? fitnessConfirmed : -1,requested,
             trainingProfile.effectiveMaxPower(),fitnessMessage};
 }
 void serviceFitness() {

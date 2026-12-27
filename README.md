@@ -2,7 +2,7 @@
 
 **Bewährte Technik. Neue Möglichkeiten.**
 
-Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veralteten Schnittstelle ersetzen? Daum Connect verbindet den bewährten Daum 8008 TRS mit moderner Trainingssoftware und Fitnessuhren. Die Originalfunktionen des Cockpits bleiben erhalten.
+Daum Connect ist eine Firmware für den **LEOTRO ESP32-C3 RS232 Adapter V1.1**, der als Bluetooth- und WLAN-Dongle den bewährten Daum 8008 TRS mit moderner Trainingssoftware und Fitnessuhren verbindet. Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veralteten Schnittstelle ersetzen? Die Originalfunktionen des Cockpits bleiben erhalten.
 
 ## Was bringt dir Daum Connect?
 
@@ -13,6 +13,17 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 - **Digitales Zusatz-Cockpit:** Trainingswerte auf Smartphone oder Tablet übersichtlich darstellen und unterstützte Einstellungen bedienen. Besonders hilfreich, wenn das originale Display schlechter ablesbar wird. **Kein Ersatz für einen defekten Cockpit-Controller.**
 
 > **Entwicklungsstand:** Das Projekt befindet sich in der Hardware-Erprobung. Apple Watch und MyWhoosh wurden am echten Daum 8008 TRS erfolgreich gekoppelt. Insbesondere Langzeitstabilität, vollständige Trainingsaufzeichnung, digitale Bedienung und FTMS-Steuerung sind noch nicht umfassend am echten Gerät abgenommen. Die Beschreibung der Anwendungsfälle ist daher kein Versprechen bereits verifizierter Kompatibilität.
+
+## Voraussetzungen
+
+- Daum 8008 TRS mit RS232-Anschluss.
+- LEOTRO ESP32-C3 RS232 Adapter **V1.1** ([Bezugsquelle TinyTronics, SKU 007406](https://www.tinytronics.nl/en/development-boards/microcontroller-boards/with-wi-fi/esp32-c3-rs232-adapter)), ein 4,7-kΩ-Widerstand und Lötausrüstung.
+- USB-Datenkabel und Laptop/Computer mit Chrome oder Edge für die initiale Installation.
+- Danach ein USB-Netzteil zur Versorgung des Adapters am Ergometer.
+- Optional: 2,4-GHz-WLAN für Weboberfläche, Fitness+-Modus und Firmware-Updates.
+- Optional: Apple Watch oder andere kompatible Bluetooth-Leistungsuhren sowie eine Trainings-App (z. B. Apple Fitness+ oder Incyclist).
+
+**Quellen und Software:** [LEOTRO auf GitHub – Hardware, Schaltplan und ESPHome-Beispiele](https://github.com/Leotro-Engineering/ESP32-C3-RS232-Adapter). Die LEOTRO-Beispiele sind nicht die Daum-Firmware. Für dieses Projekt den [Daum Connect Web-Flasher](https://50watt.github.io/daum-ble/) verwenden. Der [Quellcode von Daum Connect](https://github.com/50watt/daum-ble) ist öffentlich.
 
 ## Schnellstart: In sechs Schritten zum ersten Training
 
@@ -34,15 +45,6 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 Daum Connect verbindet ältere Daum-Ergometer über ihre serielle RS232-Schnittstelle mit modernen Trainings-Apps und Fitnessuhren. Die Firmware läuft auf dem **LEOTRO ESP32-C3 RS232 Adapter V1.1**, nicht im Daum-Cockpit. Sie überträgt Leistung und Trittfrequenz über Bluetooth Low Energy (BLE) und ermöglicht kompatiblen Apps die Steuerung der Zielleistung. Optional bietet sie eine lokale WLAN-Bedienoberfläche mit Fitness+-Modus.
 
 Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich Protokoll und Schreibzugriff separat geprüft werden. Der ursprüngliche Repository-Name `daum-ble` und der Bluetooth-Gerätename `Daum 8008 TRS` bleiben erhalten.
-
-## Voraussetzungen
-
-- Daum 8008 TRS mit RS232-Anschluss.
-- LEOTRO ESP32-C3 RS232 Adapter **V1.1**, ein 4,7-kΩ-Widerstand und Lötausrüstung.
-- USB-Datenkabel und Laptop/Computer mit Chrome oder Edge für die initiale Installation.
-- Danach ein USB-Netzteil zur Versorgung des Adapters am Ergometer.
-- Optional: 2,4-GHz-WLAN für Weboberfläche, Fitness+-Modus und Firmware-Updates.
-- Optional: Apple Watch oder andere kompatible Bluetooth-Leistungsuhren sowie eine Trainings-App (z. B. Apple Fitness+ oder Incyclist).
 
 ## 1. Adapter vorbereiten
 
@@ -118,7 +120,7 @@ Auf der Apple Watch:
 2. **Daum 8008 TRS** auswählen.
 3. Ein Indoor-Radfahrtraining bzw. ein Apple-Fitness+-Radtraining starten.
 
-Die Watch kann Leistung und Kadenz vom Daum erfassen. Die Kurbelereignisse werden aus den tatsächlichen Drehzahlwerten geschätzt. Apple Fitness+ gibt Intensitäten und Trittfrequenz vor, steuert die Wattlast dieses Adapters aber nicht automatisch.
+Die Watch kann über den Dongle Leistung und Kadenz vom Daum erfassen. Dadurch zeigt Apple Fitness+ beim Radtraining auch die tatsächliche Trittfrequenz (RPM) dieses Daum-Ergometers an, die ohne den Dongle nicht aus dem Daum-Cockpit an die Watch übertragen wird. Die Kurbelereignisse werden aus den tatsächlichen Drehzahlwerten geschätzt. Apple Fitness+ gibt Intensitäten und Trittfrequenz vor, steuert die Wattlast dieses Adapters aber nicht automatisch.
 
 ### FTP (funktionelle Schwellenleistung) finden
 
@@ -142,7 +144,7 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 
 <img src="docs/images/fitness-ipad.webp" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, Leistungsstufe Moderate mit 105 W gewählt, quittiert und gemessen">
 
-*Praxistest auf dem iPad: Fitness+ und Safari nebeneinander. Moderate gewählt: 105 W quittiert und 105 W gemessen. Name, lokale Adresse und Dock wurden aus Datenschutzgründen entfernt. Das Fitness+-Video ist im Screenshot nicht sichtbar.*
+*Praxistest auf dem iPad: Fitness+ und Safari nebeneinander. Links in Apple Fitness+ sind 91 RPM sichtbar – die tatsächliche Trittfrequenz des Daum wird dank LEOTRO-Dongle über Bluetooth an die Apple Watch übertragen. Rechts in Daum Connect: Moderate gewählt, 105 W quittiert und 105 W gemessen. Name, lokale Adresse und Dock wurden aus Datenschutzgründen entfernt. Das Fitness+-Video ist im Screenshot nicht sichtbar.*
 
 | Stufe | Berechnungsvorschlag | Beispiel FTP 140 W |
 |---|---:|---:|
@@ -153,7 +155,7 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 
 Die Berechnung rundet auf 5 W und begrenzt den Vorschlag auf den Gerätebereich und die bekannte persönliche Cockpit-Grenze. Dies ist eine eigene Annäherung an die Intensitäten, angelehnt an die [Leistungszonen nach Andrew Coggan](https://www.trainingpeaks.com/blog/power-training-levels/), keine offizielle Apple-Vorgabe. All Out ist hier eine wiederholbare hohe Intervallintensität, kein maximaler Sprint. Je nach Belastungsempfinden und Intervalllänge anpassen.
 
-FTP und alle vier Stufen werden ausschließlich auf dem Adapter pro Cockpit-Person (einschließlich Gast) gespeichert. Eine FTP-Berechnung oder Profilspeicherung sendet keine Wattbefehle. Es erfolgt kein automatischer FTP-Abgleich mit der Watch. Eine Stufe wird nur nach ausdrücklicher Bedienung übertragen, ausschließlich bei frischen gültigen Daten und im manuellen Programm. Der angezeigte Zielwert ist die RS232-Quittierung, keine unabhängige Messung der tatsächlichen Last. Die aktuelle Leistung wird getrennt angezeigt.
+FTP und alle vier Stufen werden ausschließlich auf dem Adapter pro Cockpit-Person (einschließlich Gast) gespeichert. Eine FTP-Berechnung oder Profilspeicherung sendet keine Wattbefehle. Es erfolgt kein automatischer FTP-Abgleich mit der Watch. Eine Stufe wird nur nach ausdrücklicher Bedienung übertragen, ausschließlich bei frischen gültigen Daten und im manuellen Programm. Die jeweils angeforderte Sollleistung wird sofort nach Annahme durch den Dongle mit einem gestrichelten Rahmen und „Soll angenommen“ markiert. Nach gültiger RS232-Quittierung erhält die Stufe den durchgezogenen Rahmen und „Soll quittiert“. „Ist“ bezeichnet die tatsächliche gemessene Leistung und erscheint auf der passenden Stufe, wenn die Messung exakt dem Stufenwert entspricht. Bei Zwischenwerten (z. B. nach +5 W oder −5 W) werden Soll und Ist weiterhin oben in Watt angezeigt. Eine RS232-Quittierung ist keine unabhängige Messung der tatsächlichen Last.
 
 Steuerung über FTMS und Fitness+ ist gegenseitig exklusiv. BLE-Messdaten bleiben für die Watch verfügbar. Bei Personen-/Programmwechsel, Kommunikationsfehler, WLAN-Verlust oder 30 Minuten ohne Browserkontakt endet die Web-Steuerung. iPadOS kann Safari im Hintergrund pausieren; beim Zurückwechseln wird der Status sofort neu abgefragt. Während der Browserpausen werden keine neuen Wattbefehle automatisch gesendet. Eine geschlossene Steuerseite kann die exklusive Steuerung bis zum Timeout reservieren. Deshalb nach dem Training ausdrücklich „Freigeben“ wählen. Die tatsächliche Cockpit-Last bleibt unverändert, auch bei Freigabe. Die lokale Cockpit-Bedienung bleibt verfügbar. Die neue Steuerung benötigt eine Hardware-Abnahme.
 
@@ -188,7 +190,7 @@ Die Weboberfläche bietet Training, Fitness+ und Konfiguration: Live-Messwerte, 
 
 In der lokalen Konfiguration kann über „Auf Update prüfen“ nach einer neueren Version gesucht und diese direkt installiert werden. Für die Suche braucht der Browser Internetzugang, für die Installation der Dongle. Download über TLS und SHA-256-Prüfung erfolgen auf dem Dongle. Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird automatisch getrennt. Alternativ ist das lokale Update per Firmware-Datei im separaten manuellen Bereich möglich. ArduinoOTA (PlatformIO-Upload über WLAN) wird nicht mehr unterstützt.
 
-Neue Versionen werden über den [Web-Flasher](https://50watt.github.io/daum-ble/) veröffentlicht, wenn der GitHub-Build erfolgreich war. Bei einem bereits eingerichteten Adapter die passende `firmware.bin` aus dem Installer ([LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin)) herunterladen, das Training beenden und in der lokalen Konfiguration „Firmware per Web aktualisieren“ nutzen. Nach dem Neustart Version und Verbindung prüfen. USB bleibt der Wiederherstellungsweg.
+Neue Versionen werden über den [Web-Flasher](https://50watt.github.io/daum-ble/) veröffentlicht, wenn der GitHub-Build erfolgreich war. Bei einem bereits eingerichteten Adapter die passende `firmware.bin` aus dem Installer ([LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin)) herunterladen, das Training beenden und in der lokalen Konfiguration „Firmware-Update“ → „Manuelles Update (Datei)“ nutzen. Nach dem Neustart Version und Verbindung prüfen. USB bleibt der Wiederherstellungsweg.
 
 ## Danksagung und Quellen
 
