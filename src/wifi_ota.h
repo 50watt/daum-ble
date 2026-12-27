@@ -128,9 +128,9 @@ void usbWifiScanResult() {
 // USB remains an emergency provisioning route. Never print secrets.
 bool handleWifiCommand(const char* line) {
     if (strcmp(line,"wifi scan")==0) {
-        if (wifiProvisioning || portalActive) { Serial.println("WIFI_SCAN_ERROR"); return true; }
+        if (wifiProvisioning) { Serial.println("WIFI_SCAN_ERROR"); return true; }
         if (usbScanStarted) { usbWifiScanResult(); return true; }
-        WiFi.mode(WIFI_STA);
+        WiFi.mode(portalActive ? WIFI_AP_STA : WIFI_STA);
         const int result=WiFi.scanNetworks(true,true);
         if (result==WIFI_SCAN_RUNNING) {
             usbScanStarted=true; usbScanRunning=true;
@@ -153,7 +153,9 @@ bool handleWifiCommand(const char* line) {
     }
     if (strncmp(line,"wifi ssid ",10)==0) { key="ssid"; value=line+10; }
     else if (strncmp(line,"wifi pass ",10)==0) { key="wifi-pass"; value=line+10; }
-    else if (strncmp(line,"ota pass ",9)==0) { key="ota-pass"; value=line+9; }
+    else if (strncmp(line,"ota pass ",9)==0) {
+        Serial.println("ArduinoOTA disabled; use web firmware update"); return true;
+    }
     if (key) {
         const size_t n=strlen(value);
         if ((strcmp(key,"ssid")==0 && (n<1 || n>32)) ||
@@ -202,7 +204,7 @@ bool handleWifiCommand(const char* line) {
     }
     if (strcmp(line,"wifi status")==0) {
         Serial.printf("wifi enabled=%u connected=%u ota=%u configured=%u\n",
-            wifiEnabled, WiFi.status()==WL_CONNECTED, otaReady, otaConfigured());
+            wifiEnabled, WiFi.status()==WL_CONNECTED, otaReady, wifiConfigured());
         if (WiFi.status()==WL_CONNECTED) { Serial.print("IP "); Serial.println(WiFi.localIP()); }
         return true;
     }
