@@ -133,7 +133,7 @@ bool portalLocal() {
 bool portalAuthorized() {
     return portalLocal() && portalWeb.hasArg("token") && portalWeb.arg("token")==portalToken;
 }
-String pendingSsid, pendingPass, pendingOta;
+String pendingSsid, pendingPass;
 String setupState="idle";
 uint32_t provisionStarted=0, connectedAt=0;
 String scanResult;
@@ -199,7 +199,7 @@ void restoreWifiAfterAttempt() {
     WiFi.disconnect(false,false);
     WiFi.setAutoReconnect(true);
     if (wifiEnabled && wifiConfigured()) connectWifi();
-    pendingSsid=""; pendingPass=""; pendingOta="";
+    pendingSsid=""; pendingPass="";
 }
 void serviceProvisioning() {
     if (!wifiProvisioning) return;
@@ -210,7 +210,6 @@ void serviceProvisioning() {
             ok=prefs.putBool("enabled",false)>0;
             ok=(prefs.putString("ssid",pendingSsid)>0) && ok;
             ok=(prefs.putString("wifi-pass",pendingPass)>0) && ok;
-            if (pendingOta.length()) ok=(prefs.putString("ota-pass",pendingOta)>0) && ok;
             if (ok) ok=prefs.putBool("enabled",true)>0;
             prefs.end();
         }
@@ -220,8 +219,7 @@ void serviceProvisioning() {
             return;
         }
         otaSsid=pendingSsid; otaWifiPassword=pendingPass;
-        if (pendingOta.length()) otaPassword=pendingOta;
-        pendingSsid=""; pendingPass=""; pendingOta="";
+        pendingSsid=""; pendingPass="";
         wifiEnabled=true; wifiProvisioning=false;
         WiFi.setAutoReconnect(true);
         setupState="connected";
@@ -260,23 +258,6 @@ void portalWebInit() {
     portalWeb.sendHeader("Cache-Control","no-store");
     portalWeb.send(200,"text/html; charset=utf-8",
         "<meta charset='utf-8'><p>Web-Passwort gespeichert.</p><p><a href='/'>Zur Einrichtung</a></p>");
-}
-void portalOta() {
-    if (!portalAuthorized() || !portalActive || wifiProvisioning) {
-        portalWeb.send(403,"text/plain","Forbidden"); return;
-    }
-    const String pass=portalWeb.arg("ota");
-    if (pass.length()<12 || pass.length()>64) {
-        portalWeb.send(400,"text/plain; charset=utf-8","OTA-Passwort braucht 12 bis 64 Zeichen."); return;
-    }
-    Preferences prefs;
-    if (!prefs.begin("daum-ota",false)) { portalWeb.send(500,"text/plain","NVS error"); return; }
-    const bool ok=prefs.putString("ota-pass",pass)>0;
-    prefs.end();
-    if (!ok) { portalWeb.send(500,"text/plain","NVS error"); return; }
-    if (otaReady) { ArduinoOTA.end(); otaReady=false; }
-    otaPassword=pass;
-    portalWeb.send(200,"text/html; charset=utf-8","<meta charset='utf-8'><p>OTA-Passwort gespeichert. <a href='/'>Zurück</a></p>");
 }
 #include "web_dashboard.h"
 
@@ -369,16 +350,11 @@ scan();status();
         page+="<input type='hidden' name='token' value='"+portalToken+"'>";
         page+=F("<button>Web-Passwort speichern</button></form>");
     }
-    page+=F(R"HTML(<hr><details><summary>OTA später aktivieren</summary><form method="post" action="/ota">
-<label>OTA-Passwort<input type="password" name="ota" minlength="12" maxlength="64" required></label>
-)HTML");
-    page+="<input type='hidden' name='token' value='"+portalToken+"'>";
-    page+=F("<button>OTA-Passwort speichern</button></form></details><hr><h2>Status</h2>");
+    page+=F("<hr><h2>Status</h2>");
     page+="BLE verbunden: "+String(NimBLEDevice::getServer()->getConnectedCount())+" / 2<br>";
     page+="BLE Advertising: "+String(NimBLEDevice::getAdvertising()->isAdvertising() ? "aktiv" : "aus")+"<br>";
     page+="WLAN: "+String(WiFi.status()==WL_CONNECTED ? "verbunden" : "getrennt")+"<br>";
     if (WiFi.status()==WL_CONNECTED) page+="IP: "+WiFi.localIP().toString()+"<br>";
-    page+="OTA: "+String(otaReady ? "bereit" : "aus")+"<br>";
     page+="<p><a href='/'>Status aktualisieren</a></p><form method='post' action='/close'>";
     page+="<input type='hidden' name='token' value='"+portalToken+"'>";
     page+=F("<button>Hotspot schließen</button></form></html>");
@@ -391,13 +367,12 @@ void portalSave() {
     const String manual=portalWeb.arg("manual");
     const String selected=portalWeb.arg("ssid");
     const String ssid=selected=="__manual__" ? manual : selected;
-    const String pass=portalWeb.arg("wifi"), ota=portalWeb.arg("ota");
-    if (ssid.length()<1 || ssid.length()>32 || pass.length()<8 || pass.length()>63 ||
-        (ota.length() && (ota.length()<12 || ota.length()>64))) {
+    const String pass=portalWeb.arg("wifi");
+    if (ssid.length()<1 || ssid.length()>32 || pass.length()<8 || pass.length()>63) {
         portalWeb.send(400,"text/plain; charset=utf-8","Ungültige Eingabelänge. Zurück und erneut versuchen.");
         return;
     }
-    pendingSsid=ssid; pendingPass=pass; pendingOta=ota;
+    pendingSsid=ssid; pendingPass=pass;
     if (otaReady) { ArduinoOTA.end(); otaReady=false; }
     wifiProvisioning=true;
     setupState="connecting"; connectedAt=0; provisionStarted=millis();
@@ -424,7 +399,6 @@ void ensureWebServer() {
     portalWeb.on("/save",HTTP_POST,portalSave);
     portalWeb.on("/scan",HTTP_GET,portalScan);
     portalWeb.on("/setup-status",HTTP_GET,portalSetupStatus);
-    portalWeb.on("/ota",HTTP_POST,portalOta);
     portalWeb.on("/web-init",HTTP_POST,portalWebInit);
     portalWeb.on("/control/password",HTTP_POST,controlPassword);
     portalWeb.on("/close",HTTP_POST,[]() {
