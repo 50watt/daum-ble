@@ -57,6 +57,7 @@ void printBleAdvertisement() {
 }
 
 void serviceBleAdvertising() {
+    if (bleUpdateLock.load()) return;
     static uint32_t lastAttempt=0;
     const uint32_t now=millis();
     if (uint32_t(now-lastAttempt)<3000) return;
