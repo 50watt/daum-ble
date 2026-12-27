@@ -136,8 +136,8 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 ### Fitness+-Modus (vier Leistungsstufen)
 
 1. Im Daum-Cockpit die gewünschte Person wählen.
-2. Im lokalen WebUI **Fitness+** öffnen und bei Bedarf **„Manuelles Training (0) wählen“** antippen. Der Wechsel ist nur im Stillstand und ohne aktive App-Steuerung möglich. Erst nach Rückmeldung des Cockpits wird Programm 0 als aktiv angezeigt. Unter „Persönliche Leistungsstufen“ optional die FTP in Watt angeben und „Stufen berechnen“ wählen.
-3. Die vorgeschlagenen Wattwerte prüfen und bei Bedarf anpassen. Im Stillstand für die angezeigte Person speichern.
+2. Im lokalen WebUI **Fitness+** öffnen und bei Bedarf **„Manuelles Training (0) wählen“** antippen. Der Wechsel ist nur im Stillstand und ohne aktive App-Steuerung möglich. Die Schaltfläche erscheint nur bei einem bekannten anderen Programm und verschwindet nach bestätigtem Wechsel auf Programm 0. Unter „Persönliche Leistungsstufen“ optional die FTP in Watt angeben und „Stufen berechnen“ wählen.
+3. Die vorgeschlagenen Wattwerte prüfen und bei Bedarf anpassen. Im Stillstand mit der personalisierten Schaltfläche speichern (z. B. „Für Dieter speichern“ bzw. „Für Person 2 speichern“).
 4. Fitness+ auf dem iPad starten. Das Video kann z. B. im Bild-in-Bild-Modus neben der Steuerseite laufen, sofern die iPadOS-Version und App dies erlauben. Alternativ die Steuerseite auf einem zweiten Gerät öffnen.
 5. In Daum Connect „Steuerung übernehmen“ wählen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Plus/Minus verändern das zuletzt vom Cockpit quittierte Ziel um jeweils 5 W.
 6. Nach dem Training „Freigeben“ wählen. Die Last am Cockpit bleibt unverändert.

@@ -115,7 +115,7 @@ button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disab
 .stage[data-actual=true]:disabled{opacity:.75}
 .stage[data-confirmed=true]:disabled,.stage[data-requested=true]:disabled{opacity:1}
 #s0{background:#176e50}#s1{background:#806518}#s2{background:#9b4d25}#s3{background:#a22d36}
-.row{display:flex;gap:8px;margin-top:8px}.row button{flex:1}
+.row{display:flex;gap:8px;margin-top:8px}.row[hidden]{display:none}.row button{flex:1}
 details{margin-top:12px;background:#243244;padding:12px;border-radius:12px}summary{cursor:pointer;font-weight:650}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:block;font-size:.85rem;margin-top:8px}
 input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;border:1px solid #53657b}
@@ -126,7 +126,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
 <div class="metric"><span class="muted">Soll</span><strong id="target">—</strong><small id="targetState">W</small></div>
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
-<div class="row"><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
+<div class="row" id="manualRow" hidden><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 <div class="stages">
 <button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong><small></small></button>
@@ -145,7 +145,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <label>Moderate (W)<input id="w1" type="number" min="25" max="800" step="5"></label>
 <label>Hard (W)<input id="w2" type="number" min="25" max="800" step="5"></label>
 <label>All Out (W)<input id="w3" type="number" min="25" max="800" step="5"></label>
-</div><button id="save" disabled>Für diese Person speichern</button> <button id="discard" disabled>Verwerfen</button>
+</div><button id="save" disabled>Leistungsstufen speichern</button> <button id="discard" disabled>Verwerfen</button>
 <p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
 </details><p class="muted">Programmwechsel nur im Stillstand, ohne aktive Steuerung. Fitness+ übernimmt die Steuerung erst nach separater Freigabe. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
@@ -188,19 +188,32 @@ function renderPower(d){
  });
 }
 // END fitness power feedback
+// BEGIN fitness context
+function renderFitnessContext(d){
+ const knownProgram=Number.isInteger(d?.program)&&d.program>=0;
+ const showManual=knownProgram&&d.program!==0;
+ el('manualRow').hidden=!showManual;
+ el('manual').disabled=!showManual||!d.canSelectManual;
+ const knownPerson=Number.isInteger(d?.person)&&d.person>=0;
+ const fallback=knownPerson?(d.person===0?'Gast':'Person '+d.person):'—';
+ const name=knownPerson&&typeof d.name==='string'&&d.name.trim()&&d.name!=='—'?d.name.trim():fallback;
+ el('person').textContent=name;
+ el('save').textContent=!knownPerson?'Leistungsstufen speichern':
+  'Für '+(name===fallback?name:'„'+name+'“')+' speichern';
+ const programLabel=!knownProgram?'Keine aktuellen Cockpit-Daten.':
+  d.program===0?'Cockpit: Manuelles Programm 0.':'Cockpit: '+d.programName+' (Programm '+d.program+').';
+ const programNote=knownProgram&&d.programState&&d.programState!=='Noch kein Wechsel angefordert'?' '+d.programState+'.':'';
+ el('programStatus').textContent=programLabel+programNote;
+}
+// END fitness context
 function render(d,action){
  if(d.person!==person){person=d.person;dirty=false;fill(d);}
  if(action==='calculate'&&d.ok){stages.forEach(i=>el('w'+i).value=d.preview[i]);dirty=true;}
  else if(action==='save'&&d.ok){dirty=false;fill(d);}
  else if(!dirty)fill(d);
  state=d;
- el('person').textContent=d.name;
+ renderFitnessContext(d);
  renderPower(d);
- el('manual').disabled=!d.canSelectManual;
- el('manual').textContent=d.program===0?'Manuelles Training (0) aktiv':'Manuelles Training (0) wählen';
- const programLabel=d.program===null?'Keine aktuellen Cockpit-Daten.':d.program===0?'Cockpit: Manuelles Programm 0.':'Cockpit: '+d.programName+' (Programm '+d.program+').';
- const programNote=d.programState==='Noch kein Wechsel angefordert'?'': ' '+d.programState+'.';
- el('programStatus').textContent=programLabel+programNote;
  el('start').disabled=!d.available||dirty;
  el('release').disabled=!d.owns;
  el('minus').disabled=!d.owns||d.busy||d.confirmed<30;
@@ -223,7 +236,7 @@ async function request(action,extra={}){
   if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
- }catch(e){state=null;renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){state=null;renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));
