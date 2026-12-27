@@ -7,7 +7,7 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 ## Was bringt dir Daum Connect?
 
 - **Ergometer weiterverwenden:** Hochwertige, funktionierende Daum-Hardware erhalten statt ersetzen.
-- **Apple Watch und Trainingsarchiv:** Leistung in Watt und Trittfrequenz über Bluetooth an die Apple Watch übertragen. So lassen sich bei unterstützter Aufzeichnung Leistungsdaten gemeinsam mit Puls und Trainingsdauer in Apple Health auswerten.
+- **Apple Watch und Trainingsarchiv:** Leistung in Watt und Trittfrequenz über Bluetooth an die Apple Watch übertragen. Ab Version 0.6.17 steht zusätzlich der Puls vom Daum über den standardisierten Heart Rate Service bereit (App-Kompatibilität noch zu prüfen). So lassen sich bei unterstützter Aufzeichnung Leistungsdaten gemeinsam mit Puls und Trainingsdauer in Apple Health auswerten.
 - **Apple Fitness+ einfacher bedienen:** Vier individuell einstellbare Wattstufen (Easy, Moderate, Hard, All Out) im lokalen Webinterface direkt auswählen – weniger Drehen am Jog-Dial. Fitness+ steuert den Widerstand dabei **nicht automatisch**.
 - **Andere Fitness-Apps anbinden:** Standardisierte Bluetooth-Leistungsdaten bereitstellen. Kompatible Apps können über FTMS eine Zielleistung vorgeben, soweit die jeweilige App und der Adapter dies unterstützen.
 - **Digitales Zusatz-Cockpit:** Trainingswerte auf Smartphone oder Tablet übersichtlich darstellen und unterstützte Einstellungen bedienen. Besonders hilfreich, wenn das originale Display schlechter ablesbar wird. **Kein Ersatz für einen defekten Cockpit-Controller.**
@@ -23,7 +23,7 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 5. **Dongle am Ergometer anschließen:** USB vom Laptop trennen. Bei **ausgeschaltetem Daum** den Dongle an die RS232-Buchse stecken, über USB mit Strom versorgen und danach den Daum einschalten.
 6. **Verbindung prüfen und trainieren:** Bei eingerichtetem WLAN das lokale Webinterface öffnen. Dort werden Daum-RS232-Status, Anzahl verbundener Bluetooth-Geräte und WLAN-Signalstärke (RSSI in dBm) angezeigt. Ohne WLAN den Bluetooth-Sensor **Daum 8008 TRS** auf der Apple Watch oder in einer kompatiblen Trainings-App koppeln.
 
-**Wichtig zum Entwicklungsstand:** Der Ablauf ist noch nicht vollständig am echten LEOTRO geprüft. Die USB-Einrichtung speichert Zugangsdaten, bestätigt aber noch nicht automatisch die erfolgreiche Routerverbindung samt IP-Adresse. Diese muss derzeit bei Bedarf über die USB-Konsole mit `wifi status` oder über die Router-Geräteliste ermittelt werden. Die automatische Erfolgsmeldung mit anklickbarer WebUI-Adresse ist geplant. Die neuen Statusanzeigen sind implementiert, aber noch nicht hardwaregetestet.
+**Wichtig zum Entwicklungsstand:** Der Ablauf ist noch nicht vollständig am echten LEOTRO geprüft. Der USB-Flasher prüft die WLAN-Verbindung und zeigt bei Erfolg die IP-Adresse als Link zur Weboberfläche an. Der vollständige Ablauf und die Statusanzeigen sind noch am realen Gerät zu testen.
 
 **Selbstbau-Hinweis:** Die derzeitige Variante erfordert eine Lötarbeit. Ein fertig montiertes Gerät im Gehäuse ist noch nicht verfügbar.
 
@@ -77,9 +77,9 @@ Im USB-Setup kann mit **„WLAN überspringen“** direkt zur Inbetriebnahme am 
 1. Im Web-Flasher „Zum WLAN-Setup“ öffnen und den Installationsdialog sowie andere serielle Monitore schließen.
 2. „Verfügbare WLANs suchen“ wählen. Der Dongle scannt sichtbare 2,4-GHz-Netze über USB. SSID aus den Vorschlägen auswählen oder für versteckte Netze manuell eingeben. WLAN-Passwort und eigenes Web-Passwort (8–64 Bytes) eingeben.
 3. „Über USB verbinden“ wählen und den LEOTRO-USB-Port freigeben. Der Flasher überträgt die Zugangsdaten lokal per Web Serial und schaltet WLAN ein.
-4. Die IP-Adresse derzeit über `wifi status` an der USB-Konsole oder in der Router-Geräteliste ermitteln, sobald die Verbindung hergestellt ist. WebUI: `http://<WLAN-IP>/`, Benutzer **daum**, eigenes Web-Passwort. Die automatische IP-Anzeige im Flasher ist noch nicht umgesetzt.
+4. Auf die Bestätigung der WLAN-Verbindung warten. Der Flasher zeigt die IP-Adresse als anklickbaren Link an. Anmeldung: Benutzer **daum**, eigenes Web-Passwort. Bei Fehler WLAN-Name und Passwort prüfen oder die Hotspot-Alternative nutzen.
 
-Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert sie lokal. Der aktuelle USB-Ablauf bestätigt die Speicherung, aber noch nicht automatisch die erfolgreiche Verbindung zum Router.
+Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert sie lokal. Der Flasher meldet Erfolg erst nach einer bestätigten WLAN-Verbindung mit IP-Adresse.
 
 **Alternative – temporärer Setup-Hotspot:**
 
@@ -163,6 +163,8 @@ Incyclist unterstützt außerdem WiFi-Direct-Connect-Trainer. Das ist jedoch ein
 ## 8. Konfiguration und Updates
 
 Die Weboberfläche bietet Training, Fitness+ und Konfiguration: Live-Messwerte, Programmauswahl, Personenprofil, Cockpit-Einstellungen, Verbindungsdiagnose und Firmware-Update. Programm- und Profiländerungen am Cockpit nur im Stillstand. Experimentelle native Befehle nur nach Prüfung verwenden.
+
+In der lokalen Konfiguration kann über „Auf Update prüfen“ nach einer neueren Version gesucht und diese direkt installiert werden. Internetzugang ist erforderlich. Download über TLS und SHA-256-Prüfung erfolgen auf dem Dongle. Training beenden und alle Bluetooth-Geräte trennen. Alternativ ist das lokale Update per Firmware-Datei weiterhin möglich. ArduinoOTA (PlatformIO-Upload über WLAN) wird nicht mehr unterstützt.
 
 Neue Versionen werden über den [Web-Flasher](https://50watt.github.io/daum-ble/) veröffentlicht, wenn der GitHub-Build erfolgreich war. Bei einem bereits eingerichteten Adapter die passende `firmware.bin` aus dem Installer ([LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin)) herunterladen, das Training beenden und in der lokalen Konfiguration „Firmware per Web aktualisieren“ nutzen. Nach dem Neustart Version und Verbindung prüfen. USB bleibt der Wiederherstellungsweg.
 
