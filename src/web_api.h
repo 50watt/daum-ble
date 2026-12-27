@@ -151,7 +151,7 @@ void webUpload() {
         webUploadResult=403;
         if (!webUploadAuthorized()) return;
         const auto st=webControlStatus();
-        if (otaUpdating || st.owner || st.busy || (st.fresh && st.pedalling)) {
+        if (otaUpdating || st.owner || st.busy || NimBLEDevice::getServer()->getConnectedCount()!=0 || (st.fresh && st.pedalling)) {
             webUploadResult=409; return;
         }
         String filename=upload.filename;
@@ -161,6 +161,8 @@ void webUpload() {
     } else if (upload.status==UPLOAD_FILE_WRITE && webUploadResult==100) {
         if (!upload.currentSize) return;
         if (!webUploadStarted) {
+            const auto st=webControlStatus();
+            if (otaUpdating || st.owner || st.busy || NimBLEDevice::getServer()->getConnectedCount()!=0 || (st.fresh && st.pedalling)) { webUploadResult=409; return; }
             if (upload.buf[0]!=0xe9) { webUploadResult=400; return; }
             if (!Update.begin(UPDATE_SIZE_UNKNOWN,U_FLASH)) { webUploadResult=500; return; }
             webUploadStarted=true;
