@@ -113,7 +113,7 @@ void configPage() {
         page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
     }
     page+=F("</details><details class='card settings' id='updateSection'><summary>Firmware per Web aktualisieren</summary>"
-            "<p class='muted'>Training in der App beenden und aufhören zu treten. Danach die Update-Vorbereitung wählen, um die Steuerung freizugeben und Bluetooth vorübergehend zu trennen. Die Last am Cockpit bleibt unverändert.</p><p id='updateReady' role='status'>Update-Status wird geladen …</p><button type='button' id='updatePrepare' disabled>Update vorbereiten</button> <button type='button' id='updateCancel' class='secondary' hidden>Vorbereitung abbrechen</button><p class='hint'>Bluetooth wird spätestens nach 5 Minuten wieder freigegeben, wenn kein Update läuft.</p><p class='muted'>Nur firmware.bin für den LEOTRO C3 auswählen.</p>"
+            "<p class='muted'>Training in der App beenden und aufhören zu treten. Die Update-Prüfung oder Installation hat im Stillstand Vorrang: Eine aktive Steuerung wird automatisch freigegeben und Bluetooth vorübergehend getrennt. Die Last am Cockpit bleibt unverändert.</p><p id='updateReady' role='status'>Update-Status wird geladen …</p><button type='button' id='updateCancel' class='secondary' hidden>Vorbereitung abbrechen</button><p class='hint'>Bluetooth wird spätestens nach 5 Minuten wieder freigegeben, wenn kein Update läuft.</p><p class='muted'>Nur firmware.bin für den LEOTRO C3 auswählen.</p>"
             "<form id='firmwareForm'><label>Firmware-Datei<input type='file' id='firmwareFile' accept='.bin' required></label>"
             );
     page+=tokenField;
@@ -137,11 +137,9 @@ let uploading=false, lastPeerList="", updateInfo=null;
 function renderUpdate(d){
  updateInfo=d;
  el('updateReady').textContent=d?(d.prepared?'Vorbereitung aktiv · ':'')+d.message+' · '+d.peers+' Bluetooth-Verbindungen · '+(d.owner?'Steuerung aktiv':'keine aktive Steuerung'):'Update-Status unbekannt. Warte auf Verbindung.';
- el('updatePrepare').disabled=uploading||!d||!d.canPrepare||d.prepared;
- el('updatePrepare').hidden=!!d&&d.prepared;
  el('updateCancel').hidden=!d||!d.prepared;
  el('updateCancel').disabled=uploading;
- for(const id of ['updateCheck','updateInstall','uploadButton'])el(id).disabled=uploading||!d||!d.ready;
+ for(const id of ['updateCheck','updateInstall','uploadButton'])el(id).disabled=uploading||!d||!d.canPrepare;
 }
 
 async function refreshBle(){
@@ -474,48 +472,95 @@ async function refreshDiagnostics(){
 refreshDiagnostics();
 setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000);
 
-el('firmwareForm').addEventListener('submit',event=>{
+// BEGIN update flow
+function updateToken(){return el('firmwareForm').querySelector('[name=token]').value;}
+async function updateCommand(action){
+ const r=await fetch('/control/update/'+action,{method:'POST',headers:{'X-CSRF-Token':updateToken()}});
+ if(r.status===401){location.assign('/login');throw Error('Anmeldung abgelaufen.');}
+ return {ok:r.ok,text:await r.text()};
+}
+async function readUpdateStatus(){
+ const r=await fetch('/api/status',{cache:'no-store'});
+ if(r.status===401){location.assign('/login');throw Error('Anmeldung abgelaufen.');}
+ if(!r.ok)throw Error('Update-Status nicht erreichbar.');
+ const d=(await r.json()).update;
+ if(!d)throw Error('Update-Status fehlt.');
+ renderUpdate(d);
+ return d;
+}
+// An explicit update click takes precedence over idle app connections.
+// BLE termination is asynchronous; wait for the real server-side idle state.
+async function ensureUpdatePreparation(message){
+ el(message).textContent='Bereite Update vor – Steuerung und Bluetooth werden freigegeben …';
+ const prepared=await updateCommand('prepare');
+ if(!prepared.ok)throw Error(prepared.text||'Update-Vorbereitung nicht möglich.');
+ try{
+  for(let i=0;i<20;i++){
+   const d=await readUpdateStatus();
+   if(!d.prepared||!d.canPrepare)throw Error(d.message||'Update-Vorbereitung beendet.');
+   if(d.ready)return;
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  throw Error('Bluetooth-Verbindungen konnten nicht rechtzeitig getrennt werden.');
+ }catch(e){try{await updateCommand('cancel');}catch(_){} throw e;}
+}
+async function cancelPreparationQuietly(){
+ try{await updateCommand('cancel');}catch(_){}
+}
+el('firmwareForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const file=el('firmwareFile').files[0];
- if(!file || uploading || !updateInfo?.ready) return;
-
- const xhr=new XMLHttpRequest(), form=new FormData();
- form.append('firmware',file,file.name);
- xhr.open('POST','/control/firmware');
- xhr.setRequestHeader('X-CSRF-Token',el('firmwareForm').querySelector('[name=token]').value);
+ if(!file || uploading || !updateInfo?.canPrepare) return;
+ if(!confirm('Training beendet? Ausgewählte Firmware jetzt installieren?'))return;
  uploading=true; renderUpdate(updateInfo);
- el('uploadProgress').hidden=false; el('uploadProgress').value=0;
- el('uploadState').textContent='Upload läuft …';
- xhr.upload.onprogress=e=>{if(e.lengthComputable) el('uploadProgress').value=100*e.loaded/e.total;};
- function done(message){
-  el('uploadState').textContent=message;
-  uploading=false; renderUpdate(null); refreshBle();
- }
- xhr.onload=()=>done(xhr.status===200?'Firmware übertragen. Neustart abwarten und Seite neu laden.':xhr.responseText||'Upload fehlgeschlagen.');
- xhr.onerror=()=>done('Verbindung unterbrochen. Gerätestatus prüfen, bevor du erneut hochlädst.');
- xhr.send(form);
+ try{
+  await ensureUpdatePreparation('uploadState');
+  const xhr=new XMLHttpRequest(), form=new FormData();
+  form.append('firmware',file,file.name);
+  xhr.open('POST','/control/firmware');
+  xhr.setRequestHeader('X-CSRF-Token',updateToken());
+  el('uploadProgress').hidden=false; el('uploadProgress').value=0;
+  el('uploadState').textContent='Upload läuft … Gerät nicht ausschalten.';
+  xhr.upload.onprogress=e=>{if(e.lengthComputable) el('uploadProgress').value=100*e.loaded/e.total;};
+  await new Promise(resolve=>{
+   xhr.onload=async()=>{
+    el('uploadState').textContent=xhr.status===200?'Firmware übertragen. Neustart abwarten und Seite neu laden.':xhr.responseText||'Upload fehlgeschlagen.';
+    if(xhr.status!==200)await cancelPreparationQuietly();
+    resolve();
+   };
+   xhr.onerror=()=>{el('uploadState').textContent='Verbindung unterbrochen. Gerätestatus und Version vor erneutem Upload prüfen.';resolve();};
+   xhr.send(form);
+  });
+ }catch(e){el('uploadState').textContent=e.message||'Update-Vorbereitung fehlgeschlagen.';await cancelPreparationQuietly();}
+ finally{uploading=false;renderUpdate(null);refreshBle();}
 });
 async function githubUpdate(action){
  if(uploading || !updateInfo) return;
- if(action==='prepare' && !updateInfo.canPrepare) return;
- if((action==='check'||action==='install')&&!updateInfo.ready) return;
+ if(action!=='cancel'&&!updateInfo.canPrepare) return;
  uploading=true; renderUpdate(updateInfo);
- el('updateState').textContent=action==='check'?'Prüfe …':action==='prepare'?'Bereite vor …':action==='cancel'?'Beende Vorbereitung …':'Lade und installiere. Gerät nicht ausschalten …';
+ let prepared=false, submitted=false;
  try{
-  const token=el('firmwareForm').querySelector('[name=token]').value;
-  const r=await fetch('/control/update/'+action,{method:'POST',headers:{'X-CSRF-Token':token}});
-  if(r.status===401){location.assign('/login'); return;}
-  const text=await r.text();
-  el('updateState').textContent=text;
-  if(action==='check')el('updateInstall').hidden=!(r.ok&&text.startsWith('Neue Version'));
+  if(action!=='cancel'){
+   await ensureUpdatePreparation('updateState');prepared=true;
+   el('updateState').textContent=action==='check'?'Prüfe …':'Lade und installiere. Gerät nicht ausschalten …';
+  }else el('updateState').textContent='Beende Vorbereitung …';
+  submitted=true;
+  const r=await updateCommand(action);
+  el('updateState').textContent=r.text;
+  const newer=action==='check'&&r.ok&&r.text.startsWith('Neue Version');
+  if(action==='check')el('updateInstall').hidden=!newer;
   if(action==='install'&&r.ok)el('updateInstall').hidden=true;
- }catch(e){el('updateInstall').hidden=true; el('updateState').textContent='Verbindung unterbrochen. Seite neu laden und Version prüfen.';}
- uploading=false; renderUpdate(null); refreshBle();
+  if(prepared&&(!r.ok||(action==='check'&&!newer)))await cancelPreparationQuietly();
+ }catch(e){
+  if(action==='check')el('updateInstall').hidden=true;
+  el('updateState').textContent=action==='install'&&submitted?'Verbindung unterbrochen. Seite neu laden und Version prüfen.':e.message||'Update-Vorbereitung fehlgeschlagen.';
+  if(prepared&&(action!=='install'||!submitted))await cancelPreparationQuietly();
+ }finally{uploading=false;renderUpdate(null);refreshBle();}
 }
-el('updatePrepare').addEventListener('click',()=>{if(confirm('Training beendet? Daum Connect gibt die Steuerung frei und trennt Bluetooth-Geräte vorübergehend.')) githubUpdate('prepare');});
 el('updateCancel').addEventListener('click',()=>githubUpdate('cancel'));
 el('updateCheck').addEventListener('click',()=>githubUpdate('check'));
-el('updateInstall').addEventListener('click',()=>{if(confirm('Firmware jetzt von GitHub installieren?')) githubUpdate('install');});
+el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdate('install');});
+// END update flow
 </script>)HTML");
     dashboardEnd(page);
     portalWeb.send(200,"text/html; charset=utf-8",page);

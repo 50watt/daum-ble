@@ -64,10 +64,12 @@ void githubUpdateCheck() {
     if (!updateAllowed()) return;
     const String version=remoteVersion();
     if (!version.length()) {
+        cancelWebUpdatePreparation();
         portalWeb.send(502,"text/plain; charset=utf-8","GitHub nicht erreichbar.");
         return;
     }
     const bool newer=isNewerVersion(version.c_str(),kFirmwareVersion);
+    if (!newer) cancelWebUpdatePreparation();
     portalWeb.send(200,"text/plain; charset=utf-8",
         newer ? "Neue Version verfügbar: "+version
               : "Kein Update. Veröffentlicht ist "+version+".");
