@@ -111,8 +111,8 @@ void usbWifiScanResult() {
     unsigned used=0;
     for (int i=0; i<count && used<20; ++i) {
         const String name=WiFi.SSID(i);
-        if (!name.length() || name.indexOf('\\n')>=0 || name.indexOf('\\r')>=0 ||
-            name.indexOf('\\t')>=0) continue;
+        if (!name.length() || name.indexOf('\n')>=0 || name.indexOf('\r')>=0 ||
+            name.indexOf('\t')>=0) continue;
         bool duplicate=false;
         for (unsigned j=0; j<used; ++j) if (seen[j]==name) duplicate=true;
         if (duplicate) continue;
