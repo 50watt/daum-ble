@@ -515,6 +515,7 @@ void loop() {
     serviceDaum();
     serviceFitness();
     serviceFtms();
+    serviceUsbWifiScan();
     serviceWifiOta();
     servicePortal();
     delay(2);
