@@ -420,6 +420,7 @@ void ensureWebServer() {
     portalWeb.on("/config",HTTP_GET,configPage);
     portalWeb.on("/control/action",HTTP_POST,controlAction);
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
+    portalWeb.on("/update-health",HTTP_GET,updateHealthApi);
     portalWeb.on("/api/diagnostics",HTTP_GET,diagnosticsApi);
     portalWeb.on("/control/firmware",HTTP_POST,webUploadFinish,webUpload);
     portalWeb.on("/control/update/prepare",HTTP_POST,webUpdatePrepare);

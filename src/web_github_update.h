@@ -60,8 +60,35 @@ void webUpdateCancel() {
     cancelWebUpdatePreparation();
     portalWeb.send(200,"text/plain; charset=utf-8","Update-Vorbereitung beendet. Bluetooth wieder verfügbar.");
 }
+// Keep the legacy plain-text response for old browser tabs. New clients opt in
+// to one chunked NDJSON response. This does not start another WebServer request.
+void updateProgressLine(const String& body) {
+    if (portalWeb.client().connected()) portalWeb.sendContent(body+"\n");
+}
+void updateProgressPhase(const char* phase) {
+    updateProgressLine(String("{\"phase\":")+jsonString(phase)+"}");
+}
+void updateProgressBytes(int written,int total) {
+    String body=F("{\"phase\":\"download\",\"written\":");
+    body+=String(written);
+    body+=F(",\"total\":");
+    body+=String(total);
+    body+="}";
+    updateProgressLine(body);
+}
+void finishUpdateProgress(const char* phase,const String& message,const String& version) {
+    String body=F("{\"phase\":");
+    body+=jsonString(phase);
+    body+=F(",\"message\":");
+    body+=jsonString(message);
+    body+=F(",\"version\":");
+    body+=jsonString(version);
+    body+="}";
+    updateProgressLine(body);
+    if (portalWeb.client().connected()) portalWeb.sendContent("");
+}
 // Returns nullptr on success, otherwise the reason. Nothing is activated on error.
-const char* downloadFirmware(const String& expectedHash) {
+const char* downloadFirmware(const String& expectedHash,bool progress) {
     WiFiClientSecure tls;
     HTTPClient http;
     if (!updateBegin(http,tls,"firmware/firmware.bin")) { http.end(); return "Download fehlgeschlagen."; }
@@ -75,7 +102,9 @@ const char* downloadFirmware(const String& expectedHash) {
     WiFiClient* stream=http.getStreamPtr();
     uint8_t buf[1024];
     int done=0;
+    if (progress) updateProgressBytes(0,size);
     const uint32_t started=millis();
+    uint32_t lastProgress=started;
     uint32_t lastByte=started;
     while (done<size && uint32_t(millis()-lastByte)<10000 && uint32_t(millis()-started)<120000) {
         const int available=stream->available();
@@ -86,7 +115,12 @@ const char* downloadFirmware(const String& expectedHash) {
         if (Update.write(buf,n)!=size_t(n)) break;
         done+=n;
         lastByte=millis();
+        if (progress && (done==size || uint32_t(lastByte-lastProgress)>=350)) {
+            updateProgressBytes(done,size);
+            lastProgress=lastByte;
+        }
     }
+    if (progress && done==size) updateProgressPhase("verifying");
     uint8_t digest[32];
     const bool hashOk=mbedtls_sha256_finish_ret(&sha,digest)==0;
     mbedtls_sha256_free(&sha);
@@ -124,14 +158,23 @@ void githubUpdateInstall() {
     if (!updateAllowed()) return;
     otaUpdating=true;
     stopForWebUpdate();
-    const char* error=downloadFirmware(hash);
+    const bool progress=portalWeb.hasArg("progress") && portalWeb.arg("progress")=="1";
+    if (progress) {
+        portalWeb.sendHeader("Cache-Control","no-store");
+        portalWeb.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        portalWeb.send(200,"application/x-ndjson","");
+        updateProgressLine(String("{\"phase\":\"start\",\"version\":")+jsonString(version)+"}");
+    }
+    const char* error=downloadFirmware(hash,progress);
     if (error) {
         otaUpdating=false;
         resumeAfterWebUpdate();
-        portalWeb.send(500,"text/plain; charset=utf-8",error);
+        if (progress) finishUpdateProgress("error",error,version);
+        else portalWeb.send(500,"text/plain; charset=utf-8",error);
         return;
     }
-    portalWeb.send(200,"text/plain; charset=utf-8","Version "+version+" installiert. Neustart läuft.");
+    if (progress) finishUpdateProgress("restarting","Firmware geprüft. Neustart läuft.",version);
+    else portalWeb.send(200,"text/plain; charset=utf-8","Version "+version+" installiert. Neustart läuft.");
     delay(300);
     ESP.restart();
 }

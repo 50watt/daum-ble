@@ -107,6 +107,18 @@ void liveStatusApi() {
     portalWeb.send(200,"application/json",body);
 }
 
+// Read-only LAN boot probe: intentionally works after the RAM login session is lost.
+void updateHealthApi() {
+    if (!webLanLocal()) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    static const String bootId=randomHex(12);
+    String body=F("{\"version\":");
+    body+=jsonString(kFirmwareVersion);
+    body+=F(",\"boot\":");
+    body+=jsonString(bootId);
+    body+="}";
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(200,"application/json",body);
+}
 bool webUploadAuthorized() {
     return webLanLocal() && webPassword.length()>=8 && webSessionAuthorized() &&
         controlToken.length() && portalWeb.hasHeader("X-CSRF-Token") &&

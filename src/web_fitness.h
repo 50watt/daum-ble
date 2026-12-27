@@ -149,6 +149,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
 </details><p class="muted">Programmwechsel nur im Stillstand, ohne aktive Steuerung. Fitness+ übernimmt die Steuerung erst nach separater Freigabe. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
+<p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
 <script>
 )HTML");
     page+="const token='"+controlToken+"',tab='"+tab+"';";

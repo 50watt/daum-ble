@@ -4,93 +4,151 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const header = fs.readFileSync(path.join(__dirname, '../src/web_config.h'), 'utf8');
-for (const script of header.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
-    new vm.Script(script[1]);
-}
+for (const script of header.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script[1]);
 assert.match(header, /<summary>Firmware-Update<\/summary>/);
 assert.match(header, /<summary>Manuelles Update \(Datei\)<\/summary>/);
+assert.match(header, /id="onlineProgress"/);
 assert.doesNotMatch(header, /Vorbereitung abbrechen|id=['"]updateCancel/);
 const block = header.split('// BEGIN update flow')[1].split('// END update flow')[0];
 const renderer = header.slice(header.indexOf('function renderUpdate('),header.indexOf('async function refreshBle('));
 const metadata = 'https://50watt.github.io/daum-ble/build.json';
-const idle = { canPrepare: true, prepared: false, ready: false, message: 'Bluetooth verbunden' };
-const waiting = { canPrepare: true, prepared: true, ready: false };
-const ready = { canPrepare: true, prepared: true, ready: true };
-const moving = { canPrepare: false, prepared: false, ready: false, message: 'Cockpit in Bewegung', peers:2,owner:true };
-const prepare = ['/control/update/prepare', 200, 'OK'];
-const cancel = ['/control/update/cancel', 200, 'OK'];
-const status = state => ['/api/status', 200, { update: state }];
-const version = v => [metadata, 200, { version:v }];
+const install = '/control/update/install?progress=1';
+const health = '/update-health';
+const idle = { canPrepare:true, prepared:false, ready:false, message:'Bluetooth verbunden' };
+const waiting = { canPrepare:true, prepared:true, ready:false };
+const ready = { canPrepare:true, prepared:true, ready:true };
+const moving = { canPrepare:false, prepared:false, ready:false, message:'Cockpit in Bewegung', peers:2,owner:true };
+const prepare = ['/control/update/prepare',200,'OK'];
+const cancel = ['/control/update/cancel',200,'OK'];
+const status = state => ['/api/status',200,{update:state}];
+const version = v => [metadata,200,{version:v}];
+const oldBoot = [health,200,{version:'0.6.27',boot:'a'.repeat(24)}];
+const newBoot = v => [health,200,{version:v,boot:'b'.repeat(24)}];
+const terminal = (phase, message) => [install,200,[
+    {phase:'start',version:'0.6.28'},
+    {phase:'download',written:0,total:100},
+    {phase:'download',written:65,total:100},
+    {phase:'download',written:100,total:100},
+    {phase:'verifying'},
+    {phase,message,version:'0.6.28'}
+]];
+const success=terminal('restarting','Neustart läuft.');
 
 async function scenario(action, initial, sequence, check) {
-    const elements = new Map();
-    const el = id => {
-        if (!elements.has(id)) elements.set(id, {
-            hidden: false, textContent: '', addEventListener() {},
-            querySelector: () => ({ value: 'csrf' })
+    const elements=new Map(),progress=[],actual=[],pending=[...sequence],store=new Map();
+    const el=id=>{
+        if(!elements.has(id))elements.set(id,{
+            hidden:false,textContent:'',events:{},
+            addEventListener(event,fn){this.events[event]=fn;},
+            querySelector:()=>({value:'csrf'}),
+            removeAttribute(k){if(k==='value')this.lastValue=undefined;else delete this[k];},
+            set value(v){this.lastValue=v;progress.push([id,v]);},
+            get value(){return this.lastValue;}
         });
         return elements.get(id);
     };
-    el('installedFirmwareVersion').textContent='0.6.24';
+    el('installedFirmwareVersion').textContent='0.6.27';
     el('updateInstall').hidden=action==='check';
-    const pending = [...sequence], actual = [];
-    const context = vm.createContext({
-        el, uploading: false, checkingUpdate: false, updateInfo: initial,
-        AbortController, refreshBle() {}, setTimeout(fn,ms) { if(ms===500)fn(); return 1; },clearTimeout(){},
-        async fetch(url, options) {
+    el('firmwareFile').files=[{name:'firmware.bin'}];
+    let reloads=0;
+    class XHR {
+        upload={};
+        open(method,url){assert.equal(method,'POST');this.url=url;}
+        setRequestHeader(k,v){assert.equal(k,'X-CSRF-Token');assert.equal(v,'csrf');}
+        send(){
+            actual.push(this.url);
+            const expected=pending.shift();
+            assert.equal(expected[0],this.url);
+            this.upload.onprogress({lengthComputable:true,loaded:65,total:100});
+            this.upload.onload();
+            this.status=expected[1];
+            this.responseText=expected[2];
+            if(this.status===0)this.onerror();else this.onload();
+        }
+    }
+    const context=vm.createContext({
+        el, uploading:false, checkingUpdate:false,updateUncertain:false,updateReloading:false,
+        availableUpdateVersion:'0.6.28', updateInfo:initial,AbortController,TextDecoder,
+        XMLHttpRequest:XHR,FormData:class{append(){}},confirm:()=>true,
+        sessionStorage:{setItem:(k,v)=>store.set(k,v)},
+        location:{reload(){reloads++;}},
+        refreshBle(){},setTimeout(fn,ms){if(ms===500||ms===2000)fn();return 1;},clearTimeout(){},
+        async fetch(url,options){
             actual.push(url);
-            const expected = pending.shift();
-            assert.ok(expected, 'unexpected request: ' + url);
-            assert.equal(url, expected[0]);
-            if (url === metadata) {
+            const expected=pending.shift();
+            assert.ok(expected,'unexpected request: '+url);
+            assert.equal(url,expected[0]);
+            if(url===metadata){
                 assert.equal(options.credentials,'omit');
                 assert.equal(options.referrerPolicy,'no-referrer');
                 assert.equal(options.cache,'no-store');
                 assert.equal(options.headers,undefined);
-            } else if (url !== '/api/status') {
-                assert.equal(options.method, 'POST');
-                assert.equal(options.headers['X-CSRF-Token'], 'csrf');
+            }else if(url!==health&&url!=='/api/status'){
+                assert.equal(options.method,'POST');
+                assert.equal(options.headers['X-CSRF-Token'],'csrf');
             }
             if(expected[1]===0)throw Error('offline');
-            return {
-                ok: expected[1] === 200, status: expected[1],
-                async text() { return expected[2]; },
-                async json() { return expected[2]; }
-            };
+            const result={ok:expected[1]===200,status:expected[1],
+                async text(){return expected[2];},async json(){return expected[2];}};
+            if(url===install&&Array.isArray(expected[2])){
+                const bytes=Buffer.from(expected[2].map(x=>JSON.stringify(x)+'\n').join(''));
+                const pieces=[bytes.subarray(0,17),bytes.subarray(17,89),bytes.subarray(89)];
+                result.body={getReader(){return {
+                    async read(){return pieces.length?{done:false,value:pieces.shift()}:{done:true};},
+                    releaseLock(){}
+                };}};
+            }
+            return result;
         }
     });
-    vm.runInContext(renderer+block, context);
+    vm.runInContext(renderer+block,context);
     context.renderUpdate(initial);
     if(action==='check'){
         assert.equal(el('updateCheck').disabled,false);
         await context.checkOnlineUpdate();
-    }else await context.githubUpdateInstall();
-    assert.deepEqual(actual, sequence.map(item => item[0]));
-    assert.equal(pending.length, 0);
-    assert.equal(context.uploading, false);
-    assert.equal(context.checkingUpdate, false);
-    check(el,context);
+    }else if(action==='manual')await el('firmwareForm').events.submit({preventDefault(){}});
+    else await context.githubUpdateInstall();
+    assert.deepEqual(actual,sequence.map(item=>item[0]));
+    assert.equal(pending.length,0);
+    assert.equal(context.checkingUpdate,false);
+    assert.equal(context.uploading,reloads>0);
+    check(el,context,{reloads,progress,store});
 }
 
-async function main() {
-    // Movement and active Bluetooth/control are irrelevant for read-only lookup.
-    await scenario('check',moving,[version('0.6.25')],(el,ctx)=>{
+async function main(){
+    await scenario('check',moving,[version('0.6.28')],(el,ctx)=>{
         assert.equal(el('updateInstall').hidden,false);
         assert.equal(el('updateInstall').disabled,true);
-        assert.match(el('updateState').textContent,/0.6.25/);
         ctx.renderUpdate(idle);
         assert.equal(el('updateInstall').disabled,false);
     });
-    await scenario('check',null,[version('0.6.24')],el=>assert.equal(el('updateInstall').hidden,true));
+    await scenario('check',null,[version('0.6.27')],el=>assert.equal(el('updateInstall').hidden,true));
     await scenario('check',idle,[version('0.6.9')],el=>assert.equal(el('updateInstall').hidden,true));
     await scenario('check',moving,[[metadata,0,null]],el=>assert.match(el('updateState').textContent,/fehlgeschlagen/));
     await scenario('check',idle,[version('invalid')],el=>assert.match(el('updateState').textContent,/fehlgeschlagen/));
-    await scenario('install',idle,[prepare,status(waiting),status(ready),
-        ['/control/update/install',200,'Neustart läuft.']],el=>assert.equal(el('updateInstall').hidden,true));
+    await scenario('install',idle,[oldBoot,prepare,status(waiting),status(ready),success,oldBoot,[health,0,null],newBoot('0.6.28')],
+        (el,ctx,r)=>{
+            assert.equal(r.reloads,1);
+            assert.ok(r.progress.some(([id,v])=>id==='onlineProgress'&&v===65));
+            assert.match(r.store.get('daumUpdateResult'),/0.6.28/);
+            assert.match(el('updateState').textContent,/erfolgreich/);
+        });
+    await scenario('install',idle,[oldBoot,prepare,status(ready),terminal('error','Prüfsumme falsch.'),cancel],
+        (el,ctx,r)=>{assert.equal(r.reloads,0);assert.match(el('updateState').textContent,/Prüfsumme falsch/);});
+    await scenario('install',idle,[oldBoot,prepare,status(ready),success,newBoot('0.6.27')],
+        (el,ctx,r)=>{assert.equal(r.reloads,0);assert.equal(ctx.updateUncertain,true);assert.match(el('updateState').textContent,/statt/);});
+    await scenario('install',idle,[oldBoot,prepare,status(ready),[install,0,null],newBoot('0.6.28')],
+        (el,ctx,r)=>assert.equal(r.reloads,1));
+    await scenario('install',idle,[oldBoot,prepare,status(ready),success,...Array(45).fill(oldBoot)],
+        (el,ctx,r)=>{assert.equal(r.reloads,0);assert.equal(ctx.updateUncertain,true);assert.match(el('updateState').textContent,/nicht bestätigt/);});
     await scenario('install',moving,[],el=>assert.equal(el('updateInstall').disabled,true));
-    await scenario('install',idle,[['/control/update/prepare',409,'Bitte anhalten.']],el=>assert.match(el('updateState').textContent,/anhalten/));
-    await scenario('install',idle,[prepare,status(moving),cancel],el=>assert.match(el('updateState').textContent,/Bewegung/));
-    await scenario('install',idle,[prepare,...Array(20).fill(status(waiting)),cancel],el=>assert.match(el('updateState').textContent,/nicht rechtzeitig/));
-    console.log('Update lookup and installation: OK');
+    await scenario('install',idle,[oldBoot,['/control/update/prepare',409,'Bitte anhalten.']],el=>assert.match(el('updateState').textContent,/anhalten/));
+    await scenario('install',idle,[oldBoot,prepare,status(moving),cancel],el=>assert.match(el('updateState').textContent,/Bewegung/));
+    await scenario('install',idle,[oldBoot,prepare,...Array(20).fill(status(waiting)),cancel],el=>assert.match(el('updateState').textContent,/nicht rechtzeitig/));
+    await scenario('manual',idle,[oldBoot,prepare,status(ready),['/control/firmware',200,'OK'],newBoot('0.6.27')],
+        (el,ctx,r)=>{assert.equal(r.reloads,1);assert.ok(r.progress.some(([id,v])=>id==='uploadProgress'&&v===65));});
+    await scenario('manual',idle,[oldBoot,prepare,status(ready),['/control/firmware',0,''],newBoot('0.6.28')],
+        (el,ctx,r)=>{assert.equal(r.reloads,0);assert.equal(ctx.updateUncertain,true);assert.match(el('uploadState').textContent,/nicht bestätigt/);});
+    console.log('Update lookup, progress, failure and reboot confirmation: OK');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

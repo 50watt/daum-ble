@@ -48,7 +48,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 #programMark{display:inline-grid;place-items:center;min-width:48px;min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--accent);font:700 1.5rem ui-monospace,monospace;vertical-align:middle}
 summary{cursor:pointer;font-weight:700;min-height:44px;display:list-item;padding:8px 0}
 .secret{overflow-wrap:anywhere;border-radius:10px;background:var(--soft);padding:10px 12px}
-footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}
+progress{width:100%;height:12px;accent-color:var(--accent);margin-top:8px}progress[hidden]{display:none}
+footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}footer a{color:inherit;text-decoration:underline}
 @media(max-width:680px){.shell{padding:12px 12px 32px}.hero{padding:20px;border-radius:17px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:16px}.metric{padding:13px}}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111a26;--card:#1c2938;--ink:#e7eef7;--muted:#afbed0;--line:#344559;--accent:#79b2ff;--soft:#253c59;--green:#82e0bc;--pulse-line:#ff8297;--green-bg:#193d35;--shadow:none}button:not(.secondary),.button{background:#2469bd;color:#fff}}
 </style></head><body><main class="shell">
@@ -65,7 +66,18 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}
     return page;
 }
 void dashboardEnd(String& page) {
-    page+=F("<footer>Daum Connect Bridge · Firmware ");
+    page+=F("<footer><a href='https://github.com/50watt/daum-ble' target='_blank' rel='noopener noreferrer'>Daum Connect Bridge</a> · Firmware ");
     page+=kFirmwareVersion;
-    page+=F("</footer></main></body></html>");
+    page+=F(R"HTML(</footer><script>
+try{
+ const notice=sessionStorage.getItem('daumUpdateResult');
+ if(notice){
+  const node=document.createElement('p');
+  node.className='card';node.setAttribute('role','status');
+  node.textContent=notice;
+  document.querySelector('main').insertBefore(node,document.querySelector('main').firstChild);
+  sessionStorage.removeItem('daumUpdateResult');
+ }
+}catch(_){}
+</script></main></body></html>)HTML");
 }

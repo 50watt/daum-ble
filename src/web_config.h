@@ -118,6 +118,7 @@ void configPage() {
     page+=F(R"HTML(</strong></p>
 <h3>Online-Update</h3>
 <button type="button" id="updateCheck">Auf Update prüfen</button>
+<progress id="onlineProgress" max="100" aria-label="Online-Update Fortschritt" hidden></progress>
 <p id="updateState" class="hint" role="status"></p>
 <button type="button" id="updateInstall" hidden disabled>Update installieren</button>
 <p id="updateReady" class="hint" role="status" hidden></p>
@@ -127,7 +128,7 @@ void configPage() {
 )HTML");
     page+=tokenField;
     page+=F(R"HTML(<button id="uploadButton" disabled>Firmware installieren</button>
-<progress id="uploadProgress" max="100" value="0" hidden></progress>
+<progress id="uploadProgress" max="100" aria-label="Datei-Upload Fortschritt" hidden></progress>
 <p id="uploadState" class="hint" role="status"></p></form>
 <p id="manualUpdateReady" class="hint" role="status"></p></details>
 <p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
@@ -138,15 +139,16 @@ void configPage() {
 <script>
 const el=id=>document.getElementById(id);
 let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
+let availableUpdateVersion=null,updateReloading=false,updateUncertain=false;
 function renderUpdate(d){
  updateInfo=d;
  const message=d?d.message:'Verbindungsstatus wird geladen …';
  el('updateReady').textContent=message;
  el('updateReady').hidden=el('updateInstall').hidden;
  el('manualUpdateReady').textContent=message;
- el('updateCheck').disabled=uploading||checkingUpdate;
- el('updateInstall').disabled=uploading||checkingUpdate||!d||!d.canPrepare;
- el('uploadButton').disabled=uploading||checkingUpdate||!d||!d.canPrepare;
+ el('updateCheck').disabled=uploading||checkingUpdate||updateUncertain;
+ el('updateInstall').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare;
+ el('uploadButton').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare;
 }
 
 async function refreshBle(){
@@ -514,32 +516,97 @@ async function ensureUpdatePreparation(message){
 async function cancelPreparationQuietly(){
  try{await updateCommand('cancel');}catch(_){}
 }
+const updateSleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function updateProgress(id,percentage){
+ const bar=el(id);bar.hidden=false;
+ if(Number.isFinite(percentage))bar.value=Math.min(100,Math.max(0,percentage));
+ else bar.removeAttribute('value');
+}
+async function updateHealth(){
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),3000);
+ try{
+  const r=await fetch('/update-health',{cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw Error('Gerätestatus nicht erreichbar.');
+  const d=await r.json();
+  versionParts(d.version);
+  if(typeof d.boot!=='string'||!/^[a-f0-9]{24}$/.test(d.boot))throw Error('Gerätestatus ungültig.');
+  return d;
+ }finally{clearTimeout(timeout);}
+}
+async function waitForUpdateRestart(previous,expected,acknowledged,message,bar){
+ updateProgress(bar);
+ el(message).textContent='Warte auf Neustart und prüfe Firmware-Version … Gerät nicht ausschalten.';
+ const deadline=Date.now()+90000;
+ for(let i=0;i<45&&Date.now()<deadline;i++){
+  await updateSleep(2000);
+  let current;
+  try{current=await updateHealth();}catch(_){continue;}
+  if(current.boot===previous.boot)continue;
+  if(expected&&current.version!==expected){
+   updateUncertain=true;el(bar).hidden=true;
+   el(message).textContent='Dongle neu gestartet, aber Version '+current.version+' statt '+expected+'. Update bitte prüfen.';
+   return false;
+  }
+  if(!expected&&!acknowledged){
+   updateUncertain=true;el(bar).hidden=true;
+   el(message).textContent='Dongle neu gestartet. Version '+current.version+' läuft, der Upload wurde jedoch nicht bestätigt. Bitte prüfen.';
+   return false;
+  }
+  const result='Update erfolgreich. Version '+current.version+' läuft.';
+  updateProgress(bar,100);
+  el(message).textContent=result+' Webinterface wird neu geladen …';
+  try{sessionStorage.setItem('daumUpdateResult',result);}catch(_){}
+  await updateSleep(2000);
+  updateReloading=true;location.reload();
+  return true;
+ }
+ updateUncertain=true;el(bar).hidden=true;
+ el(message).textContent='Neustart noch nicht bestätigt. Gerät eingeschaltet lassen, Verbindung und Version prüfen. Kein erneutes Update starten, solange der Status unklar ist.';
+ return false;
+}
+async function uploadSelectedFirmware(file){
+ const xhr=new XMLHttpRequest(),form=new FormData();
+ form.append('firmware',file,file.name);
+ xhr.open('POST','/control/firmware');
+ xhr.setRequestHeader('X-CSRF-Token',updateToken());
+ xhr.timeout=180000;
+ updateProgress('uploadProgress',0);
+ el('uploadState').textContent='Datei wird übertragen … Gerät nicht ausschalten.';
+ xhr.upload.onprogress=e=>{
+  if(e.lengthComputable){const percent=Math.floor(100*e.loaded/e.total);updateProgress('uploadProgress',percent);el('uploadState').textContent='Datei wird übertragen: '+percent+' %';}
+ };
+ xhr.upload.onload=()=>{
+  updateProgress('uploadProgress');
+  el('uploadState').textContent='Datei übertragen. Firmware wird geprüft …';
+ };
+ return new Promise(resolve=>{
+  xhr.onload=()=>resolve({acknowledged:xhr.status===200,rejected:xhr.status!==200,message:xhr.responseText});
+  xhr.onerror=xhr.ontimeout=xhr.onabort=()=>resolve({acknowledged:false,rejected:false});
+  xhr.send(form);
+ });
+}
 el('firmwareForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const file=el('firmwareFile').files[0];
- if(!file || uploading || checkingUpdate || !updateInfo?.canPrepare) return;
+ if(!file || uploading || checkingUpdate || updateUncertain || !updateInfo?.canPrepare) return;
  if(!confirm('Training beendet? Ausgewählte Firmware jetzt installieren?'))return;
  uploading=true; renderUpdate(updateInfo);
+ let previous,submitted=false,prepared=false;
  try{
-  await ensureUpdatePreparation('uploadState');
-  const xhr=new XMLHttpRequest(), form=new FormData();
-  form.append('firmware',file,file.name);
-  xhr.open('POST','/control/firmware');
-  xhr.setRequestHeader('X-CSRF-Token',updateToken());
-  el('uploadProgress').hidden=false; el('uploadProgress').value=0;
-  el('uploadState').textContent='Upload läuft … Gerät nicht ausschalten.';
-  xhr.upload.onprogress=e=>{if(e.lengthComputable) el('uploadProgress').value=100*e.loaded/e.total;};
-  await new Promise(resolve=>{
-   xhr.onload=async()=>{
-    el('uploadState').textContent=xhr.status===200?'Firmware übertragen. Neustart abwarten und Seite neu laden.':xhr.responseText||'Upload fehlgeschlagen.';
-    if(xhr.status!==200)await cancelPreparationQuietly();
-    resolve();
-   };
-   xhr.onerror=()=>{el('uploadState').textContent='Verbindung unterbrochen. Gerätestatus und Version vor erneutem Upload prüfen.';resolve();};
-   xhr.send(form);
-  });
- }catch(e){el('uploadState').textContent=e.message||'Installation konnte nicht gestartet werden.';await cancelPreparationQuietly();}
- finally{uploading=false;renderUpdate(null);refreshBle();}
+  previous=await updateHealth();
+  await ensureUpdatePreparation('uploadState');prepared=true;
+  submitted=true;
+  const r=await uploadSelectedFirmware(file);
+  if(r.rejected){
+   el('uploadProgress').hidden=true;
+   el('uploadState').textContent=r.message||'Upload fehlgeschlagen.';
+   await cancelPreparationQuietly();
+  }else await waitForUpdateRestart(previous,null,r.acknowledged,'uploadState','uploadProgress');
+ }catch(e){
+  if(submitted&&previous)await waitForUpdateRestart(previous,null,false,'uploadState','uploadProgress');
+  else{el('uploadProgress').hidden=true;el('uploadState').textContent=e.message||'Installation konnte nicht gestartet werden.';if(prepared)await cancelPreparationQuietly();}
+ }finally{if(!updateReloading){uploading=false;renderUpdate(null);refreshBle();}}
 });
 // Read public metadata from the browser, never via the ESP32 control loop.
 function versionParts(value){
@@ -554,8 +621,10 @@ function compareVersions(remote,local){
  return 0;
 }
 async function checkOnlineUpdate(){
- if(checkingUpdate||uploading)return;
+ if(checkingUpdate||uploading||updateUncertain)return;
  checkingUpdate=true;
+ availableUpdateVersion=null;
+ el('onlineProgress').hidden=true;
  el('updateInstall').hidden=true;
  el('updateState').textContent='Suche nach neuer Version …';
  renderUpdate(updateInfo);
@@ -569,26 +638,79 @@ async function checkOnlineUpdate(){
   const {version}=await response.json();
   const newer=compareVersions(version,el('installedFirmwareVersion').textContent.trim())>0;
   el('updateState').textContent=newer?'Neue Version verfügbar: '+version:'Kein Update verfügbar. Veröffentlicht ist '+version+'.';
+  availableUpdateVersion=newer?version:null;
   el('updateInstall').hidden=!newer;
  }catch(e){el('updateState').textContent='Update-Suche fehlgeschlagen. Internetverbindung prüfen und erneut versuchen.';}
  finally{clearTimeout(timeout);checkingUpdate=false;renderUpdate(updateInfo);}
 }
-async function githubUpdateInstall(){
- if(uploading||checkingUpdate||!updateInfo?.canPrepare||el('updateInstall').hidden)return;
- uploading=true; renderUpdate(updateInfo);
- let prepared=false, submitted=false;
+// Read newline-delimited progress incrementally from the install response.
+// A terminal error is not an HTTP error once chunked headers have been sent.
+async function readInstallProgress(response,job){
+ if(!response.body)throw Error('Fortschrittsverbindung nicht verfügbar.');
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let pending='',terminal=null;
+ function consume(line){
+  if(!line.trim())return;
+  const d=JSON.parse(line);
+  if(d.phase==='start'||d.phase==='restarting'){
+   versionParts(d.version);job.version=d.version;
+  }
+  if(d.phase==='start'){
+   updateProgress('onlineProgress');
+   el('updateState').textContent='Lade Firmware '+job.version+' …';
+  }else if(d.phase==='download'){
+   if(!Number.isFinite(d.written)||!Number.isFinite(d.total)||d.total<=0||d.written<0||d.written>d.total)throw Error('Ungültiger Fortschritt.');
+   const percent=Math.floor(100*d.written/d.total);
+   updateProgress('onlineProgress',percent);
+   el('updateState').textContent='Firmware wird heruntergeladen und geschrieben: '+percent+' %';
+  }else if(d.phase==='verifying'){
+   updateProgress('onlineProgress');
+   el('updateState').textContent='Firmware wird geprüft (SHA-256) …';
+  }else if(d.phase==='error'||d.phase==='restarting')terminal=d;
+ }
  try{
+  while(!terminal){
+   const {done,value}=await reader.read();
+   pending+=done?decoder.decode():decoder.decode(value,{stream:true});
+   const lines=pending.split('\n');pending=lines.pop();
+   for(const line of lines){consume(line);if(terminal)break;}
+   if(done){if(!terminal&&pending.trim())consume(pending);break;}
+   if(pending.length>4096)throw Error('Ungültige Fortschrittsdaten.');
+  }
+ }finally{reader.releaseLock();}
+ if(!terminal)throw Error('Fortschrittsverbindung unterbrochen.');
+ return terminal;
+}
+async function githubUpdateInstall(){
+ if(uploading||checkingUpdate||updateUncertain||!updateInfo?.canPrepare||el('updateInstall').hidden)return;
+ uploading=true; renderUpdate(updateInfo);
+ let previous,submitted=false,prepared=false,job={version:availableUpdateVersion};
+ try{
+  previous=await updateHealth();
   await ensureUpdatePreparation('updateState');prepared=true;
-  el('updateState').textContent='Lade und installiere. Gerät nicht ausschalten …';
-  submitted=true;
-  const r=await updateCommand('install');
-  el('updateState').textContent=r.text;
-  if(r.ok)el('updateInstall').hidden=true;
-  else await cancelPreparationQuietly();
+  updateProgress('onlineProgress');
+  el('updateState').textContent='Firmware-Informationen werden geprüft … Gerät nicht ausschalten.';
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),180000);
+  let terminal;
+  try{
+   submitted=true;
+   const r=await fetch('/control/update/install?progress=1',{method:'POST',headers:{'X-CSRF-Token':updateToken()},signal:controller.signal});
+   if(!r.ok)terminal={phase:'error',message:await r.text()};
+   else terminal=await readInstallProgress(r,job);
+  }finally{clearTimeout(timeout);}
+  if(terminal.phase==='error'){
+   el('onlineProgress').hidden=true;
+   el('updateState').textContent=terminal.message||'Update fehlgeschlagen.';
+   await cancelPreparationQuietly();
+  }else{
+   el('updateInstall').hidden=true;
+   await waitForUpdateRestart(previous,job.version,true,'updateState','onlineProgress');
+  }
  }catch(e){
-  el('updateState').textContent=submitted?'Verbindung unterbrochen. Seite neu laden und Version prüfen.':e.message||'Installation konnte nicht gestartet werden.';
-  if(prepared&&!submitted)await cancelPreparationQuietly();
- }finally{uploading=false;renderUpdate(null);refreshBle();}
+  if(submitted&&previous)await waitForUpdateRestart(previous,job.version,false,'updateState','onlineProgress');
+  else{el('onlineProgress').hidden=true;el('updateState').textContent=e.message||'Installation konnte nicht gestartet werden.';if(prepared)await cancelPreparationQuietly();}
+ }finally{if(!updateReloading){uploading=false;renderUpdate(null);refreshBle();}}
 }
 el('updateCheck').addEventListener('click',checkOnlineUpdate);
 el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
