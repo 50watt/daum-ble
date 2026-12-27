@@ -7,6 +7,16 @@ bool fitnessReady() {
         !diagnosticBusy && !settingBusy() && queuedProgram<0 &&
         requestedProgram<0 && pending!=Request::Program && !recovering;
 }
+// This shortcut must not take control away from another app or send a start command.
+bool fitnessCanSelectManualProgram() {
+    return !otaUpdating && !recovering && !simulation && owner<0 &&
+        writeCapable() && freshRunData() && latest.program!=0 && daum::stationary(latest) &&
+        !diagnosticBusy && !settingBusy() && queuedProgram<0 && requestedProgram<0 &&
+        pending!=Request::Program && pending!=Request::Control && fitnessQueued<0;
+}
+bool fitnessSelectManualProgram() {
+    return fitnessCanSelectManualProgram() && queueProgram(0);
+}
 bool fitnessOwns(const String& tab) {
     return webFitnessActive() && fitnessTab==tab;
 }

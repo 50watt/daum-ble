@@ -2,6 +2,7 @@
 #include <string>
 #include "daum_fitness.h"
 #include "daum_classic.h"
+#include "daum_session.h"
 
 // Compile the production fitness scheduler against a small deterministic
 // transport stub. The shared serial bus and BLE callbacks remain hardware/CI tests.
@@ -12,7 +13,7 @@ String fitnessTab, controlToken="configured";
 uint32_t fitnessSeen=0, now=100;
 const char* fitnessMessage="";
 bool wifiEnabled=true, ftmsAllowed=true, fresh=true, capable=true, nativeSlopeBlocked=false;
-bool diagnosticBusy=false, recovering=false, simulation=false, settings=false;
+bool diagnosticBusy=false, recovering=false, simulation=false, settings=false, otaUpdating=false;
 int lastSimPower=-1, queuedProgram=-1, requestedProgram=-1;
 struct Wifi { int connection=WL_CONNECTED; int status() const { return connection; } } WiFi;
 DaumRunData latest{};
@@ -38,12 +39,34 @@ uint32_t millis() { return now; }
 void releaseControl(const char* reason="released") {
     owner=-1; fitnessTab=""; fitnessQueued=fitnessConfirmed=fitnessPerson=-1; fitnessMessage=reason;
 }
+unsigned programRequests=0;
+bool queueProgram(unsigned program) {
+    assert(program==0); ++programRequests; queuedProgram=int(program); return true;
+}
 unsigned sends=0;
 void sendControlJob() { ++sends; pending=Request::Control; }
 #include "../src/fitness_control.h"
 
 int main() {
-    latest.person=1; latest.program=0;
+    latest.person=1; latest.program=47;
+    assert(fitnessCanSelectManualProgram());
+    latest.pedalling=true; assert(!fitnessSelectManualProgram()); latest.pedalling=false;
+    latest.rpm=15; assert(!fitnessSelectManualProgram()); latest.rpm=0;
+    latest.invalidFields=InvalidRpm; assert(!fitnessSelectManualProgram()); latest.invalidFields=0;
+    fresh=false; assert(!fitnessSelectManualProgram()); fresh=true;
+    capable=false; assert(!fitnessSelectManualProgram()); capable=true;
+    owner=42; assert(!fitnessSelectManualProgram()); owner=-1;
+    pending=Request::Control; assert(!fitnessSelectManualProgram()); pending=Request::None;
+    diagnosticBusy=true; assert(!fitnessSelectManualProgram()); diagnosticBusy=false;
+    settings=true; assert(!fitnessSelectManualProgram()); settings=false;
+    recovering=true; assert(!fitnessSelectManualProgram()); recovering=false;
+    simulation=true; assert(!fitnessSelectManualProgram()); simulation=false;
+    otaUpdating=true; assert(!fitnessSelectManualProgram()); otaUpdating=false;
+    assert(programRequests==0);
+    assert(fitnessSelectManualProgram() && queuedProgram==0 && programRequests==1 && sends==0);
+    assert(!fitnessSelectManualProgram()); queuedProgram=-1; requestedProgram=0;
+    assert(!fitnessSelectManualProgram()); requestedProgram=-1;
+    latest.program=0; assert(!fitnessSelectManualProgram() && programRequests==1);
     fitnessProfiles[1]=daum::fitnessFromFtp(140);
     assert(webFitnessStatus("a").available);
     owner=42; assert(!fitnessAcquire("a")); owner=-1;

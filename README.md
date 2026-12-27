@@ -7,12 +7,12 @@ Dein Daum-Ergometer funktioniert noch – warum solltest du es wegen einer veral
 ## Was bringt dir Daum Connect?
 
 - **Ergometer weiterverwenden:** Hochwertige, funktionierende Daum-Hardware erhalten statt ersetzen.
-- **Apple Watch und Trainingsarchiv:** Leistung in Watt und Trittfrequenz über Bluetooth an die Apple Watch übertragen. Ab Version 0.6.17 steht zusätzlich der Puls vom Daum über den standardisierten Heart Rate Service bereit (App-Kompatibilität noch zu prüfen). So lassen sich bei unterstützter Aufzeichnung Leistungsdaten gemeinsam mit Puls und Trainingsdauer in Apple Health auswerten.
+- **Apple Watch und Trainingsarchiv:** Leistung in Watt und Trittfrequenz über Bluetooth an die Apple Watch übertragen. Ab Version 0.6.17 steht zusätzlich der Puls vom Daum über den standardisierten Heart Rate Service bereit (in MyWhoosh mit Daum-Herzfrequenz praktisch geprüft). So lassen sich bei unterstützter Aufzeichnung Leistungsdaten gemeinsam mit Puls und Trainingsdauer in Apple Health auswerten.
 - **Apple Fitness+ einfacher bedienen:** Vier individuell einstellbare Wattstufen (Easy, Moderate, Hard, All Out) im lokalen Webinterface direkt auswählen – weniger Drehen am Jog-Dial. Fitness+ steuert den Widerstand dabei **nicht automatisch**.
 - **Andere Fitness-Apps anbinden:** Standardisierte Bluetooth-Leistungsdaten bereitstellen. Kompatible Apps können über FTMS eine Zielleistung vorgeben, soweit die jeweilige App und der Adapter dies unterstützen.
 - **Digitales Zusatz-Cockpit:** Trainingswerte auf Smartphone oder Tablet übersichtlich darstellen und unterstützte Einstellungen bedienen. Besonders hilfreich, wenn das originale Display schlechter ablesbar wird. **Kein Ersatz für einen defekten Cockpit-Controller.**
 
-> **Entwicklungsstand:** Das Projekt befindet sich in der Hardware-Erprobung. Insbesondere Langzeitstabilität, Apple-Watch-Aufzeichnung, App-Kompatibilität, digitale Bedienung und FTMS-Steuerung sind noch nicht umfassend am echten Gerät abgenommen. Die Beschreibung der Anwendungsfälle ist daher kein Versprechen bereits verifizierter Kompatibilität.
+> **Entwicklungsstand:** Das Projekt befindet sich in der Hardware-Erprobung. Apple Watch und MyWhoosh wurden am echten Daum 8008 TRS erfolgreich gekoppelt. Insbesondere Langzeitstabilität, vollständige Trainingsaufzeichnung, digitale Bedienung und FTMS-Steuerung sind noch nicht umfassend am echten Gerät abgenommen. Die Beschreibung der Anwendungsfälle ist daher kein Versprechen bereits verifizierter Kompatibilität.
 
 ## Schnellstart: In sechs Schritten zum ersten Training
 
@@ -121,8 +121,8 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 
 ### Fitness+-Modus (vier Leistungsstufen)
 
-1. Im Daum-Cockpit die gewünschte Person und das **manuelle Programm 0** wählen.
-2. Im lokalen WebUI **Fitness+** öffnen. Unter „Persönliche Leistungsstufen“ optional die FTP in Watt angeben und „Stufen berechnen“ wählen.
+1. Im Daum-Cockpit die gewünschte Person wählen.
+2. Im lokalen WebUI **Fitness+** öffnen und bei Bedarf **„Manuelles Training (0) wählen“** antippen. Der Wechsel ist nur im Stillstand und ohne aktive App-Steuerung möglich. Erst nach Rückmeldung des Cockpits wird Programm 0 als aktiv angezeigt. Unter „Persönliche Leistungsstufen“ optional die FTP in Watt angeben und „Stufen berechnen“ wählen.
 3. Die vorgeschlagenen Wattwerte prüfen und bei Bedarf anpassen. Im Stillstand für die angezeigte Person speichern.
 4. Fitness+ auf dem iPad starten. Das Video kann z. B. im Bild-in-Bild-Modus neben der Steuerseite laufen, sofern die iPadOS-Version und App dies erlauben. Alternativ die Steuerseite auf einem zweiten Gerät öffnen.
 5. In Daum Connect „Steuerung übernehmen“ wählen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Plus/Minus verändern das zuletzt vom Cockpit quittierte Ziel um jeweils 5 W.
@@ -159,6 +159,8 @@ Die FTP-Funktionen sind anhand der Herstellerdokumentation bestätigt. Die konkr
 ## 7. Trainings-Apps
 
 Daum Connect bietet BLE Cycling Power (Messwerte) und BLE Fitness Machine Service (FTMS, gesteuerte Leistung im manuellen Programm). **[Incyclist](https://incyclist.com/)** unterstützt laut Hersteller FTMS- und Bluetooth-Leistungssensoren; die Brücke kann deshalb als Bluetooth-Trainer ausprobiert werden. Auch andere FTMS-kompatible Apps sind Kandidaten, nicht automatisch hardwaregeprüft.
+
+**Praktischer Kompatibilitätstest am Daum 8008 TRS (LEOTRO):** MyWhoosh erkennt Leistung, Puls, Trittfrequenz und den steuerbaren Trainer über BLE. Die erfolgreiche Bluetooth-Kopplung ist bestätigt; die automatische Widerstandssteuerung in einer Fahrt ist separat zu verifizieren. Die Apple Watch wurde ebenfalls erfolgreich verbunden.
 
 Incyclist unterstützt außerdem WiFi-Direct-Connect-Trainer. Das ist jedoch ein anderes Protokoll: Daum Connect stellt derzeit über WLAN die lokale Weboberfläche bereit, **keinen** Direct-Connect-Trainer für Apps. Für die Anbindung externer Apps BLE verwenden.
 

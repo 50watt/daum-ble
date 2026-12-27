@@ -81,6 +81,8 @@ struct WebFitnessStatus {
 WebFitnessStatus webFitnessStatus(const String& tab);
 bool webFitnessActive();
 bool fitnessAcquire(const String& tab);
+bool fitnessCanSelectManualProgram();
+bool fitnessSelectManualProgram();
 bool fitnessRelease(const String& tab);
 bool fitnessTarget(const String& tab,int stage,int adjustment);
 void fitnessHeartbeat(const String& tab);

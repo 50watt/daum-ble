@@ -13,6 +13,7 @@ void fitnessAction() {
     bool ok=false, preview=false;
     daum::FitnessProfile calculated{};
     if (action=="status") { fitnessHeartbeat(tab); ok=true; }
+    else if (action=="manual") ok=fitnessSelectManualProgram();
     else if (action=="start") {
         unsigned person=0;
         const auto st=webFitnessStatus(tab);
@@ -48,6 +49,7 @@ void fitnessAction() {
         }
     }
     const auto st=webFitnessStatus(tab);
+    const auto control=webControlStatus();
     loadProfiles();
     const auto profile=st.person>=0 ? fitnessProfiles[st.person] : daum::FitnessProfile{};
     String label="—";
@@ -56,6 +58,10 @@ void fitnessAction() {
         personNames[st.person-1] : "Person "+String(st.person);
     String body=F("{\"ok\":"); body+=ok ? "true" : "false";
     body+=F(",\"available\":"); body+=st.available ? "true" : "false";
+    body+=F(",\"program\":"); body+=control.fresh ? String(control.program) : "null";
+    body+=F(",\"programName\":"); body+=jsonString(control.fresh ? daumProgram(control.program).name : "");
+    body+=F(",\"programState\":"); body+=jsonString(control.state);
+    body+=F(",\"canSelectManual\":"); body+=fitnessCanSelectManualProgram() ? "true" : "false";
     body+=F(",\"owns\":"); body+=st.owns ? "true" : "false";
     body+=F(",\"occupied\":"); body+=st.occupied ? "true" : "false";
     body+=F(",\"busy\":"); body+=st.busy ? "true" : "false";
@@ -77,7 +83,9 @@ void fitnessAction() {
         body+="]";
     }
     body+=F(",\"message\":");
-    body+=jsonString(ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und Steuerung prüfen.");
+    body+=jsonString(action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
+        "Programmwechsel nur im Stillstand ohne aktive Steuerung möglich.") :
+        (ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und Steuerung prüfen."));
     body+="}";
     portalWeb.send(ok ? 200 : 409,"application/json",body);
 }
@@ -112,6 +120,8 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
 <div class="metric"><span class="muted">Ziel quittiert</span><strong id="target">—</strong><small>W</small></div>
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
+<div class="row"><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
+<p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 <div class="stages">
 <button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong></button>
 <button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong></button>
@@ -132,7 +142,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 </div><button id="save" disabled>Für diese Person speichern</button> <button id="discard" disabled>Verwerfen</button>
 <p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
-</details><p class="muted">Nur im manuellen Programm 0. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
+</details><p class="muted">Programmwechsel nur im Stillstand, ohne aktive Steuerung. Fitness+ übernimmt die Steuerung erst nach separater Freigabe. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
 <script>
 )HTML");
     page+="const token='"+controlToken+"',tab='"+tab+"';";
@@ -143,7 +153,7 @@ let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null;
 function fill(d){el('ftp').value=d.ftp||'';stages.forEach(i=>el('w'+i).value=d.watts[i]||'');}
 fields.forEach(f=>f.addEventListener('input',()=>{dirty=true;el('start').disabled=true;el('discard').disabled=false;}));
 function disabled(){
- for(const id of ['s0','s1','s2','s3','minus','plus','start','release','calculate','save','discard']) el(id).disabled=true;
+ for(const id of ['s0','s1','s2','s3','minus','plus','manual','start','release','calculate','save','discard']) el(id).disabled=true;
 }
 function render(d,action){
  if(d.person!==person){person=d.person;dirty=false;fill(d);}
@@ -159,6 +169,11 @@ function render(d,action){
   b.setAttribute('aria-pressed',String(d.owns&&d.confirmed===w));
   b.disabled=!d.owns||d.busy||!w||w>d.maximum;
  });
+ el('manual').disabled=!d.canSelectManual;
+ el('manual').textContent=d.program===0?'Manuelles Training (0) aktiv':'Manuelles Training (0) wählen';
+ const programLabel=d.program===null?'Keine aktuellen Cockpit-Daten.':d.program===0?'Cockpit: Manuelles Programm 0.':'Cockpit: '+d.programName+' (Programm '+d.program+').';
+ const programNote=d.programState==='Noch kein Wechsel angefordert'?'': ' '+d.programState+'.';
+ el('programStatus').textContent=programLabel+programNote;
  el('start').disabled=!d.available||dirty;
  el('release').disabled=!d.owns;
  el('minus').disabled=!d.owns||d.busy||d.confirmed<30;
@@ -166,7 +181,7 @@ function render(d,action){
  el('calculate').disabled=!d.canSave;el('save').disabled=!d.canSave;el('discard').disabled=!dirty;
  fields.forEach(f=>f.disabled=!d.canSave);
  el('status').textContent=!d.ok?d.message:action==='calculate'?'Vorschlag berechnet – bei Bedarf anpassen und speichern.':
-  action==='save'?'Leistungsstufen gespeichert.':d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
+  action==='save'?'Leistungsstufen gespeichert.':action==='manual'?d.message:d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
   d.person<0?'Keine aktuellen Cockpit-Daten.':!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
   dirty?'Änderungen zuerst speichern oder verwerfen.':d.available?d.message+' · Bereit zur Übernahme.':d.message+' Manuelles Programm 0 und Freigabe prüfen.';
 }
@@ -185,6 +200,7 @@ async function request(action,extra={}){
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next)request(...next);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));
+el('manual').onclick=()=>request('manual');
 el('start').onclick=()=>request('start',{person});
 for(const action of ['release','minus','plus'])el(action).onclick=()=>request(action);
 el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
