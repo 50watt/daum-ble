@@ -156,7 +156,7 @@ String jsonString(const String& value) {
 }
 void portalScan() {
     if (!portalLocal() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
-    if (wifiProvisioning) { portalWeb.send(409,"application/json","{\"state\":\"busy\"}"); return; }
+    if (wifiProvisioning || usbScanStarted) { portalWeb.send(409,"application/json","{\"state\":\"busy\"}"); return; }
     const bool refresh=portalWeb.hasArg("refresh");
     if (!scanRunning && (scanResult.length()==0 ||
         (refresh && uint32_t(millis()-scanFinished)>15000))) {
@@ -363,7 +363,7 @@ scan();status();
 }
 void portalSave() {
     if (!portalAuthorized() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
-    if (wifiProvisioning || scanRunning) { portalWeb.send(409,"text/plain","Bitte kurz warten."); return; }
+    if (wifiProvisioning || scanRunning || usbScanStarted) { portalWeb.send(409,"text/plain","Bitte kurz warten."); return; }
     const String manual=portalWeb.arg("manual");
     const String selected=portalWeb.arg("ssid");
     const String ssid=selected=="__manual__" ? manual : selected;
@@ -482,6 +482,9 @@ void servicePortal() {
         stopPortal();
 }
 bool handlePortalCommand(const char* line) {
+    if (strcmp(line,"wifi scan")==0 && scanRunning) {
+        Serial.println("WIFI_SCAN_ERROR"); return true;
+    }
     if (strcmp(line,"portal on")==0) { startPortal(); return true; }
     if (strcmp(line,"portal off")==0) { stopPortal(); return true; }
     if (strcmp(line,"portal info")==0) {
