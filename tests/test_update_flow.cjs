@@ -17,6 +17,10 @@ assert.match(portal,/portalWeb.on\("\/control\/wifi\/save",HTTP_POST,lanWifiSave
 assert.match(portal,/portalWeb.arg\("token"\)!=controlToken/);
 assert.match(portal,/WiFi.localIP\(\)!=IPAddress\(0,0,0,0\)/);
 assert.match(portal,/provisionStarted\)>40000/);
+const wifi=fs.readFileSync(path.join(__dirname,'../src/wifi_ota.h'),'utf8');
+// Never force modem sleep off at boot or during provisioning (0.6.34 regression).
+assert.doesNotMatch(wifi+portal,/WiFi\.setSleep\s*\(\s*false\s*\)/);
+assert.match(portal,/strcmp\(line,"web status"\)==0/);
 assert.match(header, /<summary>Firmware-Update<\/summary>/);
 assert.match(header, /<summary>Manuelles Update \(Datei\)<\/summary>/);
 assert.match(header, /id="onlineProgress"/);

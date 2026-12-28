@@ -41,8 +41,7 @@ void connectWifi() {
     WiFi.persistent(false);
     WiFi.mode(portalActive ? WIFI_AP_STA : WIFI_STA);
     WiFi.setAutoReconnect(true);
-    // USB-powered latency comparison. BLE coexistence is still managed by the radio driver.
-    if (!WiFi.setSleep(false)) Serial.println("WiFi modem sleep could not be disabled");
+    // Keep the Arduino/ESP-IDF default for WiFi/BLE coexistence.
     WiFi.begin(otaSsid.c_str(),otaWifiPassword.c_str());
 }
 void beginWifiOta(void (*stopForUpdate)()) {
@@ -216,7 +215,11 @@ bool handleWifiCommand(const char* line) {
     if (strcmp(line,"wifi status")==0) {
         Serial.printf("wifi enabled=%u connected=%u ota=%u configured=%u\n",
             wifiEnabled, WiFi.status()==WL_CONNECTED, otaReady, wifiConfigured());
-        if (WiFi.status()==WL_CONNECTED) { Serial.print("IP "); Serial.println(WiFi.localIP()); }
+        Serial.printf("wifi status=%d\n", int(WiFi.status()));
+        if (WiFi.status()==WL_CONNECTED) {
+            Serial.print("IP "); Serial.println(WiFi.localIP());
+            Serial.printf("RSSI %d dBm, powersave=%u\n", int(WiFi.RSSI()), unsigned(WiFi.getSleep()));
+        }
         return true;
     }
     return false;

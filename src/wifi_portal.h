@@ -401,7 +401,6 @@ void serviceLanWifiChange() {
     setupState="connecting"; connectedAt=0; provisionStarted=millis();
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false,false);
-    WiFi.setSleep(false);
     WiFi.begin(pendingSsid.c_str(),pendingPass.c_str());
 }
 #include "web_api.h"
@@ -519,7 +518,6 @@ void portalSave() {
     setupState="connecting"; connectedAt=0; provisionStarted=millis();
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false,false);
-    WiFi.setSleep(false);
     WiFi.begin(pendingSsid.c_str(),pendingPass.c_str());
     portalWeb.sendHeader("Location","/",true);
     portalWeb.send(303,"text/plain","");
@@ -637,6 +635,12 @@ void servicePortal() {
 bool handlePortalCommand(const char* line) {
     if (strcmp(line,"wifi scan")==0 && scanRunning) {
         Serial.println("WIFI_SCAN_ERROR"); return true;
+    }
+    if (strcmp(line,"web status")==0) {
+        Serial.printf("firmware=%s web=%u portal=%u provisioning=%u heap=%u largest=%u\n",
+            kFirmwareVersion,unsigned(webStarted),unsigned(portalActive),unsigned(wifiProvisioning),
+            unsigned(ESP.getFreeHeap()),unsigned(ESP.getMaxAllocHeap()));
+        return true;
     }
     if (strcmp(line,"portal on")==0) { startPortal(); return true; }
     if (strcmp(line,"portal off")==0) { stopPortal(); return true; }
