@@ -49,6 +49,11 @@ void failed(const char* reason) {
         "Profilabfrage fehlgeschlagen. Cockpit prüfen und erneut lesen.");
     }
     if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
+    if (linkFailure && settingCount && settingFrames[settingIndex][0]==0x52 && pending!=Request::Setting) {
+        settingCount=0; settingIndex=0;
+        memset(settingFrames,0,sizeof(settingFrames));
+        personControlState=settingState="Cockpit-Prüfung fehlgeschlagen, kein Pulsbefehl gesendet.";
+    }
     if (linkFailure && nativeSettingQueued()) {
         settingCount=0; settingIndex=0;
         memset(settingFrames,0,sizeof(settingFrames));
@@ -74,6 +79,7 @@ void failed(const char* reason) {
             captureNativeReply();
             nativeState="Keine gültige native Antwort, Cockpit prüfen";
         }
+        if (settingFrames[settingIndex][0]==0x52) personControlState="Keine gültige Puls-Quittierung.";
         settingCount=0; settingIndex=0;
         memset(settingFrames,0,sizeof(settingFrames));
         settingState="Keine gültige Quittierung, Cockpit prüfen";
@@ -173,14 +179,14 @@ void finishFrame() {
             }
             profileWriteState=settingState="Profil quittiert, lese Werte erneut";
         } else {
-            const bool gear=sent[0]==0x53;
+            const bool gear=sent[0]==0x53, pulse=sent[0]==0x52;
             const bool native=daum::nativeSetting(sent[0]);
             if (native) {
                 captureNativeReply();
                 Serial.print("RX native setting "); printHex(rx,rxLength);
             }
             const bool ok=native ? daum::nativeSettingAck(sent[0],sent[1],rx,rxLength) :
-                          gear ? daum::controlAck(sent,size,rx,rxLength) :
+                          (gear || pulse) ? daum::controlAck(sent,size,rx,rxLength) :
                                  daum::settingAck(sent[0],address,rx,rxLength);
             if (!ok) { failed("invalid setting acknowledgement"); return; }
             if (gear) { expectedGear=sent[2]; gearConfirmAt=millis(); }
@@ -199,7 +205,12 @@ void finishFrame() {
                 const bool clockWritten=settingFrames[0][0]==0x64;
                 settingCount=0; settingIndex=0;
                 memset(settingFrames,0,sizeof(settingFrames));
-                settingState=native ? nativeState : gear ? "Gang quittiert, prüfe Cockpit-Daten" :
+                if (pulse) {
+                    personControlState="Pulswert quittiert. Dauerhafte Speicherung nicht bestätigt.";
+                    personDataMask=0; personDataAt=0;
+                    profileReadbackPending=true; profileReadbackSlot=pulsePerson;
+                }
+                settingState=pulse ? personControlState : native ? nativeState : gear ? "Gang quittiert, prüfe Cockpit-Daten" :
                     "Quittiert, Datum und Uhrzeit unter Cockpit-Diagnose prüfen";
                 if (clockWritten) requestDaumDiagnostics();
             }

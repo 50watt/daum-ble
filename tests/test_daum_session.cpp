@@ -29,13 +29,14 @@ int main() {
     assert(!daum::packetReady(1,2,50,false));
 
     daum::Profile old{{56,0,175,75,0,1,3,40,150,0,0,0}}, next=old;
-    next.values[3]=76;
+    next.values[7]=41;
     uint8_t b0[19]={0x74,0,0},b1[19]={0x74,0,1};
     auto blocks=[&](const daum::Profile& v){
         std::memcpy(b0+11,v.values,8);
         std::memcpy(b1+3,v.values+8,4);
     };
     daum::ProfileTransaction tx; data.person=1; data.pedalling=false; data.rpm=0;
+    for (unsigned i=0;i<7;++i) { auto changed=old; ++changed.values[i]; assert(!tx.begin(1,old,changed)); }
     assert(tx.begin(1,old,next));
     assert(tx.onRun(data)); blocks(old);
     assert(tx.onBlock(b0,19,0)); b1[3]=0; // physically changed HR limit
@@ -85,4 +86,7 @@ int main() {
     const uint8_t gear[]={0x53,0,12};
     assert(daum::controlAck(gear,3,gear,3));
     assert(!daum::controlAck(gear,3,gear,0));
+    const uint8_t pulse[]={0x52,0,130}, wrong[]={0x52,0,131};
+    assert(daum::controlAck(pulse,3,pulse,3));
+    assert(!daum::controlAck(pulse,3,wrong,3));
 }

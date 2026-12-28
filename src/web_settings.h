@@ -24,51 +24,58 @@ void appendDeviceSettings(String& page, const String& tokenField) {
     page+=F("<h2 class='section'>Personen</h2><section class='card'>"
             "<div class='compactRow'><div><strong id='activePerson'>Person wird gelesen</strong>"
             "<p class='hint' id='personReadState' role='status'>Warte auf Cockpit.</p></div>"
-            "<div><button type='button' class='secondary' id='editActivePerson' disabled>✎ Bearbeiten</button> "
+            "<div><button type='button' class='secondary' id='editActivePerson' disabled>✎ Limits ändern</button> "
             "<button type='button' class='secondary' id='readPerson'>Neu lesen</button></div></div>"
-            "<div class='metrics' id='personSummary'></div><p class='hint' id='personWriteState' role='status'></p><details><summary>Letzter Profil-Schreibversuch (RS232)</summary><pre id='profileTrace' style='white-space:pre-wrap;overflow-wrap:anywhere'>Noch kein Schreibversuch.</pre></details>"
-            "<p class='hint'>Die am Cockpit gewählte Person wird angezeigt. Andere Plätze dort auswählen. Die Namen der Plätze bleiben lokal auf dem Dongle.</p>"
+            "<form id='readPersonForm' hidden>");
+    page+=tokenField;
+    page+=F("</form><div class='metrics' id='personDetails'></div>"
+            "<p class='hint'>Stammdaten und persönliche Drehzahl am Cockpit ändern. Die Limits können experimentell übertragen werden.</p>"
             "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
-            "<details class='settings'><summary>Personenplätze und Namen</summary>");
+            "<h3>Aktuelles Trainingsprogramm und Puls</h3>"
+            "<p>Programm: <strong id='personCurrentProgram'>—</strong></p>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<input type='hidden' name='slot' id='personProgramSlot'>"
+            "<label>Trainingsprogramm<select name='program' required><option value=''>Auswählen</option>");
+    for (unsigned n=0;n<80;++n) {
+        if (!selectableDaumProgram(n)) continue;
+        const auto p=daumProgram(n);
+        page+="<option value='"+String(n)+"'>"+programMark(n)+" · "+p.name+"</option>";
+    }
+    page+=F("</select></label><button name='action' value='person-program' id='personProgramSet' disabled>Programm wechseln</button></form>"
+            "<p class='hint' id='personProgramState'></p><form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<input type='hidden' name='slot' id='personPulseSlot'>"
+            "<label>Ziel-/Limitpuls (bpm)<input type='number' name='pulse' min='80' max='199' required></label>"
+            "<button name='action' value='person-pulse' id='personPulseSet' disabled>Pulswert übertragen</button></form>"
+            "<p class='hint'>Programm und Puls gelten für die aktuelle Cockpit-Sitzung. Keine bestätigte dauerhafte Profiländerung.</p>"
+            "<p class='hint' id='personWriteState' role='status'></p>"
+            "<details><summary>Letzter Profil-Schreibversuch (RS232)</summary><pre id='profileTrace' style='white-space:pre-wrap;overflow-wrap:anywhere'>Noch kein Schreibversuch.</pre></details>"
+            "<details><summary>Letztes Training und Gesamtwerte</summary><p class='hint' id='personUnitState'></p><div class='metrics' id='personHistory'></div></details>"
+            "<details><summary>Technische Rohdaten</summary><div class='metrics' id='personTechnical'></div><pre id='personBytes'>—</pre></details>"
+            "<details class='settings'><summary>Personenplätze und Namen auf dem Dongle</summary>"
+            "<p class='hint'>Andere Personen am Cockpit auswählen. Die Namen bleiben lokal.</p>");
     for (unsigned slot=1;slot<=4;++slot) {
         const String label=personNames[slot-1].length() ? htmlEscape(personNames[slot-1]) : "Person "+String(slot);
-        page+="<div class='compactRow'><span>"+label+" · Platz "+String(slot)+"</span><button type='button' class='secondary' data-edit-person='"+String(slot)+"'>✎ Bearbeiten</button></div>";
-    }
-    page+=F("</details>");
-    for (unsigned slot=1;slot<=4;++slot) {
-        page+="<dialog class='editDialog' id='personDialog"+String(slot)+"'><h2>Person · Platz "+String(slot)+"</h2>";
         page+="<form method='post' action='/control/action'>"+tokenField;
         page+="<input type='hidden' name='slot' value='"+String(slot)+"'>";
-        page+="<label>Name auf dem Dongle<input name='name' maxlength='32' value='"+htmlEscape(personNames[slot-1])+"' placeholder='z. B. Person 1'></label>";
+        page+="<label><span data-person-label='"+String(slot)+"'>"+label+"</span> · Platz "+String(slot)+"<input name='name' maxlength='32' value='"+htmlEscape(personNames[slot-1])+"' placeholder='Person "+String(slot)+"'></label>";
         page+=F("<button class='secondary' name='action' value='profile-name'>Namen speichern</button></form>");
-        page+="<form class='profileForm' data-slot='"+String(slot)+"' method='post' action='/control/action'>"+tokenField;
-        page+=F("<input type='hidden' name='snapshot' value=''>");
-        page+="<input type='hidden' name='slot' value='"+String(slot)+"'>";
-        page+=F("<button type='button' class='secondary' data-read-profile>Gelesene Werte übernehmen</button>"
-                "<p class='hint' role='status' data-profile-state>Nur für die aktuell gelesene Person. Alter: 0 oder 10–99. Leistungslimit: 0 oder 25–800 W. Pulslimit: 0 oder 80–199.</p>");
-        const char* labels[]={"Alter in Jahren","Geschlecht","Körpergröße in cm","Gewicht in kg",
-            "Körperfett in %","Coaching-Leistungsstufe","Trainingstage pro Woche",
-            "Leistungsgrenze in W","Pulsgrenze in bpm","Zeitgrenze (Daum-Wert)",
-            "Distanzgrenze (Daum-Wert)","Kaloriengrenze in kcal"};
-        for (unsigned i=0;i<daum::profileFields;++i) {
-            page+="<label>"+String(labels[i]);
-            if (i==1 || i==5) {
-                page+="<select name='p"+String(i)+"' required><option value=''>Auswählen</option>";
-                const char* genders[]={"Männlich","Weiblich","Unbekannt"};
-                const char* levels[]={"Anfänger","Durchschnittlich","Fortgeschritten","Sehr gut trainiert"};
-                for (unsigned j=0;j<(i==1 ? 3u : 4u);++j)
-                    page+="<option value='"+String(j)+"'>"+String(i==1 ? genders[j] : levels[j])+"</option>";
-                page+="</select>";
-            } else {
-                page+="<input type='number' name='p"+String(i)+"' min='"+String(daum::profileInputMin[i])+
-                    "' max='"+String(daum::profileInputMax[i])+"' step='"+String(i==3 || i==4 ? "0.5" : i==7 ? "5" : "1")+"' required>";
-            }
-            page+="</label>";
-        }
-        page+=F("<button name='action' value='profile-apply' disabled>Am Daum speichern</button>"
-                "<button type='button' class='secondary' data-close>Schließen</button></form></dialog>");
     }
-    page+=F("</section>");
+    page+=F("</details><dialog class='editDialog' id='personLimitsDialog'><h2>Trainingslimits</h2>"
+            "<form class='profileForm' id='personLimitsForm' method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<input type='hidden' name='snapshot' value=''><input type='hidden' name='slot' value=''>"
+            "<button type='button' class='secondary' data-read-profile>Gelesene Werte übernehmen</button>"
+            "<p class='hint' role='status' data-profile-state>0 bedeutet kein Limit. Die Übernahme am Cockpit muss geprüft werden.</p>");
+    const char* labels[]={"Leistungsgrenze in W","Pulsgrenze in bpm","Zeitgrenze (Daum-Wert)",
+        "Distanzgrenze (Daum-Wert)","Kaloriengrenze in kcal"};
+    for (unsigned i=7;i<daum::profileFields;++i) {
+        page+="<label>"+String(labels[i-7])+"<input type='number' name='p"+String(i)+"' min='"+String(daum::profileInputMin[i])+
+            "' max='"+String(daum::profileInputMax[i])+"' step='"+String(i==7 ? "5" : "1")+"' required></label>";
+    }
+    page+=F("<button name='action' value='profile-apply' disabled>Limits übertragen</button>"
+            "<button type='button' class='secondary' data-close>Schließen</button></form></dialog></section>");
 }
 bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
                       unsigned& hour,unsigned& minute,unsigned& second) {
@@ -84,28 +91,16 @@ bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
     second=t.length()==8 ? t.substring(6,8).toInt() : 0;
     return daum::validDate(year,month,day) && daum::validTime(hour,minute,second);
 }
-// Set_Person uses encoded half-kg weight, half-percent body fat and five-watt limits.
-bool parseProfileForm(daum::Profile& profile) {
-    for (unsigned i=0;i<daum::profileFields;++i) {
+// Preserve the seven read-only bytes from the verified cockpit snapshot.
+bool parseLimitForm(daum::Profile& profile) {
+    memcpy(profile.values,webPersonData()+8,daum::profileFields);
+    for (unsigned i=7;i<daum::profileFields;++i) {
         const String key="p"+String(i);
         unsigned value=0;
-        if (i==3 || i==4) {
-            if (!portalWeb.hasArg(key)) return false;
-            const String text=portalWeb.arg(key);
-            unsigned halfUnits=0;
-            if (!daum::parseHalfUnits(text.c_str(),halfUnits)) return false;
-            if (i==3) {
-                if (!daum::encodeWeightHalfKg(halfUnits,value)) return false;
-            } else {
-                if (halfUnits>daum::maxFatHalfPercent) return false;
-                value=halfUnits;
-            }
-        } else {
-            if (!parseUnsignedArg(key.c_str(),value,i==7 ? daum::maxPowerW : 255)) return false;
-            if (i==7) {
-                if (value%daum::powerStepW) return false;
-                value/=daum::powerStepW;
-            }
+        if (!parseUnsignedArg(key.c_str(),value,i==7 ? daum::maxPowerW : 255)) return false;
+        if (i==7) {
+            if (value%daum::powerStepW) return false;
+            value/=daum::powerStepW;
         }
         profile.values[i]=uint8_t(value);
     }
@@ -158,9 +153,16 @@ bool settingsAction(const String& action) {
     if (!parseUnsignedArg("slot",slot,4) || slot<1)
         return action=="profile-apply" ? rejectProfile("Ungültige Personennummer.") : false;
     if (action=="profile-name") return portalWeb.hasArg("name") && savePersonName(slot,portalWeb.arg("name"));
-    if (action=="profile-save") {
-        daum::Profile profile{};
-        return parseProfileForm(profile) && savePersonProfile(slot,profile);
+    if (action=="person-program" || action=="person-pulse") {
+        const auto live=webLiveStatus();
+        if (!live.fresh || live.run.person!=slot || !canSetPersonControl()) return false;
+        unsigned value=0;
+        if (action=="person-program") {
+            if (!parseUnsignedArg("program",value,79) || !queuePersonProgram(slot,value)) return false;
+            personControlState="";
+            return true;
+        }
+        return parseUnsignedArg("pulse",value,daum::maxPulseBpm) && queuePersonPulse(slot,value);
     }
     if (action=="profile-apply") {
         const auto live=webLiveStatus();
@@ -171,7 +173,7 @@ bool settingsAction(const String& action) {
             return rejectProfile("Personendaten fehlen oder sind abgelaufen. Neu lesen.");
         if (!portalWeb.hasArg("snapshot") || portalWeb.arg("snapshot")!=diagnosticHex(webPersonData()+8,12))
             return rejectProfile("Personendaten haben sich seit dem Öffnen geändert. Neu lesen.");
-        if (!parseProfileForm(profile))
+        if (!parseLimitForm(profile))
             return rejectProfile("Formularwerte sind ungültig. Eingabebereiche prüfen.");
         const char* reason=profileWriteBlockReason();
         if (*reason) return rejectProfile(reason);
@@ -179,9 +181,6 @@ bool settingsAction(const String& action) {
         profileActionError="";
         return true;
     }
-    // Set_Person overwrites all profile fields. Switching a different slot
-    // using a saved (possibly outdated) snapshot is intentionally unavailable.
-    if (action=="person-select") return false;
     return false;
 }
 

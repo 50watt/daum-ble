@@ -1,9 +1,8 @@
 #pragma once
-// Local labels and explicitly entered Set_Person parameters. The cockpit
+// Local labels only. The cockpit
 // protocol has no name field. Included within the portal namespace.
 String personNames[4];
-daum::Profile personProfiles[4]{};
-bool personProfileValid[4]{}, profilesLoaded=false;
+bool profilesLoaded=false;
 void loadProfiles() {
     if (profilesLoaded) return;
     profilesLoaded=true;
@@ -12,12 +11,7 @@ void loadProfiles() {
     for (unsigned i=0;i<4;++i) {
         const String suffix=String(i+1);
         personNames[i]=prefs.getString(("name"+suffix).c_str(),"");
-        daum::Profile p{};
-        const String key="profile"+suffix;
-        if (prefs.getBytesLength(key.c_str())==sizeof(p) &&
-            prefs.getBytes(key.c_str(),&p,sizeof(p))==sizeof(p) && daum::validProfile(p)) {
-            personProfiles[i]=p; personProfileValid[i]=true;
-        }
+
     }
     prefs.end();
 }
@@ -33,17 +27,6 @@ bool savePersonName(unsigned slot, const String& name) {
         (!prefs.isKey(key.c_str()) || prefs.remove(key.c_str()));
     prefs.end();
     if (ok) personNames[slot-1]=name;
-    return ok;
-}
-bool savePersonProfile(unsigned slot, const daum::Profile& profile) {
-    if (slot<1 || slot>4 || !daum::validProfile(profile)) return false;
-    loadProfiles();
-    Preferences prefs;
-    if (!prefs.begin("daum-profiles",false)) return false;
-    const String key="profile"+String(slot);
-    const bool ok=prefs.putBytes(key.c_str(),&profile,sizeof(profile))==sizeof(profile);
-    prefs.end();
-    if (ok) { personProfiles[slot-1]=profile; personProfileValid[slot-1]=true; }
     return ok;
 }
 String htmlEscape(const String& input) {

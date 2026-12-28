@@ -87,13 +87,6 @@ void configPage() {
     page+=tokenField;
     page+=F("<label><input type='checkbox' name='confirm' value='yes' required> Cockpit neu gestartet und geprüft</label>"
             "<button name='action' value='native-reset' id='nativeReset' disabled>FTMS-Sperre aufheben</button></form></details></details>"
-            "<details><summary>Details der gewählten Person</summary>"
-            "<p class='hint'>Personenprofil und letzte Trainingswerte. Einige Einheiten sind vorläufig.</p><button type='button' class='secondary' data-help='profile'>Details zu den Werten</button>"
-            " <form id='readPersonForm' method='post' action='/control/action'>");
-    page+=tokenField;
-    page+=F("<button name='action' value='person-data'>Personendaten lesen</button></form>"
-            "<p class='hint' id='personUnitState'></p><h3>Person und Training</h3><button type='button' class='secondary' data-help='program'>Programmkennzeichen erklärt</button><div class='metrics' id='personDetails'></div><h3>Letztes Training und Gesamtwerte</h3><div class='metrics' id='personHistory'></div><details><summary>Technische Rohdaten</summary>"
-            "<div class='metrics' id='personTechnical'></div><p class='hint'>Für die Prüfung der Schnittstelle.</p><pre id='personBytes'>—</pre></details></details>"
             "<details><summary>Personendaten als Rohblock</summary>"
             "<p class='hint'>Jeweils einen 16-Byte-Block der aktuell gewählten Person lesen. Die Feldaufteilung ist noch nicht am 8008 verifiziert.</p>"
             "<form method='post' action='/control/action'>");
@@ -174,6 +167,14 @@ async function refreshBle(){
   renderUpdate(data.update);
   if(el('deviceName')) el('deviceName').textContent=data.deviceName || '—';
   el('settingState').textContent=data.settingState;
+  el('personCurrentProgram').textContent=data.programMark+' · '+data.programName;
+  el('personProgramState').textContent=[data.programState,data.personControlState].filter(Boolean).join(' · ');
+  const person=Number(data.run?.person);
+  if(el('personProgramSlot').value!==String(person)){
+   el('personProgramSet').form?.reset(); el('personPulseSet').form?.reset();
+  }
+  for(const id of ['personProgramSlot','personPulseSlot'])el(id).value=String(person);
+  for(const id of ['personProgramSet','personPulseSet'])el(id).disabled=!data.canSetPersonControl||person<1||person>4;
   if(el('personWriteState')) el('personWriteState').textContent=data.profileWriteState;
   el('cockpitReset').disabled=requestingReset||restartingDongle||uploading||!data.canResetCockpit;
   el('dongleRestart').disabled=requestingReset||restartingDongle||uploading||!data.canRestartDongle;
@@ -283,6 +284,7 @@ function decodePersonFields(bytes,program){
   ['Pulsgrenze',limit(p[8],'bpm')],['Zeitgrenze',p[9] ? p[9]+' (Daum-Wert)' : 'Kein Limit'],
   ['Distanzgrenze',p[10] ? p[10]+' (Daum-Wert)' : 'Kein Limit'],['Kaloriengrenze',limit(p[11],'kcal')],
   ['Cardio-Zielpuls',bytes[6] ? personQuantity(bytes[6],'bpm') : 'Nicht gesetzt'],
+  ['Persönliche Drehzahl',bytes[7] ? personQuantity(bytes[7],'U/min') : 'Nicht gesetzt'],
   ['Letzter Geschwindigkeitsmittelwert',personQuantity(f32(22)/10,'km/h')],
   ['Letzte Höchstgeschwindigkeit',personQuantity(f32(26),'km/h')],
   ['Letzte Zeit (angenommen)',personDuration(u16(30)*10)],['Letzte Distanz',personQuantity(f32(32)/1000,'km')],
@@ -308,7 +310,7 @@ function personUnitCheck(bytes){
 function decodePersonTechnical(bytes){
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  return [['Status',bytes[0]],['Therapiecode',bytes[2]],['Programmschritt',v.getUint16(4,true)],
-  ['Persönliche Drehzahl',bytes[7]],['Auszeichnungscode',bytes[20]],
+  ['Auszeichnungscode',bytes[20]],
   ['Letzte Durchschnittsleistung (Daum-Wert)',bytes[37]],['Fitnessnote (Daum-Wert)',bytes[50]],
   ['Gesamtzeit (Daum-Wert)',v.getUint16(52,true)],['Maximalleistung (Daum-Wert)',bytes[67]],
   ['Coaching-Startwoche (Daum-Wert)',v.getUint16(68,true)],['Coaching-Woche (Daum-Wert)',v.getUint16(70,true)],
@@ -320,7 +322,7 @@ function decodePersonTechnical(bytes){
 }
 // END person layout
 const helpTopics={
- profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in 0,5-kg-Schritten, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Das Profil wird bei Übertragung vollständig geschrieben.'],
+ profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in 0,5-kg-Schritten, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Beim Übertragen der Limits bleiben die sieben Stammdatenbytes unverändert. Eine dauerhafte Speicherung ist nicht bestätigt. Die persönliche Drehzahl wird nur gelesen.'],
  program:['Programmkennzeichen','Die Cockpit-Anzeige verwendet Kennzeichen wie C für Cardio, A für RPM und L für Steigung. Mehrere Programme können dasselbe Kennzeichen haben. Die RS232-Nummer identifiziert das Programm eindeutig. Die Anleitung beschreibt die Programmauswahl auf den Seiten 24–26.']
 };
 document.addEventListener('click',event=>{
@@ -347,14 +349,14 @@ async function requestRead(action){
   return false;
  }finally{readPending=false;}
 }
-el('readPersonForm').addEventListener('submit',async event=>{
- event.preventDefault();
- await requestRead('person-read');
- await refreshDiagnostics();
-});
 el('editActivePerson').addEventListener('click',()=>{
- const button=document.querySelector('[data-edit-person="'+currentPerson+'"]');
- if(button) button.click();
+ const form=el('personLimitsForm');
+ if(profilePosting||profileSubmitForm)return;
+ form.dataset.slot=String(currentPerson);
+ form.elements.namedItem('slot').value=String(currentPerson);
+ form.elements.namedItem('snapshot').value='';
+ el('personLimitsDialog').showModal();
+ form.querySelector('[data-read-profile]').click();
 });
 el('readPerson').addEventListener('click',async()=>{
  el('personReadState').textContent='Personendaten werden gelesen …';
@@ -364,16 +366,7 @@ el('readPerson').addEventListener('click',async()=>{
 document.addEventListener('click',event=>{
  const close=event.target.closest('[data-close]');
  if(close) close.closest('dialog').close();
- const edit=event.target.closest('[data-edit-person]');
- if(edit){
-  const slot=Number(edit.dataset.editPerson);
-  el('personDialog'+slot).showModal();
-  const dialog=el('personDialog'+slot), matching=lastDiagnostic && lastDiagnostic.person===slot && lastDiagnostic.personMask===63;
-  dialog.querySelector('.profileForm').hidden=!matching;
-  if(matching) dialog.querySelector('[data-read-profile]').click();
-  else dialog.querySelector('[data-profile-state]').textContent=
-   'Diese Person zuerst am Cockpit auswählen und die Daten lesen.';
- }
+
 });
 el('editClock').addEventListener('click',()=>{
  const d=lastDiagnostic;
@@ -395,18 +388,9 @@ function renderPerson(d){
  currentPerson=d.person;
  const slot=Number(d.person);
  el('activePerson').textContent=d.person===null?'Keine Cockpit-Verbindung':
-  slot===0?'Gast':(document.querySelector('[data-edit-person="'+slot+'"]')?.parentElement.querySelector('span').textContent.split(' · Platz ')[0] || 'Person '+slot);
- el('editActivePerson').disabled=!!d.busy || !(slot>=1 && slot<=4 && d.personMask===63);
- const summary=el('personSummary'); summary.replaceChildren();
+  slot===0?'Gast':(document.querySelector('[data-person-label="'+slot+'"]')?.textContent || 'Person '+slot);
+ el('editActivePerson').disabled=!!d.busy || !!d.profileWriteReason || !(slot>=1 && slot<=4 && d.personMask===63);
  if(d.personData && d.personMask===63){
-  const bytes=Uint8Array.from(d.personData.split(' ').map(x=>parseInt(x,16)));
-  const fields=decodePersonFields(bytes,d.personProgram);
-  for(const [label,value] of fields.slice(0,7)){
-   const card=document.createElement('div'); card.className='card metric';
-   const title=document.createElement('div'); title.className='label'; title.textContent=label;
-   const val=document.createElement('div'); val.className='value'; val.textContent=value;
-   card.append(title,val); summary.append(card);
-  }
   el('personReadState').textContent='Profil von Platz '+slot+' aus dem Cockpit gelesen.';
  }else el('personReadState').textContent=d.busy?'Cockpit-Daten werden gelesen …':
   d.readReason || (lastAutoPerson===slot?'Unvollständige Cockpit-Antwort. Erneut lesen.':'Personendaten noch nicht gelesen.');
@@ -467,11 +451,10 @@ for(const form of document.querySelectorAll('.profileForm')){
     throw Error('Bitte zuerst die passende Person auswählen und ihre Daten lesen.');
    const bytes=Uint8Array.from(d.personData.split(' ').map(x=>parseInt(x,16)));
    const values=decodePersonProfile(bytes);
-   values[3]=decodePersonWeightKg(values[3]); values[4]/=2; values[7]*=5;
-   if(!Number.isFinite(values[3])) throw Error('Ungültiger Gewichts-Rohwert.');
-   for(let i=0;i<values.length;i++) form.elements.namedItem('p'+i).value=String(values[i]);
+   values[7]*=5;
+   for(let i=7;i<values.length;i++) form.elements.namedItem('p'+i).value=String(values[i]);
    form.elements.namedItem('snapshot').value=Array.from(bytes.slice(8,20),b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
-   state.textContent='Gelesene Werte übernommen. Änderungen prüfen und bewusst übertragen.';
+   state.textContent='Gelesene Limits übernommen. Änderungen prüfen und bewusst übertragen.';
    submit.disabled=false;
   }catch(e){state.textContent=e.message || 'Personendaten nicht verfügbar.';}
  });
@@ -550,7 +533,7 @@ async function refreshDiagnostics(){
     const val=document.createElement('div'); val.className='value'; val.textContent=value??'—';
     card.append(title,val); container.append(card);
    }
-   fields.forEach(([label,value],i)=>addCard(i<13?details:history,label,value));
+   fields.forEach(([label,value],i)=>addCard(i<15?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
  }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}

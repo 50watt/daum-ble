@@ -10,7 +10,7 @@ inline bool controlAck(const uint8_t* sent, size_t sentSize,
     if (!sent || !reply || sentSize<2 || size<2 || reply[0]!=sent[0]) return false;
     if (sent[0]==0x21 || sent[0]==0x22)
         return sentSize==2 && size==3 && reply[1]==sent[1] && reply[2]==0;
-    if (sent[0]==0x51 || sent[0]==0x53)
+    if (sent[0]==0x51 || sent[0]==0x52 || sent[0]==0x53)
         return sentSize==3 && size==3 && reply[1]==sent[1] && reply[2]==sent[2];
     return false;
 }

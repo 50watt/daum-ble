@@ -45,7 +45,8 @@ struct ProfileTransaction {
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
     bool begin(uint8_t id,const Profile& old,const Profile& next) {
-        if (busy() || id<1 || id>maxPerson || !validProfile(next)) return false;
+        if (busy() || id<1 || id>maxPerson || !validProfile(next) ||
+            std::memcmp(old.values,next.values,7)!=0) return false;
         slot=id; expected=old; desired=next; observed={}; phase=ProfilePhase::BeforeRun;
         return true;
     }

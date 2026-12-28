@@ -11,7 +11,7 @@ size_t expectedReplyLength() {
         case Request::Setting: {
             const uint8_t op=settingFrames[settingIndex][0];
             return profileTx.busy() ? 16 : daum::nativeSetting(op) ? daum::nativeReplyLength(op) :
-                   op==0x53 ? 3 : 2;
+                   (op==0x52 || op==0x53) ? 3 : 2;
         }
         case Request::Diagnostic:
             switch (diagnosticOp) {
@@ -99,9 +99,13 @@ void serviceDaum() {
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
     if (profileTx.busy()) { serviceProfile(); return; }
     if (settingCount) {
+        const bool pulse=settingFrames[settingIndex][0]==0x52;
         if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || owner>=0 ||
-            diagnosticBusy || (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram) ||
+            diagnosticBusy || (pulse && (otaUpdating || webUpdatePrepared() || dongleRestartPending ||
+                latest.person!=pulsePerson || latest.program!=pulseProgram || settingFrames[settingIndex][1]!=address)) ||
+            (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram) ||
             (nativeSettingQueued() && (latest.program!=0 || settingFrames[settingIndex][1]!=address))) {
+            if (pulse) personControlState="Zustand geändert, Pulsübertragung abgebrochen";
             if (cockpitResetQueued()) cockpitResetState="Zustand geändert, Cockpit-Neustart abgebrochen";
             if (nativeSettingQueued()) nativeState="Zustand geändert, Vorgang abgebrochen";
             settingCount=0; settingIndex=0;
@@ -146,11 +150,17 @@ void serviceDaum() {
             nativeState="Warte auf Cockpit";
             Serial.print("TX native setting "); printHex(settingFrames[settingIndex],settingSizes[settingIndex]);
         }
+        if (pulse && !pulseRunRequested) {
+            pulseRunRequested=true;
+            sendRequest(Request::Run); return;
+        }
         writeSetting(); settingState="Warte auf Cockpit"; return;
     }
     if (queuedProgram>=0) {
         const int target=queuedProgram; queuedProgram=-1;
-        if (!writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
+        const uint8_t person=queuedProgramPerson; queuedProgramPerson=0;
+        if ((person && (latest.person!=person || otaUpdating || webUpdatePrepared() || dongleRestartPending)) ||
+            !writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
                                   owner>=0,simulation,false)) {
             programState="Abgelehnt, Zustand geaendert";
         } else {

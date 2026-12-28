@@ -104,6 +104,7 @@ char command[160];
 size_t commandLength = 0;
 bool commandOverflow = false;
 int queuedProgram=-1, requestedProgram=-1;
+uint8_t queuedProgramPerson=0;
 uint32_t programConfirmSince=0;
 const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
@@ -186,7 +187,9 @@ bool webNativeZeroAnswered() { return nativeZeroAnswered; }
 const char* webNativeState() { return nativeState; }
 const char* webNativeReply() { return nativeReply; }
 int expectedGear=-1;
-uint8_t gearProgram=0;
+uint8_t gearProgram=0, pulsePerson=0, pulseProgram=0;
+bool pulseRunRequested=false;
+const char* personControlState="";
 uint32_t gearConfirmAt=0;
 
 bool freshRunData() {
@@ -272,6 +275,7 @@ bool queueProgram(unsigned program) {
                     queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
     if (!writeCapable() || !selectableDaumProgram(program) ||
         !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
+    queuedProgramPerson=0;
     queuedProgram=static_cast<int>(program);
     // An explicit program change takes priority over an idle FTMS owner.
     // The client must request control again after returning to manual mode.
@@ -287,6 +291,24 @@ bool canWriteSettings() {
     return writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
+}
+bool canSetPersonControl() {
+    return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && canWriteSettings() &&
+           latest.person>=1 && latest.person<=daum::maxPerson;
+}
+bool queuePersonProgram(unsigned slot,unsigned program) {
+    if (!canSetPersonControl() || slot!=latest.person || !queueProgram(program)) return false;
+    queuedProgramPerson=uint8_t(slot);
+    personControlState="";
+    return true;
+}
+bool queuePersonPulse(unsigned slot,unsigned pulse) {
+    if (!canSetPersonControl() || slot!=latest.person || pulse<daum::minPulseLimit || pulse>daum::maxPulseBpm) return false;
+    pulsePerson=latest.person; pulseProgram=latest.program; pulseRunRequested=false;
+    settingFrames[0][0]=0x52; settingFrames[0][1]=address; settingFrames[0][2]=uint8_t(pulse);
+    settingSizes[0]=3; settingIndex=0; settingCount=1;
+    personControlState=settingState="Pulswert vorgemerkt";
+    return true;
 }
 const char* cockpitResetReason() {
     if (otaUpdating || webUpdatePrepared() || dongleRestartPending) return "Firmware-Update oder Neustart läuft.";

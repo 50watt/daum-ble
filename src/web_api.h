@@ -23,6 +23,8 @@ void liveStatusApi() {
                     personNames[live.run.person-1] : String(""));
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
     body+=F(",\"profileWriteState\":"); body+=jsonString(profileWriteState);
+    body+=F(",\"canSetPersonControl\":"); body+=canSetPersonControl() ? "true" : "false";
+    body+=F(",\"personControlState\":"); body+=jsonString(personControlState);
     body+=F(",\"cockpitResetState\":"); body+=jsonString(cockpitResetState);
     body+=F(",\"canResetCockpit\":"); body+=canResetCockpit() ? "true" : "false";
     body+=F(",\"canRestartDongle\":"); body+=canRestartDongle() ? "true" : "false";
@@ -115,7 +117,7 @@ void liveStatusApi() {
     body+="}";
     body+=F(",\"firmware\":{\"version\":\""); body+=kFirmwareVersion;
     body+=F("\",\"build\":\""); body+=kFirmwareBuild; body+=F("\"}}");
-    portalWeb.send(200,"application/json",body);
+    portalWeb.send(200,"application/json; charset=utf-8",body);
 }
 
 // Read-only LAN boot probe: intentionally works after the RAM login session is lost.
@@ -128,7 +130,7 @@ void updateHealthApi() {
     body+=jsonString(bootId);
     body+="}";
     portalWeb.sendHeader("Cache-Control","no-store");
-    portalWeb.send(200,"application/json",body);
+    portalWeb.send(200,"application/json; charset=utf-8",body);
 }
 bool webUploadAuthorized() {
     return webLanLocal() && webPassword.length()>=8 && webSessionAuthorized() &&
@@ -306,7 +308,7 @@ void diagnosticsApi() {
     }
     body+=F("]}");
     portalWeb.sendHeader("Cache-Control","no-store");
-    portalWeb.send(200,"application/json",body);
+    portalWeb.send(200,"application/json; charset=utf-8",body);
 }
 
 
