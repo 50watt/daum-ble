@@ -97,20 +97,19 @@ void configPage() {
             "<label>Blocknummer<input type='number' name='block' min='0' max='15' value='0' required></label>"
             "<button name='action' value='person-block'>Block lesen</button></form>"
             "<pre id='personRaw'>—</pre></details></section>");
-    page+=F("<h2 class='section'>Einstellungen</h2><details class='card'><summary>Web-Passwort ändern</summary>"
+    page+=F("<h2 class='section'>Einstellungen</h2><details class='card' id='webPasswordChange'><summary>Web-Passwort ändern</summary>"
             "<form method='post' action='/control/password'>");
     page+=tokenField;
-    page+=F("<label>Neues Passwort<input type='password' name='password' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
-            "<label>Wiederholen<input type='password' name='confirmation' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
-            "<button>Passwort ändern</button></form></details>"
+    page+=F("<div id='webPasswordFields'></div>"
+            "<button id='webPasswordSubmit' disabled>Passwort ändern</button></form></details>"
             "<details class='card settings' id='wifiChange'><summary>WLAN ändern</summary>"
             "<p class='hint'>Aktuelles WLAN: <strong id='wifiCurrent'>—</strong></p>"
-            "<form id='wifiChangeForm' method='post' action='/control/wifi/save'>");
+            "<form id='wifiChangeForm' method='post' action='/control/wifi/save' autocomplete='off'>");
     page+=tokenField;
     page+=F(R"HTML(<label>WLAN auswählen<select id="wifiNetwork" required><option value="">Wird gesucht …</option></select></label>
 <button type="button" class="secondary" id="wifiRescan">WLANs erneut suchen</button>
 <label id="wifiManualLabel" hidden>WLAN-Name<input id="wifiManual" maxlength="32" autocomplete="off" disabled></label>
-<label>WLAN-Passwort<input type="password" id="wifiPassword" name="wifi" minlength="8" maxlength="63" autocomplete="new-password" required></label>
+<div id="wifiPasswordFields"></div>
 <button id="wifiChangeSubmit" disabled>Verbinden</button></form>
 <p class="hint" id="wifiChangeState" role="status">Die bisherige Verbindung bleibt bei fehlgeschlagenem Wechsel erhalten.</p></details>
 <details class="card settings"><summary>Setup-Hotspot (Wiederherstellung)</summary>)HTML");
@@ -167,12 +166,27 @@ let availableUpdateVersion=null,updateReloading=false,updateUncertain=false;
 let wifiNetworks=[], wifiScanning=false, wifiChanging=false, wifiAccepted=false;
 const wifiForm=el('wifiChangeForm'), wifiNet=el('wifiNetwork');
 const wifiToken=()=>wifiForm.querySelector('[name=token]').value;
+// Keep credential inputs out of the live DOM until the user opens a dialog.
+// Only static markup is inserted; no user-controlled HTML or credentials.
+function syncPasswordFields(){
+ const webOpen=el('webPasswordChange').open, wifiOpen=el('wifiChange').open;
+ const webFields=el('webPasswordFields'), wifiFields=el('wifiPasswordFields');
+ if(webOpen){
+  if(!webFields.firstElementChild) webFields.innerHTML='<label>Neues Passwort<input type="password" name="password" minlength="8" maxlength="64" autocomplete="new-password" required></label><label>Wiederholen<input type="password" name="confirmation" minlength="8" maxlength="64" autocomplete="new-password" required></label>';
+ }else webFields.replaceChildren();
+ el('webPasswordSubmit').disabled=!webOpen;
+ if(wifiOpen){
+  if(!wifiFields.firstElementChild) wifiFields.innerHTML='<label>WLAN-Passwort<input type="password" id="wifiPassword" name="wifi" minlength="8" maxlength="63" autocomplete="off" required></label>';
+ }else wifiFields.replaceChildren();
+}
+el('webPasswordChange').addEventListener('toggle',syncPasswordFields);
+syncPasswordFields();
 function wifiManualToggle(){
  const manual=wifiNet.value==='manual';
  el('wifiManualLabel').hidden=!manual;
  el('wifiManual').disabled=!manual;
  el('wifiManual').required=manual;
- el('wifiChangeSubmit').disabled=wifiScanning||wifiChanging||!wifiNet.value;
+ el('wifiChangeSubmit').disabled=wifiScanning||wifiChanging||!wifiNet.value||!el('wifiChange').open;
 }
 function wifiOptions(networks){
  const previous=wifiNet.value==='manual'?'manual':(wifiNet.value?wifiNetworks[Number(wifiNet.value)]:undefined);
@@ -209,22 +223,23 @@ async function scanWifi(){
  }catch(e){wifiOptions([]);wifiNet.value='manual';el('wifiChangeState').textContent=e.message||'WLAN-Suche fehlgeschlagen.';}
  finally{wifiScanning=false;el('wifiRescan').disabled=wifiChanging;wifiManualToggle();}
 }
-el('wifiChange').addEventListener('toggle',()=>{if(el('wifiChange').open)scanWifi();});
+el('wifiChange').addEventListener('toggle',()=>{syncPasswordFields();wifiManualToggle();if(el('wifiChange').open)scanWifi();});
 el('wifiRescan').addEventListener('click',scanWifi);
 wifiNet.addEventListener('change',wifiManualToggle);
 wifiForm.addEventListener('submit',async event=>{
  event.preventDefault();
- if(wifiScanning||wifiChanging||!wifiNet.value||uploading)return;
+ const password=el('wifiPassword');
+ if(wifiScanning||wifiChanging||!wifiNet.value||uploading||!el('wifiChange').open||!password)return;
  const ssid=wifiNet.value==='manual'?el('wifiManual').value:wifiNetworks[Number(wifiNet.value)];
  if(!ssid)return;
  if(!confirm('WLAN wechseln? Die Webverbindung wird kurz getrennt. Bei einem Fehler verbindet sich der Dongle wieder mit dem bisherigen WLAN.'))return;
  wifiChanging=true;wifiAccepted=false;wifiManualToggle();el('wifiRescan').disabled=true;
- const body=new URLSearchParams({token:wifiToken(),ssid,wifi:el('wifiPassword').value});
+ const body=new URLSearchParams({token:wifiToken(),ssid,wifi:password.value});
  try{
   const r=await fetch('/control/wifi/save',{method:'POST',body,cache:'no-store'});
   if(r.status===401){location.assign('/login');return;}
   if(r.status!==202)throw Error(await r.text());
-  wifiAccepted=true;el('wifiPassword').value='';
+  wifiAccepted=true;password.value='';
   el('wifiChangeState').textContent='Wechsel angefordert. Falls sich die IP ändert, die neue Adresse im Router (DHCP) suchen. Bei einem Fehler verbindet sich der Dongle nach etwa 40 Sekunden wieder mit dem alten WLAN.';
  }catch(e){wifiChanging=false;el('wifiRescan').disabled=false;wifiManualToggle();el('wifiChangeState').textContent=e.message||'WLAN-Wechsel nicht bestätigt. Verbindung prüfen.';}
 });
