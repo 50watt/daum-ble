@@ -6,6 +6,14 @@ void controlAction() {
         portalWeb.send(403,"text/plain","Forbidden"); return;
     }
     const String action=portalWeb.arg("action");
+    if (action=="cockpit-reset" || action=="dongle-restart") {
+        const bool ok=portalWeb.arg("confirm")=="yes" &&
+            (action=="cockpit-reset" ? queueCockpitReset() : requestDongleRestart());
+        portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
+            "Neustart angefordert." :
+            "Neustart nicht möglich. Training beenden, Steuerung freigeben und laufende Vorgänge abwarten.");
+        return;
+    }
     if (action=="person-read" || action=="diagnostics-read") {
         const bool ok=action=="person-read" ? requestDaumPersonData() : requestDaumDiagnostics();
         if (!ok) {

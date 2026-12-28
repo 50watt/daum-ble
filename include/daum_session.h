@@ -40,7 +40,7 @@ enum class ProfilePhase : uint8_t {
 };
 struct ProfileTransaction {
     ProfilePhase phase=ProfilePhase::Idle;
-    uint8_t slot=0;
+    uint8_t slot=0, readbackRetries=0;
     Profile expected{}, desired{}, observed{};
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
@@ -56,7 +56,11 @@ struct ProfileTransaction {
             case ProfilePhase::BeforeRun: phase=ProfilePhase::Before0; return true;
             case ProfilePhase::WriteRun: phase=ProfilePhase::Write; return true;
             case ProfilePhase::AfterRun: phase=ProfilePhase::After0; observed={}; return true;
-            case ProfilePhase::FinalRun: return profileSame(desired,observed);
+            case ProfilePhase::FinalRun:
+                if (profileSame(desired,observed)) return true;
+                // Re-read once; never repeat a profile write automatically.
+                if (readbackRetries++==0) { phase=ProfilePhase::AfterRun; return true; }
+                return false;
             default: return false;
         }
     }

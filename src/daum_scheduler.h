@@ -54,7 +54,7 @@ void serviceProfile() {
             const size_t n=daum::personCommand(settingFrames[0],address,profileTx.slot,profileTx.desired);
             if (!n) { cancelProfile("Ungültiges Profil"); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
-            settingState="Profil wird übertragen";
+            profileWriteState=settingState="Profil wird übertragen";
             profileReadbackPending=true; profileReadbackSlot=profileTx.slot;
             writeSetting();
             break;
@@ -99,10 +99,25 @@ void serviceDaum() {
         if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || owner>=0 ||
             diagnosticBusy || (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram) ||
             (nativeSettingQueued() && (latest.program!=0 || settingFrames[settingIndex][1]!=address))) {
+            if (cockpitResetQueued()) cockpitResetState="Zustand geändert, Cockpit-Neustart abgebrochen";
             if (nativeSettingQueued()) nativeState="Zustand geändert, Vorgang abgebrochen";
             settingCount=0; settingIndex=0;
             memset(settingFrames,0,sizeof(settingFrames));
             settingState="Zustand geändert, Vorgang abgebrochen"; return;
+        }
+        if (cockpitResetQueued()) {
+            if (otaUpdating || webUpdatePrepared() || dongleRestartPending ||
+                settingFrames[settingIndex][1]!=address) {
+                settingCount=0; settingIndex=0;
+                cockpitResetState="Cockpit-Neustart abgebrochen";
+                return;
+            }
+            if (!cockpitResetRunRequested) {
+                cockpitResetRunRequested=true;
+                cockpitResetState="Prüfe Stillstand vor Cockpit-Neustart";
+                sendRequest(Request::Run); return;
+            }
+            cockpitResetState="Cockpit-Neustart gesendet, warte auf Quittierung";
         }
         if (nativeSettingQueued()) {
             if (!nativeRunRequested) {

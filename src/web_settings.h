@@ -26,7 +26,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             "<p class='hint' id='personReadState' role='status'>Warte auf Cockpit.</p></div>"
             "<div><button type='button' class='secondary' id='editActivePerson' disabled>✎ Bearbeiten</button> "
             "<button type='button' class='secondary' id='readPerson'>Neu lesen</button></div></div>"
-            "<div class='metrics' id='personSummary'></div>"
+            "<div class='metrics' id='personSummary'></div><p class='hint' id='personWriteState' role='status'></p>"
             "<p class='hint'>Die am Cockpit gewählte Person wird angezeigt. Andere Plätze dort auswählen. Die Namen der Plätze bleiben lokal auf dem Dongle.</p>"
             "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
             "<details class='settings'><summary>Personenplätze und Namen</summary>");
@@ -65,7 +65,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             }
             page+="</label>";
         }
-        page+=F("<button name='action' value='profile-apply' disabled>Am Daum übertragen</button>"
+        page+=F("<button name='action' value='profile-apply' disabled>Am Daum speichern</button>"
                 "<button type='button' class='secondary' data-close>Schließen</button></form></dialog>");
     }
     page+=F("</section>");

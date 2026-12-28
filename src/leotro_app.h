@@ -109,10 +109,15 @@ const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
+const char* profileWriteState="";
 // Persist the slope interlock before transmission so a dongle reboot cannot
 // silently re-enable bridge-driven Watt control after an ambiguous native write.
 bool nativeSlopeBlocked=false;
-bool nativeRunRequested=false;
+bool nativeRunRequested=false, cockpitResetRunRequested=false;
+bool cockpitResetReconnect=false, cockpitResetConfirmed=false;
+const char* cockpitResetState="";
+bool dongleRestartPending=false;
+uint32_t dongleRestartAt=0;
 bool nativeZeroAnswered=false;
 const char* nativeState="Noch kein nativer Befehl gesendet";
 char nativeReply[3*6+1]="";
@@ -135,6 +140,9 @@ void loadNativeSlopeBlock() {
     prefs.end();
     if (nativeSlopeBlocked)
         nativeState="Native Steigung möglicherweise aktiv, zuerst 0 % übertragen";
+}
+bool cockpitResetQueued() {
+    return settingCount && settingFrames[settingIndex][0]==0x12;
 }
 bool nativeSettingQueued() {
     return settingCount && daum::nativeSetting(settingFrames[settingIndex][0]);
@@ -192,7 +200,7 @@ bool settingBusy() { return settingCount || profileTx.busy() || expectedGear>=0;
 void cancelProfile(const char* reason) {
     profileTx.clear(); settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames)); personDataMask=0; personDataAt=0;
-    settingState=reason;
+    profileWriteState=settingState=reason;
 }
 bool webPeerControls(uint16_t handle) { return owner>=0 && owner==handle; }
 WebSerialStatus webSerialStatus() {
@@ -251,6 +259,27 @@ bool canWriteSettings() {
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
+bool canResetCockpit() {
+    return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && canWriteSettings();
+}
+bool queueCockpitReset() {
+    if (!canResetCockpit()) return false;
+    settingFrames[0][0]=0x12; settingFrames[0][1]=address;
+    settingSizes[0]=2; settingIndex=0; settingCount=1;
+    cockpitResetRunRequested=false; cockpitResetReconnect=false; cockpitResetConfirmed=false;
+    cockpitResetState="Cockpit-Neustart vorgemerkt";
+    return true;
+}
+bool canRestartDongle() {
+    const auto st=webControlStatus();
+    return !otaUpdating && !webUpdatePrepared() && !st.busy && !st.owner &&
+           (!st.fresh || !st.pedalling);
+}
+bool requestDongleRestart() {
+    if (dongleRestartPending || !canRestartDongle()) return false;
+    dongleRestartPending=true; dongleRestartAt=millis();
+    return true;
+}
 bool canWriteNativeSettings() {
     return canWriteSettings() && latest.program==0;
 }
@@ -306,7 +335,7 @@ bool queuePerson(unsigned slot, const daum::Profile& profile) {
     clearTrainingProfile();
     settingCount=1; settingIndex=0;
     personDataMask=0; personDataAt=0;
-    settingState="Profil wird vor dem Schreiben erneut gelesen";
+    profileWriteState=settingState="Profil wird vor dem Schreiben erneut gelesen";
     return true;
 }
 bool queueGear(unsigned gear) {
@@ -339,9 +368,11 @@ void stopSession() {
     if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
         programState="Abgebrochen, Cockpit pruefen";
     queuedProgram=-1; requestedProgram=-1;
+    if (cockpitResetQueued()) cockpitResetState="Cockpit-Neustart abgebrochen";
     if (nativeSettingQueued()) nativeState="Abgebrochen, Cockpit prüfen";
     nativeZeroAnswered=false;
     clearTrainingProfile();
+    if (profileTx.busy()) profileWriteState="Profilvorgang abgebrochen, Cockpit prüfen";
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
@@ -561,6 +592,12 @@ void loop() {
     serviceUsbWifiScan();
     serviceWifiOta();
     servicePortal();
+    // Allow the authenticated HTTP acknowledgement to reach the browser.
+    // Recheck because a training owner or a firmware upload may have raced.
+    if (dongleRestartPending && uint32_t(millis()-dongleRestartAt)>=750) {
+        dongleRestartPending=false;
+        if (canRestartDongle()) ESP.restart();
+    }
     delay(2);
 }
 

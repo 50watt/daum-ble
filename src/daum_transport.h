@@ -21,6 +21,15 @@ void quarantineBus() { recovering=true; recoveryAt=millis(); }
 void failed(const char* reason) {
     quarantineBus();
     const bool linkFailure=pending==Request::Address || pending==Request::Run;
+    if (cockpitResetQueued()) {
+        const bool sent=pending==Request::Setting;
+        // Never repeat a reset whose acknowledgement may have been lost.
+        stopSession(); enabled=true; active=true; lastPoll=millis()-kPollMs;
+        cockpitResetReconnect=sent; cockpitResetConfirmed=false;
+        cockpitResetState=sent ? "Keine gültige Reset-Quittierung. Verbindung wird neu aufgebaut." :
+            "Cockpit-Prüfung fehlgeschlagen, kein Reset gesendet.";
+        return;
+    }
     if (pending==Request::Identify) {
         identityValid=false;
         identityAttempted=++identifyFailures>=kIdentifyAttempts;
@@ -33,7 +42,9 @@ void failed(const char* reason) {
         trainingProfileCandidate={}; trainingProfileAwaitRun=false;
     }
     if (linkFailure) clearTrainingProfile();
-    if (profileTx.busy()) cancelProfile("Profilvorgang abgebrochen, Cockpit prüfen");
+    if (profileTx.busy()) cancelProfile(pending==Request::Setting ?
+        "Keine gültige Profilquittierung. Werte am Cockpit prüfen." :
+        "Profilabfrage fehlgeschlagen. Cockpit prüfen und erneut lesen.");
     if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
     if (linkFailure && nativeSettingQueued()) {
         settingCount=0; settingIndex=0;
@@ -142,11 +153,20 @@ void finishFrame() {
     } else if (pending == Request::Setting) {
         const auto* sent=settingFrames[settingIndex];
         const size_t size=settingSizes[settingIndex];
+        if (cockpitResetQueued()) {
+            if (!daum::resetAck(address,rx,rxLength)) {
+                failed("invalid reset acknowledgement"); return;
+            }
+            stopSession(); enabled=true; active=true; lastPoll=millis()-kPollMs;
+            cockpitResetReconnect=true; cockpitResetConfirmed=true;
+            cockpitResetState=settingState="Cockpit-Neustart quittiert. Verbindung wird neu aufgebaut.";
+            return;
+        }
         if (profileTx.busy()) {
             if (!profileTx.onAck(sent,size,rx,rxLength)) {
                 failed("person acknowledgement differs"); return;
             }
-            settingState="Profil quittiert, lese Werte erneut";
+            profileWriteState=settingState="Profil quittiert, lese Werte erneut";
         } else {
             const bool gear=sent[0]==0x53;
             const bool native=daum::nativeSetting(sent[0]);
@@ -260,6 +280,11 @@ void finishFrame() {
         latest=data;
         lastData=millis();
         lastRunReceivedAt=lastData;
+        if (cockpitResetReconnect) {
+            cockpitResetReconnect=false;
+            cockpitResetState=cockpitResetConfirmed ? "Cockpit-Neustart quittiert. Daum wieder verbunden." :
+                "Daum wieder verbunden. Reset-Quittierung fehlte.";
+        }
         hasRunHistory=true;
         // Automatically allow FTMS in manual mode. Never retain ownership across
         // a program change or a lost session.
@@ -290,11 +315,15 @@ void finishFrame() {
         if (profileTx.busy()) {
             const auto phase=profileTx.phase;
             if (!profileTx.onRun(data)) {
-                cancelProfile("Person, Bewegung oder Profilwerte geändert, Cockpit prüfen");
+                cancelProfile(phase==daum::ProfilePhase::FinalRun && profileTx.checkRun(data) ?
+                    "Die zurückgelesenen Profilwerte weichen ab. Cockpit hat die Änderung nicht bestätigt." :
+                    "Person oder Bewegung geändert, Cockpit prüfen");
+            } else if (phase==daum::ProfilePhase::FinalRun && profileTx.phase!=daum::ProfilePhase::FinalRun) {
+                profileWriteState=settingState="Profilwerte noch nicht bestätigt, lese erneut";
             } else if (phase==daum::ProfilePhase::FinalRun) {
                 profileTx.clear(); settingCount=0; settingIndex=0;
                 memset(settingFrames,0,sizeof(settingFrames));
-                settingState="Personenprofil am Cockpit verifiziert";
+                profileWriteState=settingState="Personenprofil am Cockpit verifiziert";
             }
         }
         if (profileReadbackPending && !profileTx.busy()) {

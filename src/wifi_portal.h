@@ -120,6 +120,12 @@ const char* webNativeState();
 const char* webNativeReply();
 extern const char* settingState;
 bool canWriteSettings();
+bool canResetCockpit();
+bool queueCockpitReset();
+bool canRestartDongle();
+bool requestDongleRestart();
+extern const char* cockpitResetState;
+extern const char* profileWriteState;
 extern float chipTemperature;
 #include "person_profiles.h"
 #include "fitness_profiles.h"

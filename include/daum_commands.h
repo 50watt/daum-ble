@@ -46,6 +46,10 @@ inline bool personAck(const uint8_t* sent, size_t n, const uint8_t* reply, size_
     for (size_t i=2;i<n;++i) if (reply[i]!=sent[i]) return false;
     return true;
 }
+// Classic v1.4.4, page 6: software reset, not a factory reset.
+inline bool resetAck(uint8_t address,const uint8_t* reply,size_t size) {
+    return reply && size==2 && reply[0]==0x12 && reply[1]==address;
+}
 inline bool settingAck(uint8_t op, uint8_t address, const uint8_t* reply, size_t size) {
     if (!reply || size!=2 || reply[1]!=address) return false;
     // The date chapter lists 0x62 for the reply, while the command table lists 0x64.

@@ -33,6 +33,14 @@ void configPage() {
 <p class="hint" id="bleHistory">Verbindungsstatus wird geladen …</p>
 <details><summary>Letzte Bluetooth-Trennungen</summary><ul id="bleEvents"><li>—</li></ul></details></section>
 )HTML");
+    page+=F("<h2 class='section'>Wartung</h2><section class='card'>"
+            "<form id='restartForm' method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<button type='button' class='secondary' id='cockpitReset' disabled>Daum-Cockpit neu starten</button>"
+            "<p class='hint' id='cockpitResetState' role='status'></p>"
+            "<button type='button' class='secondary' id='dongleRestart' disabled>Dongle neu starten</button>"
+            "<p class='hint' id='dongleRestartState' role='status'>Neustart ohne Löschen der Einstellungen.</p>"
+            "</form></section>");
     appendDeviceSettings(page,tokenField);
     page+=F("<h2 class='section'>Cockpit-Diagnose</h2><section class='card'>"
             "<p class='muted'>Zusatzdaten werden im Stillstand ohne aktive Laststeuerung abgefragt.</p>"
@@ -139,6 +147,7 @@ void configPage() {
 <script>
 const el=id=>document.getElementById(id);
 let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
+let restartingDongle=false, requestingReset=false;
 let availableUpdateVersion=null,updateReloading=false,updateUncertain=false;
 function renderUpdate(d){
  updateInfo=d;
@@ -159,6 +168,10 @@ async function refreshBle(){
   const data=await response.json(), ble=data.ble;
   renderUpdate(data.update);
   el('settingState').textContent=data.settingState;
+  el('personWriteState').textContent=data.profileWriteState;
+  el('cockpitReset').disabled=requestingReset||restartingDongle||uploading||!data.canResetCockpit;
+  el('dongleRestart').disabled=requestingReset||restartingDongle||uploading||!data.canRestartDongle;
+  if(!requestingReset&&data.cockpitResetState)el('cockpitResetState').textContent=data.cockpitResetState;
   if(el('chipTemp')) el('chipTemp').textContent=data.chipTemp===null?'—':data.chipTemp.toFixed(1)+' °C';
   el('bleBadge').textContent=ble.advertising?'Advertising aktiv':'Advertising aus';
   el('bleBadge').classList.toggle('good',ble.advertising);
@@ -365,7 +378,7 @@ function renderPerson(d){
  const slot=Number(d.person);
  el('activePerson').textContent=d.person===null?'Keine Cockpit-Verbindung':
   slot===0?'Gast':(document.querySelector('[data-edit-person="'+slot+'"]')?.parentElement.querySelector('span').textContent.split(' · Platz ')[0] || 'Person '+slot);
- el('editActivePerson').disabled=!(slot>=1 && slot<=4 && d.personMask===63);
+ el('editActivePerson').disabled=!!d.busy || !(slot>=1 && slot<=4 && d.personMask===63);
  const summary=el('personSummary'); summary.replaceChildren();
  if(d.personData && d.personMask===63){
   const bytes=Uint8Array.from(d.personData.split(' ').map(x=>parseInt(x,16)));
@@ -393,7 +406,8 @@ async function autoRead(d){
  }
  if(d.person>=1 && d.person<=4 && lastAutoPerson!==d.person){
   lastAutoPerson=d.person;
-  if(d.personMask!==63) await requestRead('person-read');
+  // Refresh even if an earlier snapshot is still cached.
+  await requestRead('person-read');
  }
 }
 for(const form of document.querySelectorAll('.profileForm')){
@@ -534,6 +548,43 @@ async function updateHealth(){
   return d;
  }finally{clearTimeout(timeout);}
 }
+async function sendRestart(action){
+ const body=new URLSearchParams(new FormData(el('restartForm')));
+ body.set('action',action); body.set('confirm','yes');
+ const response=await fetch('/control/action',{method:'POST',body});
+ if(response.status!==202)throw Error(await response.text());
+}
+el('cockpitReset').addEventListener('click',async()=>{
+ if(requestingReset||restartingDongle||uploading||!confirm('Training beendet? Daum-Cockpit jetzt per Software neu starten?'))return;
+ requestingReset=true; el('cockpitReset').disabled=true; el('dongleRestart').disabled=true;
+ try{
+  await sendRestart('cockpit-reset');
+  el('cockpitResetState').textContent='Neustart angefordert, warte auf Cockpit …';
+  lastAutoPerson=null; clockAttempted=false;
+ }catch(e){el('cockpitResetState').textContent=e.message||'Neustart nicht bestätigt.';}
+ finally{requestingReset=false; await refreshBle();}
+});
+el('dongleRestart').addEventListener('click',async()=>{
+ if(requestingReset||restartingDongle||uploading||!confirm('Training beendet? Dongle neu starten? WLAN und Bluetooth werden kurz getrennt.'))return;
+ restartingDongle=true; el('cockpitReset').disabled=true; el('dongleRestart').disabled=true;
+ const status=el('dongleRestartState');
+ try{
+  const previous=await updateHealth();
+  await sendRestart('dongle-restart');
+  status.textContent='Warte auf Neustart …';
+  for(let i=0;i<30;i++){
+   await updateSleep(2000);
+   let current;
+   try{current=await updateHealth();}catch(_){continue;}
+   if(current.boot!==previous.boot){
+    status.textContent='Neustart bestätigt. Webinterface wird neu geladen …';
+    await updateSleep(1000); location.reload(); return;
+   }
+  }
+  status.textContent='Neustart nicht bestätigt. Verbindung prüfen.';
+ }catch(e){status.textContent=e.message||'Neustart nicht bestätigt.';}
+ finally{restartingDongle=false; await refreshBle();}
+});
 async function waitForUpdateRestart(previous,expected,acknowledged,message,bar){
  updateProgress(bar);
  el(message).textContent='Warte auf Neustart und prüfe Firmware-Version … Gerät nicht ausschalten.';

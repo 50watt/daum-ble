@@ -25,6 +25,9 @@ int main() {
     assert(frame[0]==0x24 && frame[2]==1 && frame[7]==35 && frame[10]==40);
     sample.values[4]=111; assert(!daum::validProfile(sample));
     sample.values[4]=35; sample.values[7]=161; assert(!daum::validProfile(sample));
+    const uint8_t resetReply[]={0x12,2};
+    assert(daum::resetAck(2,resetReply,2));
+    assert(!daum::resetAck(1,resetReply,2) && !daum::resetAck(2,resetReply,1));
     const uint8_t dateReply[]={0x62,0};
     assert(daum::settingAck(0x64,0,dateReply,2));
 }

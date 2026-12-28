@@ -19,6 +19,10 @@ void liveStatusApi() {
     body+=jsonString(live.fresh && live.run.person>=1 && live.run.person<=4 ?
                     personNames[live.run.person-1] : String(""));
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
+    body+=F(",\"profileWriteState\":"); body+=jsonString(profileWriteState);
+    body+=F(",\"cockpitResetState\":"); body+=jsonString(cockpitResetState);
+    body+=F(",\"canResetCockpit\":"); body+=canResetCockpit() ? "true" : "false";
+    body+=F(",\"canRestartDongle\":"); body+=canRestartDongle() ? "true" : "false";
     const auto profile=webTrainingProfile();
     body+=F(",\"ftmsLimits\":{\"hardwareMaxW\":"); body+=String(daum::maxPowerW);
     body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";

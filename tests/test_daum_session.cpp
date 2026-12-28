@@ -57,7 +57,10 @@ int main() {
     assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0) && tx.onRun(data));
     assert(tx.onAck(sent,15,ack,16) && tx.onRun(data));
     blocks(old); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
-    assert(!tx.onRun(data)); // complete, but write did not persist
+    assert(tx.onRun(data) && tx.phase==daum::ProfilePhase::AfterRun);
+    assert(tx.onRun(data)); blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    assert(!tx.onRun(data)); // readback retry still differs
 
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);
