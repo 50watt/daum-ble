@@ -1,0 +1,118 @@
+#pragma once
+// Shared read-only chart for the training and Fitness+ pages.
+static const char chartScript[] PROGMEM=R"JS(
+(()=>{
+const el=id=>document.getElementById(id);
+const samples=[], minute=60000, maxWindow=60*minute, maxSamples=1800;
+const curves=[
+ {key:'watts',toggle:'showWatts',axis:'left',color:'--accent'},
+ {key:'pulse',toggle:'showPulse',axis:'right',color:'--pulse-line'},
+ {key:'rpm',toggle:'showRpm',axis:'right',color:'--green'}
+];
+let boot='',generation=-1,cursor=0;
+function mergeHistory(data){
+ if(data.boot!==boot || data.generation!==generation || data.start!==cursor) samples.length=0;
+ boot=data.boot;generation=data.generation;cursor=data.next;
+ for(const [seconds,watts,pulse,rpm] of data.points) samples.push({at:seconds*1000,watts,pulse,rpm});
+ const last=samples.length?samples[samples.length-1].at:0;
+ while(samples.length>maxSamples || (samples.length && samples[0].at<last-maxWindow)) samples.shift();
+}
+function chartDomain(now){
+ const elapsed=Math.max(0,now);
+ const span=([5,15,30,60].find(m=>elapsed<=m*minute)||60)*minute;
+ const start=Math.max(0,elapsed-span);
+ return {start,end:start+span,span};
+}
+function drawChart(now=samples.length?samples[samples.length-1].at:0){
+ const canvas=el('trainingChart'),ctx=canvas.getContext('2d');
+ if(!ctx) return;
+ const width=canvas.clientWidth,height=canvas.clientHeight;
+ if(width<100 || height<100) return;
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ const style=getComputedStyle(canvas), color=k=>style.getPropertyValue(k).trim();
+ const left=40,right=width-40,top=22,bottom=height-28;
+ if(right<=left) return;
+ const domain=chartDomain(now);
+ const visible=curves.filter(c=>el(c.toggle).checked);
+ const t=p=>p.at;
+ const maxFor=(axis,min)=>{
+  let max=min;
+  for(const p of samples) if(t(p)>=domain.start && t(p)<=domain.end)
+   for(const c of visible) if(c.axis===axis && p[c.key]!==null) max=Math.max(max,p[c.key]);
+  return Math.ceil(max/100)*100;
+ };
+ const leftMax=maxFor('left',100),rightMax=maxFor('right',200);
+ const y=(v,max)=>bottom-v/max*(bottom-top),x=v=>left+(v-domain.start)/domain.span*(right-left);
+ ctx.font='12px system-ui'; ctx.lineWidth=1; ctx.strokeStyle=color('--line'); ctx.fillStyle=color('--muted');
+ ctx.textAlign='left'; ctx.fillText('W',4,12);
+ ctx.textAlign='right'; ctx.fillText('bpm / U/min',width-2,12);
+ for(let i=0;i<=4;i++){
+  const yy=y(i,4);
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
+  ctx.textAlign='right';ctx.fillText(String(leftMax*i/4),left-5,yy+4);
+  ctx.textAlign='left';ctx.fillText(String(rightMax*i/4),right+5,yy+4);
+ }
+ const step=({5:1,15:3,30:5,60:10})[domain.span/minute]*minute;
+ for(let at=Math.ceil(domain.start/step)*step;at<=domain.end;at+=step){
+  const xx=x(at);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
+  ctx.textAlign=xx-left<18?'left':right-xx<18?'right':'center';
+  ctx.fillText(Math.round(at/minute)+' min',xx,height-5);
+ }
+ ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+ for(const c of visible){
+  const max=c.axis==='left'?leftMax:rightMax;
+  ctx.strokeStyle=color(c.color);ctx.fillStyle=color(c.color);ctx.lineWidth=2;
+  let previous=null;
+  ctx.beginPath();
+  for(const p of samples){
+   const value=p[c.key],at=t(p);
+   if(value===null || at<domain.start || at>domain.end){previous=null;continue;}
+   const xx=x(at), yy=y(value,max);
+   if(previous===null || p.at-previous>5000){ctx.moveTo(xx,yy);ctx.lineTo(xx+.6,yy);}
+   else ctx.lineTo(xx,yy);
+   previous=p.at;
+  }
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+
+const details=el('chartDetails');
+let timer,inFlight=false;
+const visible=()=>!document.hidden && (!details || details.open);
+function schedule(delay){clearTimeout(timer); if(visible()) timer=setTimeout(refresh,delay);}
+async function refresh(){
+ if(inFlight || !visible()) return;
+ inFlight=true;
+ let delay=2000;
+ try{
+  const query=new URLSearchParams({boot,generation:String(generation),cursor:String(cursor)});
+  const response=await fetch('/api/history?'+query,{cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok) throw Error();
+  const data=await response.json();
+  mergeHistory(data);
+  drawChart();
+  el('chartRange').textContent=data.more?'Trainingsverlauf wird geladen …':samples.length?'Bis zu 60 Minuten · im Dongle (RAM)':'Noch keine Trainingsdaten';
+  if(data.more) delay=700;
+ }catch(e){el('chartRange').textContent='Verlauf nicht erreichbar · letzter Stand';}
+ finally{inFlight=false;schedule(delay);}
+}
+for(const c of curves) el(c.toggle).addEventListener('change',()=>drawChart());
+window.addEventListener('resize',()=>drawChart());
+document.addEventListener('visibilitychange',()=>{if(visible()){drawChart();schedule(0);}else clearTimeout(timer);});
+window.addEventListener('pageshow',()=>schedule(0));
+if(details) details.addEventListener('toggle',()=>{if(visible()){drawChart();schedule(0);}else clearTimeout(timer);});
+drawChart();schedule(200);
+})();
+)JS";
+const String& chartScriptVersion() {
+    static const String version=assetVersion(chartScript,sizeof(chartScript)-1);
+    return version;
+}
+String chartScriptUrl() { return assetUrl("chart.js",chartScriptVersion()); }
+void chartScriptAsset() {
+    sendWebAsset("application/javascript; charset=utf-8",chartScript,sizeof(chartScript)-1,chartScriptVersion());
+}

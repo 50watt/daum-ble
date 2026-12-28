@@ -21,7 +21,7 @@ void configPage() {
 )HTML");
     page+=tokenField;
     page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
-<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p><p class="hint" id="webTiming"></p></section><h2 class="section">Bluetooth</h2>
+<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p><p class="hint" id="webTiming"></p><p class="hint" id="resourceDiagnostics"></p></section><h2 class="section">Bluetooth</h2>
 <section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
 <p><span id="deviceName">—</span> · <span id="bleClients">—</span> Verbindungen</p>
 <p class="hint">Dienste 1818 (Cycling Power), 1826 (FTMS) und 180D (Herzfrequenz)</p>
@@ -261,6 +261,8 @@ async function refreshBle(){
   if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
+  const kib=n=>Math.round(n/1024)+' KiB';
+  el('resourceDiagnostics').textContent='Heap: '+kib(data.heapFree)+' frei · Minimum '+kib(data.heapMin)+' · größter Block '+kib(data.heapLargest)+' · Verlauf '+data.historySamples+'/'+data.historyCapacity+' ('+kib(data.historyBytes)+') · Asset-Antworten seit Start: CSS '+data.assetCssRequests+', JS '+data.assetJsRequests+' ('+kib(data.assetPayloadBytes)+')';
   el('wifiCurrent').textContent=data.wifiSsid||'—';
   if(wifiChanging && wifiAccepted && ['connected','failed','storage_error','cancelled'].includes(data.wifiSetupState)){
    const messages={connected:'WLAN verbunden.',failed:'WLAN-Wechsel fehlgeschlagen. Bisherige Verbindung wiederhergestellt.',storage_error:'Speichern fehlgeschlagen. Bisherige Verbindung wiederhergestellt.',cancelled:'WLAN-Wechsel abgebrochen, Zustand geändert.'};

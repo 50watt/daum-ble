@@ -18,6 +18,7 @@
 #include "daum_programs.h"
 #include "firmware_version.h"
 #include "daum_fitness.h"
+#include "training_history.h"
 
 namespace {
 // Arduino-ESP32 2.0.17: a speculative TCP connection can block the
@@ -62,6 +63,21 @@ struct WebLiveStatus {
     DaumRunData run;
 };
 WebLiveStatus webLiveStatus();
+daum::TrainingHistory trainingHistory;
+void serviceTrainingHistory() {
+    // Capture in the main loop, not in an HTTP handler or browser timer.
+    static uint32_t lastSecond=UINT32_MAX;
+    const uint32_t now=uint32_t(esp_timer_get_time()/1000000);
+    if (now==lastSecond) return;
+    lastSecond=now;
+    const auto live=webLiveStatus();
+    const auto& r=live.run;
+    trainingHistory.capture(now,live.fresh,r.person,r.elapsedSeconds,
+        live.fresh && r.pedalling && r.valid(InvalidRpm) && live.rpm>0,
+        r.valid(InvalidPower) ? uint16_t(live.watts) : daum::TrainingHistory::missingWatts,
+        r.valid(InvalidPulse) && live.pulse ? uint8_t(live.pulse) : daum::TrainingHistory::missingByte,
+        r.valid(InvalidRpm) ? uint8_t(live.rpm) : daum::TrainingHistory::missingByte);
+}
 const char* webCockpitName();
 int webCockpitType();
 unsigned webRunLength();
@@ -406,6 +422,7 @@ void serviceLanWifiChange() {
 #include "web_api.h"
 #include "web_github_update.h"
 
+#include "web_chart.h"
 #include "web_training.h"
 #include "web_fitness.h"
 
@@ -537,6 +554,8 @@ void ensureWebServer() {
     portalWeb.on("/assets/config.js",HTTP_GET,configScriptAsset);
     portalWeb.on("/assets/training.js",HTTP_GET,trainingScriptAsset);
     portalWeb.on("/control/action",HTTP_POST,controlAction);
+    portalWeb.on("/assets/chart.js",HTTP_GET,chartScriptAsset);
+    portalWeb.on("/api/history",HTTP_GET,trainingHistoryApi);
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
     portalWeb.on("/update-health",HTTP_GET,updateHealthApi);
     portalWeb.on("/api/diagnostics",HTTP_GET,diagnosticsApi);

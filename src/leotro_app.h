@@ -658,6 +658,7 @@ void loop() {
     servicePeerDisconnects();
     serviceBleAdvertising();
     serviceDaum();
+    serviceTrainingHistory();
     serviceWebUpdatePreparation();
     serviceFitness();
     serviceFtms();

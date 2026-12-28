@@ -1,5 +1,39 @@
 #pragma once
 // Internal module included within the application namespace.
+// Read-only bounded batches, each at most 120 samples. No persistent storage.
+void trainingHistoryApi() {
+    if (!controlAuthorized()) return;
+    static const String boot=randomHex(8);
+    const auto& h=trainingHistory;
+    uint32_t start=h.first();
+    if (portalWeb.arg("boot")==boot && portalWeb.arg("generation")==String(h.generation())) {
+        const String cursor=portalWeb.arg("cursor");
+        char* end=nullptr;
+        const unsigned long requested=strtoul(cursor.c_str(),&end,10);
+        if (cursor.length() && *end==0 && requested>=h.first() && requested<=h.next())
+            start=uint32_t(requested);
+    }
+    const uint32_t next=start+((h.next()-start)>120 ? 120 : h.next()-start);
+    portalWeb.sendHeader("Cache-Control","no-store");
+    String body;
+    if (!body.reserve(4096)) { portalWeb.send(503,"text/plain","Not enough memory"); return; }
+    body=F("{\"boot\":"); body+=jsonString(boot);
+    body+=F(",\"generation\":"); body+=String(h.generation());
+    body+=F(",\"start\":"); body+=String(start);
+    body+=F(",\"next\":"); body+=String(next);
+    body+=F(",\"more\":"); body+=next<h.next() ? "true" : "false";
+    body+=F(",\"points\":[");
+    for (uint32_t i=start;i<next;++i) {
+        if (i!=start) body+=',';
+        const auto& p=h.at(i);
+        body+='['; body+=String(p.seconds); body+=',';
+        body+=p.watts==daum::TrainingHistory::missingWatts ? "null" : String(p.watts); body+=',';
+        body+=p.pulse==daum::TrainingHistory::missingByte ? "null" : String(p.pulse); body+=',';
+        body+=p.rpm==daum::TrainingHistory::missingByte ? "null" : String(p.rpm); body+=']';
+    }
+    body+=F("]}");
+    portalWeb.send(200,"application/json; charset=utf-8",body);
+}
 // Live training values are available only to authenticated LAN clients.
 void liveStatusApi() {
     if (!controlAuthorized()) return;
@@ -38,6 +72,13 @@ void liveStatusApi() {
     body+=F(",\"dongleRestartReason\":"); body+=jsonString(dongleRestartReason());
     body+=F(",\"heapFree\":"); body+=String(ESP.getFreeHeap());
     body+=F(",\"heapLargest\":"); body+=String(ESP.getMaxAllocHeap());
+    body+=F(",\"heapMin\":"); body+=String(ESP.getMinFreeHeap());
+    body+=F(",\"historySamples\":"); body+=String(trainingHistory.size());
+    body+=F(",\"historyCapacity\":"); body+=String(daum::TrainingHistory::capacity);
+    body+=F(",\"historyBytes\":"); body+=String(sizeof(trainingHistory));
+    body+=F(",\"assetCssRequests\":"); body+=String(webAssetCssRequests);
+    body+=F(",\"assetJsRequests\":"); body+=String(webAssetJsRequests);
+    body+=F(",\"assetPayloadBytes\":"); body+=String(webAssetPayloadBytes);
     const auto profile=webTrainingProfile();
     body+=F(",\"ftmsLimits\":{\"hardwareMaxW\":"); body+=String(daum::maxPowerW);
     body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";

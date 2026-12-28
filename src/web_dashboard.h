@@ -14,6 +14,7 @@ String assetVersion(const char* bytes,size_t length) {
 String assetUrl(const char* name,const String& version) {
     return String("/assets/")+name+"?v="+version;
 }
+uint32_t webAssetCssRequests=0, webAssetJsRequests=0, webAssetPayloadBytes=0;
 void sendWebAsset(const char* mime,const char* data,size_t length,const String& version) {
     if (!webLanLocal() || !webSessionAuthorized()) {
         portalWeb.sendHeader("Cache-Control","no-store");
@@ -25,6 +26,9 @@ void sendWebAsset(const char* mime,const char* data,size_t length,const String& 
     }
     portalWeb.sendHeader("Cache-Control","private, max-age=31536000, immutable");
     portalWeb.sendHeader("X-Content-Type-Options","nosniff");
+    if (strcmp(mime,"text/css; charset=utf-8")==0) ++webAssetCssRequests;
+    else ++webAssetJsRequests;
+    webAssetPayloadBytes+=length;
     portalWeb.send_P(200,mime,data,length);
 }
 static const char dashboardStyle[] PROGMEM=R"CSS(
