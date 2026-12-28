@@ -1,3 +1,4 @@
+import {serialError} from "./setup.mjs";
 // Local USB provisioning using existing firmware console commands.
 // No network requests, analytics or storage of credentials.
 const form = document.getElementById("usb-wifi-form");
@@ -8,6 +9,8 @@ if (!("serial" in navigator)) {
   status.textContent = "USB-Einrichtung benötigt Chrome oder Edge auf einem Computer.";
 }
 const scanButton = document.getElementById("usb-scan");
+scanButton.disabled = !("serial" in navigator);
+let selectedPort;
 const scanStatus = document.getElementById("scan-status");
 const networkList = document.getElementById("wifi-networks");
 const decodeHex = hex => {
@@ -62,11 +65,13 @@ scanButton.addEventListener("click", async () => {
       option.value = name;
       networkList.append(option);
     }
+    selectedPort = port;
     scanStatus.textContent = names.size
       ? names.size + " WLAN(s) gefunden. WLAN-Namen im Feld auswählen oder selbst eingeben."
       : "Keine sichtbaren WLANs gefunden. Namen manuell eingeben oder erneut suchen.";
   } catch (error) {
-    scanStatus.textContent = "WLAN-Suche nicht abgeschlossen: " + (error?.message || "USB-Port und Firmware prüfen") + ". SSID kann manuell eingegeben werden.";
+    selectedPort = undefined;
+    scanStatus.textContent = "WLAN-Suche nicht abgeschlossen: " + serialError(error) + " WLAN-Name kann manuell eingegeben werden.";
   } finally {
     if (reader) { try { await reader.cancel(); } catch {} try { reader.releaseLock(); } catch {} }
     if (writer) { try { writer.releaseLock(); } catch {} }
@@ -99,7 +104,7 @@ form.addEventListener("submit", async event => {
   scanButton.disabled = true;
   let port, reader, writer, opened = false;
   try {
-    port = await navigator.serial.requestPort();
+    port = selectedPort || await navigator.serial.requestPort();
     await port.open({baudRate:115200});
     opened = true;
     reader = port.readable.getReader();
@@ -132,7 +137,7 @@ form.addEventListener("submit", async event => {
     status.textContent = "Speichere Web-Passwort …";
     await command("web pass " + webPassword, /Web password saved/);
     webField.value = "";
-    status.textContent = "Verbinde den Dongle mit dem Heim-WLAN …";
+    status.textContent = "Prüfe die WLAN-Verbindung …";
     await command("wifi on", /WiFi connecting/);
     // Poll until the device reports a station IP, not merely saved credentials.
     let ip = null;
@@ -156,11 +161,10 @@ form.addEventListener("submit", async event => {
     link.textContent = ip;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    status.append(link, document.createTextNode(" – Einrichtung abgeschlossen. USB vom Laptop trennen, Dongle bei ausgeschaltetem Daum anschließen, USB-Stromversorgung verbinden und Daum einschalten."));
+    status.append(link, document.createTextNode(" – Benutzername: daum. Verwende dein soeben festgelegtes Web-Passwort. USB vom Laptop trennen, Dongle bei ausgeschaltetem Daum anschließen, USB-Stromversorgung verbinden und Daum einschalten."));
   } catch (error) {
-    status.textContent = error?.name === "NotFoundError"
-      ? "Kein USB-Port ausgewählt."
-      : "USB-Einrichtung nicht abgeschlossen: " + (error?.message || "USB-Port oder Firmware prüfen.") + " Der Hotspot bleibt als Alternative verfügbar.";
+    selectedPort = undefined;
+    status.textContent = "USB-Einrichtung nicht abgeschlossen: " + serialError(error) + " Bitte Zugangsdaten erneut eingeben. Der Hotspot bleibt als Alternative verfügbar.";
   } finally {
     passField.value = "";
     webField.value = "";

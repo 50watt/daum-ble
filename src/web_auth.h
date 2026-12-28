@@ -40,7 +40,7 @@ label{display:block;margin:1rem 0 .25rem;font-weight:600}input,button{box-sizing
 <body><main><h1>Daum Connect</h1><h2>Anmelden</h2>)HTML");
     if (*error) { page+=F("<p role='alert'>"); page+=error; page+=F("</p>"); }
     page+=F(R"HTML(<form method="post" action="/login">
-<label for="username">Benutzername</label>
+<label for="username">Benutzername (immer daum)</label>
 <input id="username" name="username" type="text" autocomplete="username" value="daum" autocapitalize="none" spellcheck="false" required>
 <label for="password">Web-Passwort</label>
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="64" required>

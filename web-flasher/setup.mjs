@@ -4,6 +4,13 @@ export function parseSetup(text) {
   return match ? {ssid: match[1], password: match[2]} : null;
 }
 
+// Browser permission errors should be understandable without JavaScript terminology.
+export function serialError(error) {
+  if (error?.name === "NotFoundError") return "Kein USB-Port ausgewählt. Bitte erneut versuchen.";
+  if (/user gesture/i.test(error?.message || "")) return "Bitte die Schaltfläche erneut direkt anklicken.";
+  return error?.message || "USB-Port und Firmware prüfen.";
+}
+
 if (typeof document !== "undefined") {
   const button = document.getElementById("read-setup");
   const info = document.getElementById("serial-status");
@@ -73,8 +80,8 @@ if (typeof document !== "undefined") {
       credentials.hidden = false;
       info.textContent = "Hotspot bereit. USB kann angeschlossen bleiben.";
     } catch (error) {
-      info.textContent = error.name === "NotFoundError"
-        ? "Kein USB-Port ausgewählt."
+      info.textContent = error.name === "NotFoundError" || /user gesture/i.test(error?.message || "")
+        ? serialError(error)
         : "Keine gültige Setup-Antwort. Adapter, Firmware, USB-Port und geschlossene serielle Monitore prüfen.";
     } finally {
       clearTimeout(deadline);

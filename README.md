@@ -29,12 +29,12 @@ Daum Connect ist eine Firmware für den **LEOTRO ESP32-C3 RS232 Adapter V1.1**, 
 
 1. **Dongle vorbereiten:** Am stromlosen LEOTRO ESP32-C3 RS232 Adapter V1.1 einen 4,7-kΩ-Widerstand zwischen DB9-Pin 2 und Pin 7 einlöten. Pinbelegung und Spannungen wie in [Abschnitt 1](#1-adapter-vorbereiten) prüfen.
 2. **Am Laptop anschließen:** Den Dongle **noch nicht** an den Daum stecken. Stattdessen per USB-Datenkabel an einen Computer mit Chrome oder Edge anschließen.
-3. **Firmware flashen:** Den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) öffnen, „Firmware installieren“ wählen und den USB-Port freigeben. **„Alle Einstellungen löschen (Werkseinstellungen)“ ist standardmäßig deaktiviert.** Bei einer bestehenden Installation im ESP-Web-Tools-Dialog ausdrücklich die Variante ohne Löschen wählen. Die Checkbox allein steuert das Löschen noch nicht zuverlässig. Für Updates vorzugsweise das lokale Web-Update verwenden.
-4. **WLAN einrichten oder überspringen:** Nach dem Flashen USB angeschlossen lassen, Installationsdialog schließen und „Zum WLAN-Setup“ öffnen. Über „Verfügbare WLANs suchen“ ein sichtbares 2,4-GHz-Netz auswählen oder die SSID manuell eingeben. WLAN-Passwort und Web-Passwort setzen und „Über USB verbinden“ wählen. **Nur Bluetooth gewünscht?** Auf „WLAN überspringen“ klicken. Die Auswahl verändert vorhandene WLAN-Einstellungen nicht.
+3. **Firmware flashen:** Den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) öffnen, „Firmware installieren“ wählen und den USB-Port freigeben. Im Installationsdialog „Erase device“ nur für eine bewusste vollständige Neuinstallation oder einen Werksreset auswählen. Dadurch werden sämtliche Einstellungen gelöscht. Für Updates Einstellungen behalten und bevorzugt das lokale Web-Update verwenden.
+4. **WLAN einrichten oder überspringen:** Nach dem Flashen USB angeschlossen lassen, Installationsdialog schließen und „Zum WLAN-Setup“ öffnen. Ein 2,4-GHz-WLAN auswählen, WLAN-Passwort und eigenes Passwort für die Weboberfläche eingeben und „WLAN-Einstellungen speichern und testen“ wählen. Benutzername: **daum** (bereits vorbelegt). **Nur Bluetooth gewünscht?** Auf „WLAN überspringen“ klicken. Die Auswahl verändert vorhandene WLAN-Einstellungen nicht.
 5. **Dongle am Ergometer anschließen:** USB vom Laptop trennen. Bei **ausgeschaltetem Daum** den Dongle an die RS232-Buchse stecken, über USB mit Strom versorgen und danach den Daum einschalten.
 6. **Verbindung prüfen und trainieren:** Bei eingerichtetem WLAN das lokale Webinterface öffnen. Dort werden Daum-RS232-Status, Anzahl verbundener Bluetooth-Geräte und WLAN-Signalstärke (RSSI in dBm) angezeigt. Ohne WLAN den Bluetooth-Sensor **daum-xxxxxx** auf der Apple Watch oder in einer kompatiblen Trainings-App koppeln.
 
-**Wichtig zum Entwicklungsstand:** Der Ablauf ist noch nicht vollständig am echten LEOTRO geprüft. Der USB-Flasher prüft die WLAN-Verbindung und zeigt bei Erfolg die IP-Adresse als Link zur Weboberfläche an. Der vollständige Ablauf und die Statusanzeigen sind noch am realen Gerät zu testen.
+**Praxistest (0.6.38, 28.12.2026):** Vollständiger USB-Installationsablauf mit Löschen der Einstellungen und anschließender direkter WLAN-Einrichtung am LEOTRO erfolgreich. Das Daum-Cockpit musste beim ersten Anschluss einmal über seine Reset-Taste aktiviert werden (siehe Abschnitt 4). Personendaten, Programm und Uhrzeit wurden automatisch geladen. Apple Watch, FTP-Berechnung und Speicherung der vier Leistungsstufen sowie Fitness+-Training mit Leistungsstufen, Trittfrequenz, Herzfrequenz und Diagramm funktionierten. Der vereinfachte Web-Flasher ab 0.6.39 und die alternative Einrichtung ohne WLAN bzw. per Hotspot sind noch separat am Gerät zu prüfen.
 
 **Selbstbau-Hinweis:** Die derzeitige Variante erfordert eine Lötarbeit. Ein fertig montiertes Gerät im Gehäuse ist noch nicht verfügbar.
 
@@ -72,7 +72,18 @@ Pin-Nummern anhand des [LEOTRO-Schaltplans V1.1](https://github.com/Leotro-Engin
 1. Adapter vom Daum trennen und mit dem USB-Datenkabel am Computer anschließen.
 2. **[USB-Web-Flasher öffnen](https://50watt.github.io/daum-ble/)**.
 3. In Chrome oder Edge „Firmware installieren“ auswählen und den USB-Port bestätigen.
-4. Nach erfolgreicher Installation den Adapter angeschlossen lassen, wenn WLAN eingerichtet werden soll.
+4. „Install DAUM Connect“ wählen. Wenn „Erase device“ angeboten wird, nur für einen bewussten Werksreset oder eine vollständige Neuinstallation aktivieren. Vor dem Löschen vorhandene Einstellungen sichern. Bestätigen und die Installation abwarten.
+5. Nach „Installation complete!“ den Dialog schließen und den Adapter angeschlossen lassen, wenn WLAN eingerichtet werden soll.
+
+| USB-Port auswählen | Installation wählen | Optional: Einstellungen löschen |
+|---|---|---|
+| <img src="docs/images/install-port.webp" width="260" alt="Browserdialog zur Auswahl des USB-Ports"> | <img src="docs/images/install-menu.webp" width="200" alt="Install DAUM Connect auswählen"> | <img src="docs/images/install-erase.webp" width="280" alt="Erase device im Installationsdialog, hier für den Werksreset ausgewählt"> |
+
+| Installation läuft | Installation abgeschlossen |
+|---|---|
+| <img src="docs/images/install-progress.webp" width="240" alt="Installationsfortschritt"> | <img src="docs/images/install-complete.webp" width="200" alt="Installation complete"> |
+
+*Die Dialogbilder stammen aus dem erfolgreichen Installationsversuch mit 0.6.38. Der COM-Port ist anonymisiert. Die gezeigte Löschoption wurde für den vollständigen Neuinstallationstest gewählt.*
 
 Nur für das angegebene LEOTRO-Board flashen. Eine Neuinstallation kann lokale Einstellungen löschen. Bei bestehender Installation das Web-Update bevorzugen.
 
@@ -83,8 +94,8 @@ Im USB-Setup kann mit **„WLAN überspringen“** direkt zur Inbetriebnahme am 
 **Empfohlen – direkt über USB (Chrome oder Edge am Computer):**
 
 1. Im Web-Flasher „Zum WLAN-Setup“ öffnen und den Installationsdialog sowie andere serielle Monitore schließen.
-2. „Verfügbare WLANs suchen“ wählen. Der Dongle scannt sichtbare 2,4-GHz-Netze über USB. SSID aus den Vorschlägen auswählen oder für versteckte Netze manuell eingeben. WLAN-Passwort und eigenes Web-Passwort (8–64 Bytes) eingeben.
-3. „Über USB verbinden“ wählen und den LEOTRO-USB-Port freigeben. Der Flasher überträgt die Zugangsdaten lokal per Web Serial und schaltet WLAN ein.
+2. Die nummerierten Formularfelder ausfüllen: sichtbare 2,4-GHz-WLANs suchen und ein Netz auswählen (oder Namen manuell eingeben), WLAN-Passwort und eigenes Passwort für die Weboberfläche (8–64 Bytes) eingeben. Der Benutzername lautet immer daum.
+3. „WLAN-Einstellungen speichern und testen“ wählen. Falls nötig den LEOTRO-USB-Port freigeben. Der Flasher speichert die Zugangsdaten lokal per Web Serial und prüft dann die Verbindung.
 4. Auf die Bestätigung der WLAN-Verbindung warten. Der Flasher zeigt die IP-Adresse als anklickbaren Link an. Anmeldung: Benutzer **daum**, eigenes Web-Passwort. Bei Fehler WLAN-Name und Passwort prüfen oder die Hotspot-Alternative nutzen.
 
 **WLAN später ändern:** Im verbundenen Webinterface unter Konfiguration → WLAN ändern erscheint beim Öffnen die Suche nach erreichbaren 2,4-GHz-Netzen. Netz auswählen (oder SSID manuell eingeben), WLAN-Passwort eingeben und Verbinden wählen. Nur bei beendetem Training und freigegebener Steuerung. Sollte sich die IP-Adresse ändern, die neue Adresse im Router nachsehen. Bei fehlgeschlagener Verbindung versucht der Dongle nach etwa 40 Sekunden das bisherige WLAN wiederherzustellen. Ein Setup-Hotspot ist dafür nicht nötig und bleibt separat als Wiederherstellungsoption verfügbar. Zugangsdaten werden wie die übrige lokale Bedienung über HTTP übertragen, daher nur im vertrauenswürdigen Heimnetz verwenden.
@@ -95,8 +106,8 @@ Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert
 
 1. Auf derselben Seite „Setup-Passwort anzeigen“ wählen und den USB-Port verbinden.
 2. Mit `Daum-Setup-XXXXXX` und dem zufälligen zwölfstelligen Passwort verbinden.
-3. `http://192.168.4.1/` öffnen, Heim-WLAN auswählen und ein Web-Passwort mit mindestens acht Zeichen festlegen.
-4. Nach erfolgreicher Verbindung zurück ins Heim-WLAN wechseln und die angezeigte IP öffnen.
+3. `http://192.168.4.1/` öffnen, WLAN auswählen und ein Web-Passwort mit mindestens acht Zeichen festlegen.
+4. Nach erfolgreicher Verbindung zum eingerichteten WLAN wechseln und die angezeigte IP öffnen.
 
 Der Setup-Hotspot ist auf zehn Minuten begrenzt und verwendet bei jeder Öffnung ein neues Passwort. Bei Bedarf per USB mit `portal on` erneut öffnen. Die Weboberfläche verwendet HTTP und gehört nur in ein vertrauenswürdiges lokales Netz, nicht hinter eine Internet-Portweiterleitung. Das Loginformular unterstützt Passwortmanager mit dem Benutzernamen `daum` und dem vorhandenen Web-Passwort. Eine DHCP-Reservierung für den Dongle sorgt für eine gleichbleibende URL. Sitzungen liegen nur im RAM und enden bei Neustart, Passwortänderung, Abmeldung oder zwölf Stunden Inaktivität. Die lesenden Status-APIs akzeptieren weiterhin explizite HTTP-Basic-Anmeldung.
 
@@ -104,7 +115,9 @@ Im Trainingsdisplay zeigt ein Diagramm Leistung (W), Puls (bpm) und optional Tri
 
 ## 4. Ergometer verbinden
 
-Den Adapter nach Beendigung des USB-Setups bei ausgeschaltetem Ergometer an die RS232-Buchse des Cockpits stecken und über USB versorgen. Das Cockpit einschalten. Die Abfrage der Messwerte beginnt automatisch.
+Den Adapter nach Beendigung des USB-Setups bei ausgeschaltetem Ergometer an die RS232-Buchse des Cockpits stecken und über USB versorgen. Das Cockpit einschalten. Die Abfrage der Messwerte beginnt automatisch. Personendaten, aktuelles Trainingsprogramm und Cockpit-Uhrzeit werden ohne zusätzlichen Klick eingelesen.
+
+**Cockpit startet nicht?** Stromversorgung prüfen. Im Praxistest half ein kurzer Druck auf die Reset-Taste am Cockpit (unten), um das Display wieder zu aktivieren. Das ist kein Werksreset des Dongles. Falls das Problem wiederkehrt, den Daum ausschalten, Dongle trennen und die Ursache prüfen.
 
 | RS232-Buchse am Cockpit | Direkt eingesteckter Adapter | Mit USB-C-Stromversorgung |
 |---|---|---|
@@ -120,7 +133,8 @@ Auf der Apple Watch:
 
 1. **Einstellungen → Bluetooth → Gesundheitsgeräte** öffnen.
 2. **daum-xxxxxx** auswählen.
-3. Ein Indoor-Radfahrtraining bzw. ein Apple-Fitness+-Radtraining starten.
+3. In der Trainings-App „Rad indoor“ wählen. Im getesteten watchOS-Dialog vor dem Start links oben auf das Symbol mit zwei übereinanderliegenden Seiten tippen und die gewünschten Messwerte (Leistung und Trittfrequenz) anzeigen lassen. Je nach watchOS-Version kann die Anordnung abweichen.
+4. Indoor-Radfahrtraining bzw. Apple-Fitness+-Radtraining starten.
 
 Die Watch kann über den Dongle Leistung und Kadenz vom Daum erfassen. Dadurch zeigt Apple Fitness+ beim Radtraining auch die tatsächliche Trittfrequenz (RPM) dieses Daum-Ergometers an, die ohne den Dongle nicht aus dem Daum-Cockpit an die Watch übertragen wird. Die Kurbelereignisse werden aus den tatsächlichen Drehzahlwerten geschätzt. Apple Fitness+ gibt Intensitäten und Trittfrequenz vor, steuert die Wattlast dieses Adapters aber nicht automatisch.
 
