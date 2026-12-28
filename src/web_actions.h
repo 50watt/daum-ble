@@ -11,7 +11,8 @@ void controlAction() {
             (action=="cockpit-reset" ? queueCockpitReset() : requestDongleRestart());
         portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
             "Neustart angefordert." :
-            "Neustart nicht möglich. Training beenden, Steuerung freigeben und laufende Vorgänge abwarten.");
+            (portalWeb.arg("confirm")!="yes" ? "Neustart muss bestätigt werden." :
+             action=="cockpit-reset" ? cockpitResetReason() : dongleRestartReason()));
         return;
     }
     if (action=="person-read" || action=="diagnostics-read") {

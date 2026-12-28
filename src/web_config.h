@@ -37,9 +37,9 @@ void configPage() {
             "<form id='restartForm' method='post' action='/control/action'>");
     page+=tokenField;
     page+=F("<button type='button' class='secondary' id='cockpitReset' disabled>Daum-Cockpit neu starten</button>"
-            "<p class='hint' id='cockpitResetState' role='status'></p>"
+            "<p class='hint' id='cockpitResetReason'></p><p class='hint' id='cockpitResetState' role='status'></p>"
             "<button type='button' class='secondary' id='dongleRestart' disabled>Dongle neu starten</button>"
-            "<p class='hint' id='dongleRestartState' role='status'>Neustart ohne Löschen der Einstellungen.</p>"
+            "<p class='hint' id='dongleRestartReason'>Neustart ohne Löschen der Einstellungen.</p><p class='hint' id='dongleRestartState' role='status'></p>"
             "</form></section>");
     appendDeviceSettings(page,tokenField);
     page+=F("<h2 class='section'>Cockpit-Diagnose</h2><section class='card'>"
@@ -144,7 +144,10 @@ void configPage() {
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=7" target="_blank" rel="noopener">RS232-Schnittstellenbeschreibung</a></p>
 <button type="button" class="secondary" id="closeHelp">Schließen</button></dialog>
-<script>
+)HTML");
+    // Keep the large script in flash: a single HTML String may exceed the
+    // largest contiguous heap block when STA and BLE are both running.
+    static const char configScript[] PROGMEM=R"HTML(<script>
 const el=id=>document.getElementById(id);
 let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
 let restartingDongle=false, requestingReset=false;
@@ -167,12 +170,14 @@ async function refreshBle(){
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
   renderUpdate(data.update);
-  el('deviceName').textContent=data.deviceName || '—';
+  if(el('deviceName')) el('deviceName').textContent=data.deviceName || '—';
   el('settingState').textContent=data.settingState;
-  el('personWriteState').textContent=data.profileWriteState;
+  if(el('personWriteState')) el('personWriteState').textContent=data.profileWriteState;
   el('cockpitReset').disabled=requestingReset||restartingDongle||uploading||!data.canResetCockpit;
   el('dongleRestart').disabled=requestingReset||restartingDongle||uploading||!data.canRestartDongle;
-  if(!requestingReset&&data.cockpitResetState)el('cockpitResetState').textContent=data.cockpitResetState;
+  if(!requestingReset)el('cockpitResetState').textContent=data.cockpitResetState || el('cockpitResetState').textContent;
+  el('cockpitResetReason').textContent=data.cockpitResetReason || '';
+  el('dongleRestartReason').textContent=data.dongleRestartReason || 'Neustart ohne Löschen der Einstellungen.';
   if(el('chipTemp')) el('chipTemp').textContent=data.chipTemp===null?'—':data.chipTemp.toFixed(1)+' °C';
   el('bleBadge').textContent=ble.advertising?'Advertising aktiv':'Advertising aus';
   el('bleBadge').classList.toggle('good',ble.advertising);
@@ -221,12 +226,14 @@ async function refreshBle(){
   if(ble.dropped){const item=document.createElement('li');item.textContent='Verlorene Ereignisse: '+ble.dropped;list.append(item);}
   el('bleHistory').textContent='Verbunden seit Start: '+ble.connects+' · Getrennt: '+ble.disconnects;
  }catch(e){
+  console.error('Statusabfrage',e);
+  el('cockpitReset').disabled=true; el('dongleRestart').disabled=true;
   renderUpdate(null);
   el('bleBadge').textContent='Status unbekannt'; el('bleBadge').classList.remove('good');
   el('bleClients').textContent='—'; el('bleHistory').textContent='Keine aktuellen Diagnosedaten';
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
   for(const id of ['cfgWatts','cfgRpm','cfgPulse','cfgSpeed']) el(id).textContent='—';
-  el('serialState').textContent='Webverbindung unterbrochen';
+  el('serialState').textContent='Statusabfrage fehlgeschlagen: '+(e.message||'Keine gültige Antwort');
   el('connectionSummary').textContent='⚪ Daum unbekannt · ⚪ Bluetooth unbekannt · ⚪ WLAN-Status unbekannt (Webverbindung unterbrochen)';
  }
 }
@@ -466,7 +473,7 @@ async function refreshDiagnostics(){
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
   lastDiagnostic=d;
-  el('profileTrace').textContent=d.profileTrace||'Noch kein Schreibversuch.';
+  if(el('profileTrace')) el('profileTrace').textContent=d.profileTrace||'Noch kein Schreibversuch.';
   if(profileSubmitForm && d.profileAttempt!==profileAttempt && !profilePosting && d.profileAttempt>profileAttempt){
    profileSubmitForm.querySelector('[data-profile-state]').textContent='Ein neuer Schreibversuch wurde gestartet. Personendaten neu lesen.';
    profileSubmitForm.querySelector('[data-read-profile]').disabled=false;
@@ -532,7 +539,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<13?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose nicht erreichbar.';}
+ }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
 }
 refreshDiagnostics();
 setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000);
@@ -808,8 +815,17 @@ async function githubUpdateInstall(){
 el('updateCheck').addEventListener('click',checkOnlineUpdate);
 el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
 // END update flow
-</script>)HTML");
-    dashboardEnd(page);
+</script>)HTML";
+    String suffix;
+    dashboardEnd(suffix);
+    // Fixed Content-Length makes a truncated transport detectable. No
+    // concatenation or temporary RAM String for the flash-resident script.
+    const size_t scriptBytes=sizeof(configScript)-1;
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.setContentLength(page.length()+scriptBytes+suffix.length());
     portalWeb.send(200,"text/html; charset=utf-8",page);
+    page=String();
+    portalWeb.sendContent_P(configScript,scriptBytes);
+    portalWeb.sendContent(suffix);
 }
 

@@ -288,9 +288,16 @@ bool canWriteSettings() {
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
-bool canResetCockpit() {
-    return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && canWriteSettings();
+const char* cockpitResetReason() {
+    if (otaUpdating || webUpdatePrepared() || dongleRestartPending) return "Firmware-Update oder Neustart läuft.";
+    if (!freshRunData()) return "Keine aktuellen RS232-Daten vom Cockpit.";
+    if (!writeCapable()) return "Cockpit ist nicht schreibbereit.";
+    if (!daum::stationary(latest)) return "Bitte zuerst das Treten beenden.";
+    if (owner>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
+    if (!canWriteSettings()) return "Cockpit-Vorgang läuft. Bitte kurz warten.";
+    return "";
 }
+bool canResetCockpit() { return !*cockpitResetReason(); }
 bool queueCockpitReset() {
     if (!canResetCockpit()) return false;
     settingFrames[0][0]=0x12; settingFrames[0][1]=address;
@@ -299,11 +306,20 @@ bool queueCockpitReset() {
     cockpitResetState="Cockpit-Neustart vorgemerkt";
     return true;
 }
-bool canRestartDongle() {
+const char* dongleRestartReason() {
+    if (dongleRestartPending) return "Neustart bereits angefordert.";
+    if (otaUpdating || webUpdatePrepared()) return "Firmware-Update läuft.";
     const auto st=webControlStatus();
-    return !otaUpdating && !webUpdatePrepared() && !st.busy && !st.owner &&
-           (!st.fresh || !st.pedalling);
+    if (st.owner || fitnessQueued>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
+    if (st.fresh && st.pedalling) return "Bitte zuerst das Treten beenden.";
+    // An explicit reboot may interrupt a read-only diagnostic, including
+    // one awaiting a lost reply. Never interrupt a write or active control.
+    if (settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
+        pending==Request::Program || pending==Request::Control || pending==Request::Setting)
+        return "Cockpit-Schreibvorgang läuft. Bitte kurz warten.";
+    return "";
 }
+bool canRestartDongle() { return !*dongleRestartReason(); }
 bool requestDongleRestart() {
     if (dongleRestartPending || !canRestartDongle()) return false;
     dongleRestartPending=true; dongleRestartAt=millis();

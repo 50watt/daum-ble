@@ -24,6 +24,10 @@ void liveStatusApi() {
     body+=F(",\"cockpitResetState\":"); body+=jsonString(cockpitResetState);
     body+=F(",\"canResetCockpit\":"); body+=canResetCockpit() ? "true" : "false";
     body+=F(",\"canRestartDongle\":"); body+=canRestartDongle() ? "true" : "false";
+    body+=F(",\"cockpitResetReason\":"); body+=jsonString(cockpitResetReason());
+    body+=F(",\"dongleRestartReason\":"); body+=jsonString(dongleRestartReason());
+    body+=F(",\"heapFree\":"); body+=String(ESP.getFreeHeap());
+    body+=F(",\"heapLargest\":"); body+=String(ESP.getMaxAllocHeap());
     const auto profile=webTrainingProfile();
     body+=F(",\"ftmsLimits\":{\"hardwareMaxW\":"); body+=String(daum::maxPowerW);
     body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";

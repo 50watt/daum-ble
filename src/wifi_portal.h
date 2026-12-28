@@ -123,6 +123,8 @@ bool canWriteSettings();
 bool canResetCockpit();
 bool queueCockpitReset();
 bool canRestartDongle();
+const char* cockpitResetReason();
+const char* dongleRestartReason();
 bool requestDongleRestart();
 extern const char* cockpitResetState;
 extern const char* profileWriteState;

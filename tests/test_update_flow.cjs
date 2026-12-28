@@ -5,6 +5,9 @@ const vm = require('node:vm');
 
 const header = fs.readFileSync(path.join(__dirname, '../src/web_config.h'), 'utf8');
 for (const script of header.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script[1]);
+assert.match(header,/static const char configScript\[\] PROGMEM/);
+assert.match(header,/portalWeb\.sendContent_P\(configScript,scriptBytes\)/);
+assert.match(header,/setContentLength\(page\.length\(\)\+scriptBytes\+suffix\.length\(\)\)/);
 assert.match(header, /<summary>Firmware-Update<\/summary>/);
 assert.match(header, /<summary>Manuelles Update \(Datei\)<\/summary>/);
 assert.match(header, /id="onlineProgress"/);
@@ -152,3 +155,33 @@ async function main(){
     console.log('Update lookup, progress, failure and reboot confirmation: OK');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
+
+
+// Execute the entire configuration script, not only the update section.
+(async function configStartup(){
+  const vm=require('node:vm');
+  const assert=require('node:assert/strict');
+  const config=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_config.h'),'utf8');
+  const script=config.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const html=config.slice(0,config.indexOf('<script>'))+require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_settings.h'),'utf8');
+  const ids=new Map();
+  function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',classList:{toggle(){},remove(){}},addEventListener(){},replaceChildren(){},append(){},querySelector(){return node();}};}
+  for(const match of html.matchAll(/id=["']([^"']+)["']/g))ids.set(match[1],node());
+  const urls=[], errors=[];
+  const status={fresh:true,serial:{active:true,enabled:true,discovered:true,errors:0},ble:{advertising:true,connected:0,capacity:2,peers:[],history:[],connects:0,disconnects:0,dropped:0,controlled:false,webControlled:false},canResetCockpit:true,canRestartDongle:true,ftmsLimits:{effectiveMaxW:800,profileLimitW:0,systemMassKg:80},update:{canPrepare:true,message:'Bereit'},deviceName:'daum-123456',chipTemp:30,watts:25,rpm:0,pulse:null,speed:0,wifiRssiDbm:-50,invalidFields:0};
+  const diagnostics={busy:false,person:1,personMask:0,readReason:'',time:'',date:'',attempted:[false,false,false,false,false,false],writesSupported:true,runLength:19,cockpitName:'8008 TRS',cockpitTypeRaw:42,nativeAvailable:true,nativeSlopeBlocked:false,nativeZeroAnswered:false,gearAvailable:false};
+  const ctx=vm.createContext({
+    document:{hidden:false,getElementById:id=>ids.get(id)||null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},createElement:node},
+    fetch:async(url,options)=>{urls.push([url,options]);return {ok:true,status:202,json:async()=>url==='/api/status'?status:diagnostics,text:async()=>''};},
+    console:{error:(...a)=>errors.push(a)},setTimeout(){},setInterval(){},
+    FormData:class{*[Symbol.iterator](){yield ['token','test'];}},URLSearchParams
+  });
+  vm.runInContext(script,ctx);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(errors,[]);
+  assert.equal(ids.get('cockpitReset').disabled,false);
+  assert.equal(ids.get('dongleRestart').disabled,false);
+  assert.equal(ids.get('serialState').textContent,'Cockpit-Daten aktuell');
+  assert.ok(urls.some(([url,options])=>url==='/control/action' && options.method==='POST'));
+  console.log('Configuration boot, status and diagnostic read: OK');
+})().catch(err=>{console.error(err);process.exitCode=1;});
