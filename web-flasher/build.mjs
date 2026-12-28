@@ -27,7 +27,8 @@ try {
     installer.setAttribute("manifest", "versions/" + entry.version + "/manifest.json");
     status.textContent = "Version " + entry.version + " · Commit " + entry.commit.slice(0, 7);
     caution.hidden = entry.version === catalog.latest;
-    releaseLink.href = "https://github.com/50watt/daum-ble/releases/tag/v" + entry.version;
+    const tag = typeof entry.release_tag === "string" && entry.release_tag.startsWith("v") && validVersion(entry.release_tag.slice(1)) ? entry.release_tag : "v" + entry.version;
+    releaseLink.href = "https://github.com/50watt/daum-ble/releases/tag/" + tag;
   }
   selectVersion();
   selection.addEventListener("change", selectVersion);

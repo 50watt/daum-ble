@@ -27,15 +27,16 @@ with tempfile.TemporaryDirectory() as tmp:
     fake(old,"0.6.40","b"*40)
     fake(bad,"0.6.39","c"*40, offset=0x200000)
     site=root/"site"
-    prepare(current,site,"0.6.41","a"*40,[("0.6.40","b"*40,old)])
+    prepare(current,site,"0.6.41","a"*40,[("0.6.40","b"*40,old,"v0.6.41")])
     catalog=json.loads((site/"versions.json").read_text())
     assert catalog["latest"]=="0.6.41"
     assert catalog["versions"][1]["rollback"]
+    assert catalog["versions"][1]["release_tag"]=="v0.6.41"
     assert (site/"versions/0.6.40/rollback.txt").read_text()=="0.6.40\nnvs1-min-spiffs\n"
     assert not (site/"versions/0.6.41/rollback.txt").exists()
     assert (site/"firmware/firmware.bin").read_bytes()==(site/"versions/0.6.41/firmware/firmware.bin").read_bytes()
     try:
-        prepare(current,root/"bad-site","0.6.41","a"*40,[("0.6.39","c"*40,bad)])
+        prepare(current,root/"bad-site","0.6.41","a"*40,[("0.6.39","c"*40,bad,"v0.6.39")])
         raise AssertionError("Mismatched layout accepted")
     except ValueError as error:
         assert "Incompatible partition" in str(error)

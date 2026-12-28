@@ -3,6 +3,7 @@
     "version": "0.6.40",
     "commit": "60359784e264f38c9a62cb20f380e457b966f913",
     "compatibility": "nvs1-min-spiffs",
-    "seed_run": 52376618376
+    "seed_run": 52376618376,
+    "archive_tag": "v0.6.41"
   }
 ]

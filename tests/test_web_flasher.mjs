@@ -73,7 +73,7 @@ globalThis.fetch=async url=>{
   assert.equal(url,"versions.json");
   return {ok:true,json:async()=>({latest:"0.6.41",versions:[
     {version:"0.6.41",commit:"a".repeat(40),rollback:false},
-    {version:"0.6.40",commit:"b".repeat(40),rollback:true},
+    {version:"0.6.40",commit:"b".repeat(40),rollback:true,release_tag:"v0.6.41"},
     {version:"0.6.39",commit:"c".repeat(40),rollback:false},
     {version:"../bad",commit:"d".repeat(40),rollback:true}
   ]})};
@@ -88,5 +88,5 @@ get("firmware-version").value="0.6.40";
 get("firmware-version").handlers.change();
 assert.equal(get("installer").manifest,"versions/0.6.40/manifest.json");
 assert.equal(get("older-warning").hidden,false);
-assert.match(get("release-link").href,/v0\.6\.40$/);
+assert.match(get("release-link").href,/v0\.6\.41$/);
 console.log("Web flasher version selection: OK");

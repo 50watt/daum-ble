@@ -81,9 +81,9 @@ def prepare(source, site, version, commit, approved):
     shutil.copytree(ROOT / "web-flasher", site)
     package(source, site, version, commit)
     # Keep root paths compatible with firmware predating the version selector.
-    entries = [{"version": version, "commit": commit, "rollback": False}]
+    entries = [{"version": version, "commit": commit, "rollback": False, "release_tag": "v"+version}]
     package(source, site / "versions" / version, version, commit)
-    for old, old_commit, folder in approved:
+    for old, old_commit, folder, release_tag in approved:
         if not VERSION.fullmatch(old) or tuple(map(int, old.split("."))) >= tuple(map(int, version.split("."))):
             raise ValueError("Invalid rollback version")
         if verify(folder, old, old_commit) != layout:
@@ -91,7 +91,7 @@ def prepare(source, site, version, commit, approved):
         dest = site / "versions" / old
         package(folder, dest, old, old_commit)
         (dest / "rollback.txt").write_text(f"{old}\n{COMPATIBILITY}\n")
-        entries.append({"version": old, "commit": old_commit, "rollback": True})
+        entries.append({"version": old, "commit": old_commit, "rollback": True, "release_tag": release_tag})
     entries.sort(key=lambda e: tuple(map(int, e["version"].split("."))), reverse=True)
     (site / "versions.json").write_text(json.dumps({"latest": version, "versions": entries}) + "\n")
     print(f"Prepared DAUM Connect {version} ({commit}), {len(entries)-1} approved rollback versions")
@@ -101,4 +101,4 @@ if __name__ == "__main__":
     commit = os.environ["GITHUB_SHA"]
     approved = json.loads(Path(sys.argv[3]).read_text()) if len(sys.argv) > 3 else []
     prepare(source, site, firmware_version(), commit,
-            [(e["version"], e["commit"], Path(e["path"])) for e in approved])
+            [(e["version"], e["commit"], Path(e["path"]), e.get("release_tag", "v"+e["version"])) for e in approved])
