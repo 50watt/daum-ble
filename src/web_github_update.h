@@ -88,10 +88,10 @@ void finishUpdateProgress(const char* phase,const String& message,const String& 
     if (portalWeb.client().connected()) portalWeb.sendContent("");
 }
 // Returns nullptr on success, otherwise the reason. Nothing is activated on error.
-const char* downloadFirmware(const String& expectedHash,bool progress) {
+const char* downloadFirmware(const String& path,const String& expectedHash,bool progress) {
     WiFiClientSecure tls;
     HTTPClient http;
-    if (!updateBegin(http,tls,"firmware/firmware.bin")) { http.end(); return "Download fehlgeschlagen."; }
+    if (!updateBegin(http,tls,path.c_str())) { http.end(); return "Download fehlgeschlagen."; }
     const int size=http.getSize();
     if (size<=0 || !Update.begin(size,U_FLASH)) { http.end(); return "Firmware-Größe ungültig."; }
     mbedtls_sha256_context sha;
@@ -135,13 +135,26 @@ const char* downloadFirmware(const String& expectedHash,bool progress) {
 }
 void githubUpdateInstall() {
     if (!updateAllowed()) return;
-    const String version=remoteVersion();
-    if (!isNewerVersion(version.c_str(),kFirmwareVersion)) {
-        portalWeb.send(409,"text/plain; charset=utf-8","Kein neueres Update gefunden.");
+    const bool downgrade=portalWeb.arg("downgrade")=="1";
+    const String requested=portalWeb.arg("version");
+    const String version=downgrade ? requested : remoteVersion();
+    if (!validReleaseVersion(version.c_str()) ||
+        (!downgrade && (!isNewerVersion(version.c_str(),kFirmwareVersion) ||
+                        (requested.length() && requested!=version))) ||
+        (downgrade && !isNewerVersion(kFirmwareVersion,version.c_str()))) {
+        portalWeb.send(409,"text/plain; charset=utf-8","Firmware-Version ungültig oder nicht verfügbar. Bitte Versionen erneut laden.");
         return;
     }
-    // SHA256SUMS lines: 64 hex digits, two spaces, file name.
-    const String sums=updateText("firmware/SHA256SUMS");
+    // Never use arbitrary URLs from the client. The allowlist only publishes
+    // rollback markers for hardware/layout/settings-compatible releases.
+    const String base=String("versions/")+version+"/";
+    if (downgrade && updateText((base+"rollback.txt").c_str())!=version+"\nnvs1-min-spiffs\n") {
+        portalWeb.send(409,"text/plain; charset=utf-8","Diese ältere Version ist nicht für einen Rollback freigegeben.");
+        return;
+    }
+    // Checksum and firmware use the same immutable version path, avoiding
+    // races with a newly published latest version.
+    const String sums=updateText((base+"firmware/SHA256SUMS").c_str());
     const int name=sums.indexOf("  firmware.bin\n");
     if (name<64) {
         portalWeb.send(502,"text/plain; charset=utf-8","Prüfsumme nicht gefunden.");
@@ -165,7 +178,7 @@ void githubUpdateInstall() {
         portalWeb.send(200,"application/x-ndjson","");
         updateProgressLine(String("{\"phase\":\"start\",\"version\":")+jsonString(version)+"}");
     }
-    const char* error=downloadFirmware(hash,progress);
+    const char* error=downloadFirmware(base+"firmware/firmware.bin",hash,progress);
     if (error) {
         otaUpdating=false;
         resumeAfterWebUpdate();

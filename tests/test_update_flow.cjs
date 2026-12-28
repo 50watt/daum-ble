@@ -41,7 +41,9 @@ assert.doesNotMatch(header, /Vorbereitung abbrechen|id=['"]updateCancel/);
 const block = header.split('// BEGIN update flow')[1].split('// END update flow')[0];
 const renderer = header.slice(header.indexOf('function renderUpdate('),header.indexOf('async function refreshBle('));
 const metadata = 'https://50watt.github.io/daum-ble/build.json';
-const install = '/control/update/install?progress=1';
+const install = '/control/update/install?progress=1&version=0.6.28';
+const rollback = '/control/update/install?progress=1&version=0.6.26&downgrade=1';
+const catalogUrl = 'https://50watt.github.io/daum-ble/versions.json';
 const health = '/update-health';
 const idle = { canPrepare:true, prepared:false, ready:false, message:'Bluetooth verbunden' };
 const waiting = { canPrepare:true, prepared:true, ready:false };
@@ -67,7 +69,8 @@ async function scenario(action, initial, sequence, check) {
     const elements=new Map(),progress=[],actual=[],pending=[...sequence],store=new Map();
     const el=id=>{
         if(!elements.has(id))elements.set(id,{
-            hidden:false,textContent:'',events:{},
+            hidden:false,textContent:'',value:'',events:{},options:[],
+            replaceChildren(){this.options=[];this.value='';},append(option){this.options.push(option);},
             addEventListener(event,fn){this.events[event]=fn;},
             querySelector:()=>({value:'csrf'}),
             removeAttribute(k){if(k==='value')this.lastValue=undefined;else delete this[k];},
@@ -79,6 +82,7 @@ async function scenario(action, initial, sequence, check) {
     el('installedFirmwareVersion').textContent='0.6.27';
     el('updateInstall').hidden=action==='check';
     el('firmwareFile').files=[{name:'firmware.bin'}];
+    el('rollbackVersion').value='0.6.26';
     let reloads=0;
     class XHR {
         upload={};
@@ -96,7 +100,7 @@ async function scenario(action, initial, sequence, check) {
         }
     }
     const context=vm.createContext({
-        el, uploading:false, checkingUpdate:false,updateUncertain:false,updateReloading:false,
+        el, document:{createElement:()=>({})}, uploading:false, checkingUpdate:false,updateUncertain:false,updateReloading:false,
         availableUpdateVersion:'0.6.28', updateInfo:initial,AbortController,TextDecoder,
         XMLHttpRequest:XHR,FormData:class{append(){}},confirm:()=>true,
         sessionStorage:{setItem:(k,v)=>store.set(k,v)},
@@ -107,7 +111,7 @@ async function scenario(action, initial, sequence, check) {
             const expected=pending.shift();
             assert.ok(expected,'unexpected request: '+url);
             assert.equal(url,expected[0]);
-            if(url===metadata){
+            if(url===metadata||url===catalogUrl){
                 assert.equal(options.credentials,'omit');
                 assert.equal(options.referrerPolicy,'no-referrer');
                 assert.equal(options.cache,'no-store');
@@ -119,7 +123,7 @@ async function scenario(action, initial, sequence, check) {
             if(expected[1]===0)throw Error('offline');
             const result={ok:expected[1]===200,status:expected[1],
                 async text(){return expected[2];},async json(){return expected[2];}};
-            if(url===install&&Array.isArray(expected[2])){
+            if((url===install||url===rollback)&&Array.isArray(expected[2])){
                 const bytes=Buffer.from(expected[2].map(x=>JSON.stringify(x)+'\n').join(''));
                 const pieces=[bytes.subarray(0,17),bytes.subarray(17,89),bytes.subarray(89)];
                 result.body={getReader(){return {
@@ -135,7 +139,9 @@ async function scenario(action, initial, sequence, check) {
     if(action==='check'){
         assert.equal(el('updateCheck').disabled,false);
         await context.checkOnlineUpdate();
-    }else if(action==='manual')await el('firmwareForm').events.submit({preventDefault(){}});
+    }else if(action==='rollback-check')await context.checkRollbackVersions();
+    else if(action==='rollback')await context.githubUpdateInstall(true);
+    else if(action==='manual')await el('firmwareForm').events.submit({preventDefault(){}});
     else await context.githubUpdateInstall();
     assert.deepEqual(actual,sequence.map(item=>item[0]));
     assert.equal(pending.length,0);
@@ -178,6 +184,16 @@ async function main(){
         (el,ctx,r)=>{assert.equal(r.reloads,1);assert.ok(r.progress.some(([id,v])=>id==='uploadProgress'&&v===65));});
     await scenario('manual',idle,[oldBoot,prepare,status(ready),['/control/firmware',0,''],newBoot('0.6.28')],
         (el,ctx,r)=>{assert.equal(r.reloads,0);assert.equal(ctx.updateUncertain,true);assert.match(el('uploadState').textContent,/nicht bestätigt/);});
+    const archivedSuccess=[rollback,200,success[2].map(d=>({...d,...(d.version?{version:'0.6.26'}:{})}))];
+    await scenario('rollback-check',moving,[[catalogUrl,200,{latest:'0.6.28',versions:[
+       {version:'0.6.28',rollback:false},{version:'0.6.27',rollback:true},
+       {version:'0.6.26',rollback:true},{version:'0.6.25',rollback:false},{version:'../invalid',rollback:true}]}]],
+        (el)=>{assert.equal(el('rollbackVersion').value,'0.6.26');assert.equal(el('rollbackVersion').options.length,1);assert.equal(el('rollbackInstall').disabled,true);});
+    await scenario('rollback',idle,[oldBoot,prepare,status(ready),archivedSuccess,newBoot('0.6.26')],
+        (el,ctx,r)=>{assert.equal(r.reloads,1);assert.ok(r.progress.some(([id,v])=>id==='rollbackProgress'&&v===65));});
+    await scenario('rollback',idle,[oldBoot,prepare,status(ready),[rollback,409,'Nicht freigegeben'],cancel],
+        (el,ctx,r)=>{assert.equal(r.reloads,0);assert.match(el('rollbackState').textContent,/Nicht freigegeben/);});
+    await scenario('rollback',moving,[],el=>assert.equal(el('rollbackInstall').disabled,true));
     console.log('Update lookup, progress, failure and reboot confirmation: OK');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

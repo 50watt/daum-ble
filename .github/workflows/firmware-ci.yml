@@ -40,6 +40,7 @@ jobs:
           node tests/test_person_layout.cjs
           node tests/test_web_flasher.mjs
           node --check web-flasher/build.mjs
+          python3 tests/test_release_package.py
 
   firmware:
     name: Build (${{ matrix.pio-env }})
@@ -97,12 +98,13 @@ jobs:
   prepare-pages:
     name: Prepare USB web flasher
     permissions:
-      contents: read
+      contents: write
+      actions: read
       pages: read
     needs: firmware
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,10 +115,10 @@ jobs:
         with:
           name: daum-ble-leotro-c3-${{ github.sha }}
           path: firmware-artifact
-      - name: Verify and prepare site
-        run: |
-          (cd firmware-artifact && sha256sum -c SHA256SUMS)
-          python3 scripts/prepare_web_flasher.py firmware-artifact site
+      - name: Verify, archive release and prepare versioned site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_releases.py firmware-artifact site release-cache
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site

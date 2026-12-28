@@ -30,6 +30,12 @@
         <li>Chrome oder Edge öffnen und den USB-Port auswählen.</li>
       </ol>
       <p class="warning">Im Installationsdialog wird gegebenenfalls „Erase device“ angeboten. Nur für eine vollständige Neuinstallation auf leerem Gerät oder einen bewussten Werksreset auswählen. Dadurch gehen alle gespeicherten Einstellungen und Passwörter verloren. Für Updates Einstellungen behalten und bevorzugt das lokale Web-Update verwenden.</p>
+      <div class="setup-step version-choice">
+        <label for="firmware-version">Firmware-Version</label>
+        <select id="firmware-version" disabled></select>
+        <p id="older-warning" class="warning" hidden>Ältere Firmware kann neuere Einstellungen möglicherweise nicht lesen. Nur bei Problemen bewusst zurückwechseln.</p>
+        <a id="release-link" href="https://github.com/50watt/daum-ble/releases">Release und Prüfsummen</a>
+      </div>
       <esp-web-install-button manifest="manifest.json" id="installer" hidden>
         <button slot="activate" class="button">Firmware installieren</button>
         <p slot="unsupported" class="warning">Dieser Browser unterstützt kein Web Serial. Bitte Chrome oder Edge auf einem Computer verwenden.</p>

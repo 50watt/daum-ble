@@ -144,6 +144,14 @@ void configPage() {
 <progress id="uploadProgress" max="100" aria-label="Datei-Upload Fortschritt" hidden></progress>
 <p id="uploadState" class="hint" role="status"></p></form>
 <p id="manualUpdateReady" class="hint" role="status"></p></details>
+<details id="rollbackSection"><summary>Ältere Firmware installieren</summary>
+<p class="muted">Nur freigegebene ältere Versionen. Neuere Einstellungen können möglicherweise nicht gelesen werden.</p>
+<button type="button" id="rollbackCheck">Verfügbare Versionen suchen</button>
+<label>Firmware-Version<select id="rollbackVersion" disabled><option value="">Bitte Versionen suchen</option></select></label>
+<button type="button" id="rollbackInstall" disabled>Ältere Version installieren</button>
+<progress id="rollbackProgress" max="100" aria-label="Downgrade Fortschritt" hidden></progress>
+<p id="rollbackState" class="hint" role="status"></p></details>
+
 <p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
 <dialog id="helpDialog"><h2 id="helpTitle"></h2><p id="helpText"></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
@@ -253,6 +261,9 @@ function renderUpdate(d){
  el('updateCheck').disabled=uploading||checkingUpdate||updateUncertain;
  el('updateInstall').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare;
  el('uploadButton').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare;
+ el('rollbackCheck').disabled=uploading||checkingUpdate||updateUncertain;
+ el('rollbackVersion').disabled=uploading||checkingUpdate||updateUncertain||!el('rollbackVersion').value;
+ el('rollbackInstall').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare||!el('rollbackVersion').value;
 }
 
 async function refreshBle(){
@@ -771,6 +782,34 @@ async function checkOnlineUpdate(){
  }catch(e){el('updateState').textContent='Update-Suche fehlgeschlagen. Internetverbindung prüfen und erneut versuchen.';}
  finally{clearTimeout(timeout);checkingUpdate=false;renderUpdate(updateInfo);}
 }
+async function checkRollbackVersions(){
+ if(checkingUpdate||uploading||updateUncertain)return;
+ checkingUpdate=true;
+ const select=el('rollbackVersion');
+ select.replaceChildren();select.value='';
+ el('rollbackState').textContent='Suche freigegebene ältere Versionen …';
+ renderUpdate(updateInfo);
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+  const response=await fetch('https://50watt.github.io/daum-ble/versions.json',{
+   cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal
+  });
+  if(!response.ok)throw Error();
+  const catalog=await response.json();
+  if(!Array.isArray(catalog.versions))throw Error();
+  const current=el('installedFirmwareVersion').textContent.trim();
+  const older=catalog.versions.filter(e=>e.rollback===true&&typeof e.version==='string'&&
+   /^(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})$/.test(e.version)&&compareVersions(e.version,current)<0);
+  for(const entry of older){
+   const option=document.createElement('option');
+   option.value=entry.version;option.textContent=entry.version;select.append(option);
+  }
+  if(older.length)select.value=older[0].version;
+  el('rollbackState').textContent=older.length?'Ältere Version auswählen.':'Keine freigegebene ältere Version verfügbar.';
+ }catch(e){select.replaceChildren();select.value='';el('rollbackState').textContent='Versionssuche fehlgeschlagen.';}
+ finally{clearTimeout(timeout);checkingUpdate=false;renderUpdate(updateInfo);}
+}
 // Read newline-delimited progress incrementally from the install response.
 // A terminal error is not an HTTP error once chunked headers have been sent.
 async function readInstallProgress(response,job){
@@ -781,19 +820,19 @@ async function readInstallProgress(response,job){
   if(!line.trim())return;
   const d=JSON.parse(line);
   if(d.phase==='start'||d.phase==='restarting'){
-   versionParts(d.version);job.version=d.version;
+   versionParts(d.version);if(d.version!==job.version)throw Error('Unerwartete Firmware-Version.');
   }
   if(d.phase==='start'){
-   updateProgress('onlineProgress');
-   el('updateState').textContent='Lade Firmware '+job.version+' …';
+   updateProgress(job.bar);
+   el(job.message).textContent='Lade Firmware '+job.version+' …';
   }else if(d.phase==='download'){
    if(!Number.isFinite(d.written)||!Number.isFinite(d.total)||d.total<=0||d.written<0||d.written>d.total)throw Error('Ungültiger Fortschritt.');
    const percent=Math.floor(100*d.written/d.total);
-   updateProgress('onlineProgress',percent);
-   el('updateState').textContent='Firmware wird heruntergeladen und geschrieben: '+percent+' %';
+   updateProgress(job.bar,percent);
+   el(job.message).textContent='Firmware wird heruntergeladen und geschrieben: '+percent+' %';
   }else if(d.phase==='verifying'){
-   updateProgress('onlineProgress');
-   el('updateState').textContent='Firmware wird geprüft (SHA-256) …';
+   updateProgress(job.bar);
+   el(job.message).textContent='Firmware wird geprüft (SHA-256) …';
   }else if(d.phase==='error'||d.phase==='restarting')terminal=d;
  }
  try{
@@ -809,39 +848,49 @@ async function readInstallProgress(response,job){
  if(!terminal)throw Error('Fortschrittsverbindung unterbrochen.');
  return terminal;
 }
-async function githubUpdateInstall(){
- if(uploading||checkingUpdate||updateUncertain||!updateInfo?.canPrepare||el('updateInstall').hidden)return;
+async function githubUpdateInstall(downgrade=false){
+ const version=downgrade?el('rollbackVersion').value:availableUpdateVersion;
+ if(uploading||checkingUpdate||updateUncertain||!updateInfo?.canPrepare||!version||
+    (!downgrade&&el('updateInstall').hidden))return;
+ if(downgrade&&compareVersions(version,el('installedFirmwareVersion').textContent.trim())>=0)return;
+ const job={version,bar:downgrade?'rollbackProgress':'onlineProgress',message:downgrade?'rollbackState':'updateState'};
  uploading=true; renderUpdate(updateInfo);
- let previous,submitted=false,prepared=false,job={version:availableUpdateVersion};
+ let previous,submitted=false,prepared=false;
  try{
   previous=await updateHealth();
-  await ensureUpdatePreparation('updateState');prepared=true;
-  updateProgress('onlineProgress');
-  el('updateState').textContent='Firmware-Informationen werden geprüft … Gerät nicht ausschalten.';
+  await ensureUpdatePreparation(job.message);prepared=true;
+  updateProgress(job.bar);
+  el(job.message).textContent='Firmware-Informationen werden geprüft … Gerät nicht ausschalten.';
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),180000);
   let terminal;
   try{
    submitted=true;
-   const r=await fetch('/control/update/install?progress=1',{method:'POST',headers:{'X-CSRF-Token':updateToken()},signal:controller.signal});
+   const r=await fetch('/control/update/install?progress=1&version='+encodeURIComponent(job.version)+(downgrade?'&downgrade=1':''),{method:'POST',headers:{'X-CSRF-Token':updateToken()},signal:controller.signal});
    if(!r.ok)terminal={phase:'error',message:await r.text()};
    else terminal=await readInstallProgress(r,job);
   }finally{clearTimeout(timeout);}
   if(terminal.phase==='error'){
-   el('onlineProgress').hidden=true;
-   el('updateState').textContent=terminal.message||'Update fehlgeschlagen.';
+   el(job.bar).hidden=true;
+   el(job.message).textContent=terminal.message||'Update fehlgeschlagen.';
    await cancelPreparationQuietly();
   }else{
-   el('updateInstall').hidden=true;
-   await waitForUpdateRestart(previous,job.version,true,'updateState','onlineProgress');
+   if(!downgrade)el('updateInstall').hidden=true;
+   await waitForUpdateRestart(previous,job.version,true,job.message,job.bar);
   }
  }catch(e){
-  if(submitted&&previous)await waitForUpdateRestart(previous,job.version,false,'updateState','onlineProgress');
-  else{el('onlineProgress').hidden=true;el('updateState').textContent=e.message||'Installation konnte nicht gestartet werden.';if(prepared)await cancelPreparationQuietly();}
+  if(submitted&&previous)await waitForUpdateRestart(previous,job.version,false,job.message,job.bar);
+  else{el(job.bar).hidden=true;el(job.message).textContent=e.message||'Installation konnte nicht gestartet werden.';if(prepared)await cancelPreparationQuietly();}
  }finally{if(!updateReloading){uploading=false;renderUpdate(null);refreshBle();}}
 }
 el('updateCheck').addEventListener('click',checkOnlineUpdate);
 el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
+el('rollbackCheck').addEventListener('click',checkRollbackVersions);
+el('rollbackVersion').addEventListener('change',()=>renderUpdate(updateInfo));
+el('rollbackInstall').addEventListener('click',()=>{
+ const version=el('rollbackVersion').value;
+ if(version&&confirm('Training beendet? Ältere Firmware '+version+' installieren? Neuere Einstellungen können möglicherweise nicht gelesen werden.'))githubUpdateInstall(true);
+});
 // END update flow
 )JS";
 const String& configScriptVersion() {

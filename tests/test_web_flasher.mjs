@@ -66,3 +66,27 @@ assert.match(get("usb-status").children[1],/Melde dich mit deinem soeben festgel
 assert.equal(get("home-pass").value,"");
 assert.equal(get("web-pass").value,"");
 console.log("Simulated USB WLAN scan and provisioning passed");
+
+// Selecting an older approved version must change the actual flash manifest.
+get("installer").setAttribute=function(name,value){this[name]=value;};
+globalThis.fetch=async url=>{
+  assert.equal(url,"versions.json");
+  return {ok:true,json:async()=>({latest:"0.6.41",versions:[
+    {version:"0.6.41",commit:"a".repeat(40),rollback:false},
+    {version:"0.6.40",commit:"b".repeat(40),rollback:true},
+    {version:"0.6.39",commit:"c".repeat(40),rollback:false},
+    {version:"../bad",commit:"d".repeat(40),rollback:true}
+  ]})};
+};
+globalThis.customElements={whenDefined:async()=>{}};
+const originalTimeout=globalThis.setTimeout;
+globalThis.setTimeout=(fn,ms)=>originalTimeout(fn,ms).unref();
+try{await import("../web-flasher/build.mjs");}finally{globalThis.setTimeout=originalTimeout;}
+assert.deepEqual(get("firmware-version").children.map(e=>e.value),["0.6.41","0.6.40"]);
+assert.equal(get("installer").manifest,"versions/0.6.41/manifest.json");
+get("firmware-version").value="0.6.40";
+get("firmware-version").handlers.change();
+assert.equal(get("installer").manifest,"versions/0.6.40/manifest.json");
+assert.equal(get("older-warning").hidden,false);
+assert.match(get("release-link").href,/v0\.6\.40$/);
+console.log("Web flasher version selection: OK");

@@ -136,6 +136,13 @@ Auf der Apple Watch:
 3. In der Trainings-App „Rad indoor“ wählen. Im getesteten watchOS-Dialog vor dem Start links oben auf das Symbol mit zwei übereinanderliegenden Seiten tippen und die gewünschten Messwerte (Leistung und Trittfrequenz) anzeigen lassen. Je nach watchOS-Version kann die Anordnung abweichen.
 4. Indoor-Radfahrtraining bzw. Apple-Fitness+-Radtraining starten.
 
+| Rad indoor vor Trainingsbeginn | Messwerte während des Trainings |
+|---|---|
+| <img src="docs/images/watch-indoor-start.png" width="220" alt="Apple Watch Rad indoor, oben links Symbol für Trainingsansichten"> | <img src="docs/images/watch-indoor-metrics.png" width="220" alt="Apple Watch zeigt Trainingszeit, Puls, Kadenz und Leistung"> |
+
+*Gerätetest: Apple Watch zeigt 95 U/min und 30 W vom Daum über BLE sowie die Herzfrequenz. Fitness+ auf dem iPad wurde mit den vier Leistungsstufen und dem Diagramm ebenfalls praktisch erprobt.*
+
+
 Die Watch kann über den Dongle Leistung und Kadenz vom Daum erfassen. Dadurch zeigt Apple Fitness+ beim Radtraining auch die tatsächliche Trittfrequenz (RPM) dieses Daum-Ergometers an, die ohne den Dongle nicht aus dem Daum-Cockpit an die Watch übertragen wird. Die Kurbelereignisse werden aus den tatsächlichen Drehzahlwerten geschätzt. Apple Fitness+ gibt Intensitäten und Trittfrequenz vor, steuert die Wattlast dieses Adapters aber nicht automatisch.
 
 ### FTP (funktionelle Schwellenleistung) finden
@@ -213,6 +220,17 @@ Der Versuch mit deaktiviertem WLAN-Energiesparen in 0.6.34 führte im ersten Ger
 In der lokalen Konfiguration kann über „Auf Update prüfen“ nach einer neueren Version gesucht und diese direkt installiert werden. Für die Suche braucht der Browser Internetzugang, für die Installation der Dongle. Download über TLS und SHA-256-Prüfung erfolgen auf dem Dongle. Beim Online-Update zeigt die Oberfläche den anhand der tatsächlich geschriebenen Bytes berechneten Fortschritt, beim manuellen Update den Datei-Upload. Nach dem Neustart prüft der Browser automatisch Erreichbarkeit, einen neuen Boot-Vorgang und die Firmware-Version. Bei bestätigtem Erfolg lädt er die Oberfläche neu. Eine erneute Anmeldung kann notwendig sein. Bei älteren manuell installierten Versionen ohne Boot-Prüf-API oder bei unklarer Versionsrückmeldung wird kein Erfolg behauptet. Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird automatisch getrennt. Alternativ ist das lokale Update per Firmware-Datei im separaten manuellen Bereich möglich. ArduinoOTA (PlatformIO-Upload über WLAN) wird nicht mehr unterstützt.
 
 Neue Versionen werden über den [Web-Flasher](https://50watt.github.io/daum-ble/) veröffentlicht, wenn der GitHub-Build erfolgreich war. Bei einem bereits eingerichteten Adapter die passende `firmware.bin` aus dem Installer ([LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin)) herunterladen, das Training beenden und in der lokalen Konfiguration „Firmware-Update“ → „Manuelles Update (Datei)“ nutzen. Nach dem Neustart Version und Verbindung prüfen. USB bleibt der Wiederherstellungsweg.
+
+### Ältere Firmware und Wiederherstellung (ab 0.6.41)
+
+- [GitHub Releases](https://github.com/50watt/daum-ble/releases) archivieren verifizierte LEOTRO-Binärdateien, SHA256SUMS und Build-Metadaten dauerhaft pro Versions-Tag. Tags und veröffentlichte Dateien werden vom CI-Job nicht überschrieben. Ein erfolgreicher Build ist noch keine vollständige Hardware-Abnahme.
+- Der USB-Web-Flasher bietet die aktuelle Firmware standardmäßig und zusätzlich ausdrücklich für einen Rückwechsel freigegebene ältere Versionen an. Für den Rückwechsel die Einstellungen nicht löschen, sofern kein bewusster Werksreset gewünscht ist.
+- Im lokalen Webinterface unter **Firmware-Update → Ältere Firmware installieren** zuerst auf „Verfügbare Versionen suchen“ klicken. Die Suche beendet kein Training. Dann eine freigegebene ältere Version auswählen und die Installation bestätigen. Der Dongle prüft die Freigabe und SHA-256 selbst, beendet die temporäre Steuerung und trennt Bluetooth wie beim Update erst nach ausdrücklicher Installation im Stillstand.
+- Die Versionsliste enthält nur explizit geprüfte Rückfallkandidaten mit identischer Partitionstabelle und kompatiblen NVS-Einstellungen. Neuere Einstellungen können beim Wechsel trotzdem verloren gehen oder anders interpretiert werden. WLAN-Zugangsdaten und wichtige Einstellungen vorher sichern bzw. notieren. Der erste freigegebene Rückfallpunkt ist 0.6.40. Ein automatischer Bootloader-Rollback ist nicht implementiert.
+- Nach dem Wechsel Erreichbarkeit, Firmware-Version, WLAN, Apple Watch und Training prüfen. Bei einem nicht mehr erreichbaren Gerät bleibt der USB-Flasher der Rückweg.
+
+Für Maintainer: ältere Versionen nur nach Hardware-Abnahme und Prüfung der persistenten Daten in `scripts/rollback_releases.json` mit Commit und Kompatibilitätskennung freigeben. Versionsnummer bei neuen Firmware-Releases erhöhen. Bei inkompatiblen NVS-Änderungen die Kompatibilitätskennung in Packager und Firmware gemeinsam ändern und alte Freigaben überprüfen. Gleiche Firmware-Versionen werden nicht mit neuen Commit-Inhalten überschrieben.
+
 
 ## Danksagung und Quellen
 
