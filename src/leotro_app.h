@@ -34,6 +34,18 @@ uint8_t personDataMask=0, personDataId=255, personBatchStep=0;
 bool personBatch=false;
 uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
+enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
+FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
+String fitnessStartTab;
+uint8_t fitnessStartPerson=255;
+unsigned fitnessStartWatts=0, fitnessStartPulse=0;
+bool fitnessStartAcked=false, fitnessStartVerified=false;
+uint32_t fitnessStartAt=0;
+const char* fitnessStartState="";
+bool fitnessStartBusy() { return fitnessStartPhase!=FitnessStartPhase::Idle; }
+int temporaryPowerLimit=-1; // RAM only, -1 = no acknowledged temporary limit
+uint8_t temporaryLimitPerson=255;
+
 daum::TrainingProfile trainingProfile{}, trainingProfileCandidate{};
 bool trainingProfileAttempted=false, trainingProfileAwaitRun=false;
 uint8_t trainingProfileReadSlot=255;
@@ -44,6 +56,11 @@ void clearTrainingProfile() {
     trainingProfileReadSlot=255;
 }
 
+int webTemporaryLimitW() { return temporaryPowerLimit; }
+int effectiveTrainingMaxPower() {
+    return temporaryPowerLimit>=0 ? (temporaryPowerLimit ? temporaryPowerLimit : daum::maxPowerW) :
+        trainingProfile.effectiveMaxPower();
+}
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
 int owner=-1;
@@ -241,6 +258,7 @@ WebSerialStatus webSerialStatus() {
             linkErrorCount,lastLinkError,lastBadFrame};
 }
 const char* diagnosticBlockReason() {
+    if (fitnessStartBusy()) return "Fitness+-Trainingsstart läuft.";
     if (!enabled) return "RS232-Abfrage wurde gestoppt.";
     if (!freshRunData()) return "Keine aktuellen RS232-Daten vom Cockpit. RS232-Status prüfen.";
     if (!daum::stationary(latest)) return "Bitte zuerst das Treten beenden.";
@@ -265,12 +283,12 @@ bool setControlEnabled(bool enable) {
 }
 WebControlStatus webControlStatus() {
     return {controlEnabled, freshRunData(), !daum::stationary(latest),
-            queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program ||
+            fitnessStartBusy() || queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program ||
             pending==Request::Control || diagnosticBusy || settingBusy() || fitnessQueued>=0,
             owner>=0, latest.program, programState};
 }
 bool queueProgram(unsigned program) {
-    const bool busy=pending==Request::Control || pending==Request::Program ||
+    const bool busy=fitnessStartBusy() || pending==Request::Control || pending==Request::Program ||
                     queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
     if (!writeCapable() || !selectableDaumProgram(program) ||
         !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
@@ -286,7 +304,7 @@ bool queueProgram(unsigned program) {
 
 // Writes require a fresh stopped cockpit and no active FTMS owner.
 bool canWriteSettings() {
-    return writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
+    return !fitnessStartBusy() && writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
@@ -328,7 +346,7 @@ const char* dongleRestartReason() {
     if (st.fresh && st.pedalling) return "Bitte zuerst das Treten beenden.";
     // An explicit reboot may interrupt a read-only diagnostic, including
     // one awaiting a lost reply. Never interrupt a write or active control.
-    if (settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
+    if (fitnessStartBusy() || settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
         pending==Request::Program || pending==Request::Control || pending==Request::Setting)
         return "Cockpit-Schreibvorgang läuft. Bitte kurz warten.";
     return "";
@@ -434,6 +452,11 @@ void printHex(const uint8_t* bytes, size_t count) {
 
 void stopSession() {
     recovering=true; recoveryAt=millis();
+    if (fitnessStartBusy()) {
+        fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab="";
+        fitnessStartState="Trainingsstart abgebrochen, Cockpit prüfen.";
+    }
+    temporaryPowerLimit=-1; temporaryLimitPerson=255;
     if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
         programState="Abgebrochen, Cockpit pruefen";
     queuedProgram=-1; requestedProgram=-1;
@@ -573,7 +596,7 @@ void handleCommand() {
         stopSession();
         Serial.println("Polling stopped");
     } else if (strcmp(command, "control on") == 0) {
-        if (setControlEnabled(true)) Serial.printf("FTMS control enabled (program 0, max %d W)\n",trainingProfile.effectiveMaxPower());
+        if (setControlEnabled(true)) Serial.printf("FTMS control enabled (program 0, max %d W)\n",effectiveTrainingMaxPower());
         else Serial.println("Control requires fresh Daum data, program 0 and no program change");
     } else if (strcmp(command, "control off") == 0) {
         setControlEnabled(false);

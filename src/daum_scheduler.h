@@ -33,7 +33,7 @@ void writeSetting() {
 }
 
 void serviceProfile() {
-    if (otaUpdating || webUpdatePrepared() || dongleRestartPending || !freshRunData() || !writeCapable() || owner>=0 || !profileTx.checkRun(latest)) {
+    if (otaUpdating || webUpdatePrepared() || dongleRestartPending || !freshRunData() || !writeCapable() || owner>=0 || (fitnessStartBusy() && (!wifiEnabled || WiFi.status()!=WL_CONNECTED || !ftmsAllowed || nativeSlopeBlocked || uint32_t(millis()-fitnessStartAt)>15000)) || !profileTx.checkRun(latest)) {
         cancelProfile("Person, Programm oder Zustand geändert, Limits erneut lesen"); return;
     }
     using daum::ProfilePhase;
@@ -54,7 +54,7 @@ void serviceProfile() {
             if (!n) { cancelProfile("Ungültiges Profil"); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
             profileWriteState=settingState="Trainingslimits werden übertragen";
-            profileReadbackPending=true; profileReadbackSlot=profileTx.slot;
+            if (!fitnessStartBusy()) { profileReadbackPending=true; profileReadbackSlot=profileTx.slot; }
             profileTraceEvent("TX Set_Person",settingFrames[0],n);
             writeSetting();
             break;
@@ -95,6 +95,9 @@ void serviceDaum() {
     if (!discovered) { sendRequest(Request::Address); return; }
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
     if (profileTx.busy()) { serviceProfile(); return; }
+    if (fitnessStartPhase==FitnessStartPhase::Profile && fitnessStartAcked && !fitnessStartVerified) {
+        sendRequest(Request::Run); return;
+    }
     if (settingCount) {
         const bool pulse=settingFrames[settingIndex][0]==0x52;
         if (!writeCapable() || !freshRunData() || !daum::stationary(latest) || owner>=0 ||
@@ -155,7 +158,7 @@ void serviceDaum() {
     }
     if (queuedProgram>=0) {
         const int target=queuedProgram; queuedProgram=-1;
-        if (!writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
+        if ((fitnessStartBusy() && (latest.person!=fitnessStartPerson || !wifiEnabled || WiFi.status()!=WL_CONNECTED || !ftmsAllowed || nativeSlopeBlocked || uint32_t(millis()-fitnessStartAt)>15000)) || !writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
                                   owner>=0,simulation,false)) {
             programState="Abgelehnt, Zustand geaendert";
         } else {
@@ -174,7 +177,7 @@ void serviceDaum() {
         sendRequest(Request::Run);
         return;
     }
-    if (!diagnosticBusy && owner<0 && requestedProgram<0 &&
+    if (!fitnessStartBusy() && !diagnosticBusy && owner<0 && requestedProgram<0 &&
         writeCapable() && freshRunData() && daum::stationary(latest) &&
         latest.program==0 && latest.person>=1 && latest.person<=daum::maxPerson &&
         (!trainingProfileAttempted || uint32_t(now-trainingProfileAttemptAt)>=daum::profileRefreshMs)) {

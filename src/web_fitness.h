@@ -12,13 +12,20 @@ void fitnessAction() {
     if (!validTab) { portalWeb.send(400,"text/plain","Invalid session"); return; }
     bool ok=false, preview=false;
     daum::FitnessProfile calculated{};
-    if (action=="status") { fitnessHeartbeat(tab); ok=true; }
+    if (action=="status") { fitnessHeartbeat(tab); fitnessReadDefaults(); ok=true; }
     else if (action=="manual") ok=fitnessSelectManualProgram();
+    else if (action=="training-start") {
+        unsigned person=0,watts=0,pulse=0;
+        ok=parseUnsignedArg("person",person,daum::maxPerson) &&
+            parseUnsignedArg("limitWatts",watts,daum::maxPowerW) &&
+            parseUnsignedArg("limitPulse",pulse,daum::maxPulseBpm) &&
+            fitnessStartTraining(tab,person,watts,pulse);
+    }
     else if (action=="start") {
         unsigned person=0;
         const auto st=webFitnessStatus(tab);
         ok=parseUnsignedArg("person",person,daum::maxPerson) &&
-            int(person)==st.person && fitnessAcquire(tab);
+            int(person)==st.person && person==0 && fitnessAcquire(tab);
     }
     else if (action=="release") ok=fitnessRelease(tab);
     else if (action=="stage") {
@@ -74,6 +81,11 @@ void fitnessAction() {
     body+=F(",\"requested\":"); body+=String(st.requested);
     body+=F(",\"maximum\":"); body+=String(st.maximum);
     body+=F(",\"ftp\":"); body+=String(profile.ftp);
+    body+=F(",\"startBusy\":"); body+=fitnessStartBusy() ? "true" : "false";
+    body+=F(",\"startReason\":"); body+=jsonString(fitnessStartReason());
+    body+=F(",\"startResult\":"); body+=jsonString(fitnessStartResult());
+    body+=F(",\"defaultWatts\":"); body+=String(fitnessDefaultWatts());
+    body+=F(",\"defaultPulse\":"); body+=String(fitnessDefaultPulse());
     body+=F(",\"configured\":"); body+=daum::validFitnessProfile(profile) ? "true" : "false";
     body+=F(",\"watts\":[");
     for (unsigned i=0;i<4;++i) { if (i) body+=","; body+=String(profile.watts[i]); }
@@ -84,11 +96,12 @@ void fitnessAction() {
         body+="]";
     }
     body+=F(",\"message\":");
-    body+=jsonString(action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
+    body+=jsonString(action=="training-start" ? (ok ? fitnessStartResult() : (*fitnessStartReason() ? fitnessStartReason() : "Ungültige Limits oder Person geändert.")) : action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
         "Programmwechsel nur im Stillstand ohne aktive Steuerung möglich.") :
         (ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und Steuerung prüfen."));
     body+="}";
-    portalWeb.send(ok ? 200 : 409,"application/json",body);
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(ok ? 200 : 409,"application/json; charset=utf-8",body);
 }
 
 void fitnessPage() {
@@ -118,11 +131,12 @@ button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disab
 .stage[data-actual=true]:disabled{opacity:.75}
 .stage[data-confirmed=true]:disabled,.stage[data-requested=true]:disabled{opacity:1}
 #s0{background:#176e50}#s1{background:#806518}#s2{background:#9b4d25}#s3{background:#a22d36}
-.row{display:flex;gap:8px;margin-top:8px}.row[hidden]{display:none}.row button{flex:1}
+.row{display:flex;gap:8px;margin-top:8px}.row[hidden]{display:none}.row button{flex:1}.row button[hidden]{display:none}
 details{margin-top:12px;background:#243244;padding:12px;border-radius:12px}summary{cursor:pointer;font-weight:650}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:block;font-size:.85rem;margin-top:8px}
 input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;border:1px solid #53657b}
 #status{min-height:2.5em}
+#trainingSetup [hidden],#trainingSetup[hidden]{display:none!important}
 #chartDetails label{display:inline-flex;align-items:center;gap:4px;margin-right:8px}#chartDetails input{display:inline-block;width:16px;min-height:16px;margin:0;padding:0}
 @media(max-width:280px){.metrics{grid-template-columns:1fr 1fr}.stage{min-height:70px}}
 </style></head><body>
@@ -132,13 +146,21 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
 <div class="row" id="manualRow" hidden><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
+<section id="trainingSetup">
+<div class="fields">
+<label>Watt-Limit (W)<input id="limitWatts" type="number" min="0" max="800" step="5" inputmode="numeric" required></label>
+<label>Puls-Limit (bpm)<input id="limitPulse" type="number" min="0" max="199" step="1" inputmode="numeric" required></label>
+</div><p class="muted" id="limitHint">0 = kein Limit. Nur für dieses Training.</p>
+<div class="row"><button id="start" disabled>Starte Training</button></div>
+<p class="muted" id="trainingStartState" role="status"></p>
+</section>
 <div class="stages">
 <button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong><small></small></button>
 <button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong><small></small></button>
 <button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong><small></small></button>
 <button id="s3" class="stage" disabled><span>All Out</span><strong>—</strong><small></small></button></div>
 <div class="row"><button id="minus" disabled>−5 W</button><button id="plus" disabled>+5 W</button></div>
-<div class="row"><button id="start" disabled>Steuerung übernehmen</button><button id="release" disabled>Freigeben</button></div>
+<div class="row"><button id="release" disabled>Freigeben</button></div>
 <p id="status" role="status" class="muted">Lade Cockpit-Daten …</p>
 <details id="chartDetails"><summary>Trainingsverlauf</summary>
 <label style="color:var(--accent)"><input id="showWatts" type="checkbox" checked> W</label>
@@ -158,7 +180,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 </div><button id="save" disabled>Leistungsstufen speichern</button> <button id="discard" disabled>Verwerfen</button>
 <p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
-</details><p class="muted">Programmwechsel nur im Stillstand, ohne aktive Steuerung. Fitness+ übernimmt die Steuerung erst nach separater Freigabe. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
+</details><p class="muted">Trainingsstart nur im Stillstand, ohne aktive Steuerung. Keine automatische Wattvorgabe. Bei Verbindungsverlust oder Freigabe bleibt die Cockpit-Last unverändert.</p>
 <p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
 <script>
 )HTML");
@@ -166,7 +188,31 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
     page+=F(R"HTML(
 const el=id=>document.getElementById(id);
 const stages=[0,1,2,3], fields=[el('ftp'),...stages.map(i=>el('w'+i))];
-let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null;
+let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null, limitDirty=false;
+const limitFields=[el('limitWatts'),el('limitPulse')];
+// BEGIN fitness start UI
+function validLimits(){
+ const [w,p]=limitFields.map(f=>f.value===''?NaN:Number(f.value));
+ return Number.isInteger(w) && (w===0||(w>=25&&w<=800&&w%5===0)) &&
+        Number.isInteger(p) && (p===0||(p>=80&&p<=199));
+}
+function renderStart(d){
+ const guest=d.person===0, ready=d.defaultWatts>=0&&d.defaultPulse>=0;
+ el('trainingSetup').hidden=!!d.owns;
+ if(!limitDirty && !d.startBusy && !d.owns){
+  limitFields[0].value=ready?d.defaultWatts:'';
+  limitFields[1].value=ready?d.defaultPulse:'';
+ }
+ limitFields.forEach(f=>{f.disabled=guest||!ready||d.startBusy||d.occupied;f.parentElement.hidden=guest;});
+ el('limitHint').hidden=guest;
+ el('start').textContent=guest?'Steuerung übernehmen':'Starte Training';
+ el('start').disabled=dirty||(guest?!d.available:!!d.startReason||!validLimits());
+ el('trainingStartState').textContent=guest?'Gast: keine Personenlimits verfügbar.':
+  d.startBusy?d.startResult:(!d.ok?d.message:(d.startReason&&!d.owns?d.startReason:d.startResult));
+}
+// END fitness start UI
+limitFields.forEach(f=>f.addEventListener('input',()=>{limitDirty=true;if(state)renderStart(state);}));
+
 function fill(d){el('ftp').value=d.ftp||'';stages.forEach(i=>el('w'+i).value=d.watts[i]||'');}
 fields.forEach(f=>f.addEventListener('input',()=>{dirty=true;el('start').disabled=true;el('discard').disabled=false;}));
 function disabled(){
@@ -218,21 +264,22 @@ function renderFitnessContext(d){
 }
 // END fitness context
 function render(d,action){
- if(d.person!==person){person=d.person;dirty=false;fill(d);}
+ if(state?.owns&&!d.owns)limitDirty=false;
+ if(d.person!==person){person=d.person;dirty=false;limitDirty=false;fill(d);}
  if(action==='calculate'&&d.ok){stages.forEach(i=>el('w'+i).value=d.preview[i]);dirty=true;}
  else if(action==='save'&&d.ok){dirty=false;fill(d);}
  else if(!dirty)fill(d);
  state=d;
  renderFitnessContext(d);
  renderPower(d);
- el('start').disabled=!d.available||dirty;
- el('release').disabled=!d.owns;
+ renderStart(d);
+ el('release').disabled=!d.owns;el('release').hidden=!d.owns;
  el('minus').disabled=!d.owns||d.busy||d.confirmed<30;
  el('plus').disabled=!d.owns||d.busy||d.confirmed<0||d.confirmed+5>d.maximum;
  el('calculate').disabled=!d.canSave;el('save').disabled=!d.canSave;el('discard').disabled=!dirty;
  fields.forEach(f=>f.disabled=!d.canSave);
  el('status').textContent=!d.ok?d.message:action==='calculate'?'Vorschlag berechnet – bei Bedarf anpassen und speichern.':
-  action==='save'?'Leistungsstufen gespeichert.':action==='manual'?d.message:d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
+  action==='save'?'Leistungsstufen gespeichert.':action==='manual'?d.message:d.startBusy?d.startResult:d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
   d.person<0?'Keine aktuellen Cockpit-Daten.':!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
   dirty?'Änderungen zuerst speichern oder verwerfen.':d.available?d.message+' · Bereit zur Übernahme.':d.message+' Manuelles Programm 0 und Freigabe prüfen.';
 }
@@ -247,12 +294,15 @@ async function request(action,extra={}){
   if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
- }catch(e){state=null;renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));
 el('manual').onclick=()=>request('manual');
-el('start').onclick=()=>request('start',{person});
+el('start').onclick=()=>{
+ if(person===0)request('start',{person});
+ else if(validLimits())request('training-start',{person,limitWatts:el('limitWatts').value,limitPulse:el('limitPulse').value});
+};
 for(const action of ['release','minus','plus'])el(action).onclick=()=>request(action);
 el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
 el('calculate').onclick=()=>request('calculate',{person,ftp:el('ftp').value||'0'});

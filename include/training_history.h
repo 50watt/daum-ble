@@ -42,6 +42,9 @@ public:
         active_=true;
         append(now,watts,pulse,rpm);
     }
+    void startNew(uint8_t person,uint16_t elapsed) {
+        reset(); known_=true; person_=person; elapsed_=elapsed;
+    }
     uint32_t generation() const { return generation_; }
     uint32_t first() const { return first_; }
     uint32_t next() const { return next_; }

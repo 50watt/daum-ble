@@ -28,7 +28,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             "<form id='readPersonForm' hidden>");
     page+=tokenField;
     page+=F("</form><div class='metrics' id='personDetails'></div>"
-            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Trainingsvorgaben befinden sich unter Training.</p>"
+            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Watt- und Pulsgrenzen befinden sich unter Fitness+.</p>"
             "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
             "<details><summary>Letztes Training und Gesamtwerte</summary><p class='hint' id='personUnitState'></p><div class='metrics' id='personHistory'></div></details>"
             "<details><summary>Technische Rohdaten</summary><div class='metrics' id='personTechnical'></div><pre id='personBytes'>—</pre></details>"

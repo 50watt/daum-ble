@@ -81,7 +81,8 @@ void liveStatusApi() {
     body+=F(",\"assetPayloadBytes\":"); body+=String(webAssetPayloadBytes);
     const auto profile=webTrainingProfile();
     body+=F(",\"ftmsLimits\":{\"hardwareMaxW\":"); body+=String(daum::maxPowerW);
-    body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";
+    body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(effectiveTrainingMaxPower()) : "null";
+    body+=F(",\"temporaryLimitW\":"); body+=live.fresh && webTemporaryLimitW()>=0 ? String(webTemporaryLimitW()) : "null";
     body+=F(",\"profileLimitW\":"); body+=live.fresh && profile.limitKnown ? String(profile.personalLimitW) : "null";
     body+=F(",\"retainedLimitW\":"); body+=live.fresh && profile.retainedLimit ? String(profile.personalLimitW) : "null";
     body+=F(",\"riderWeightKg\":"); body+=live.fresh && profile.weightKg ? String(profile.weightKg,1) : "null";

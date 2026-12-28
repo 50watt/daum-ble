@@ -42,6 +42,8 @@ struct ProfileTransaction {
     ProfilePhase phase=ProfilePhase::Idle;
     uint8_t slot=0, program=0;
     Profile expected{}, desired{}, observed{};
+    bool freshLimits=false;
+    uint8_t powerUnits=0, pulseLimit=0;
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
     bool begin(uint8_t id,uint8_t prog,const Profile& old,const Profile& next) {
@@ -49,6 +51,16 @@ struct ProfileTransaction {
             std::memcmp(old.values,next.values,7)!=0) return false;
         slot=id; program=prog; expected=old; desired=next; observed={}; phase=ProfilePhase::BeforeRun;
         return true;
+    }
+    // A one-shot request explicitly changes only the two limits. The
+    // other fields come from the fresh wire snapshot, not from the browser.
+    bool beginLimits(uint8_t id,uint8_t prog,unsigned watts,unsigned pulse) {
+        if (busy() || id<1 || id>maxPerson ||
+            (watts!=0 && !validPowerTarget(int(watts))) ||
+            (pulse!=0 && (pulse<minPulseLimit || pulse>maxPulseBpm))) return false;
+        slot=id; program=prog; freshLimits=true;
+        powerUnits=uint8_t(watts/powerStepW); pulseLimit=uint8_t(pulse);
+        observed={}; phase=ProfilePhase::BeforeRun; return true;
     }
     bool checkRun(const DaumRunData& r) const { return r.person==slot && r.program==program && stationary(r); }
     bool onRun(const DaumRunData& r) {
@@ -65,7 +77,11 @@ struct ProfileTransaction {
                 if (!profileBlock(observed,0,rx,n,address)) return false;
                 phase=ProfilePhase::Before1; return true;
             case ProfilePhase::Before1:
-                if (!profileBlock(observed,1,rx,n,address) || !profileSame(expected,observed)) return false;
+                if (!profileBlock(observed,1,rx,n,address)) return false;
+                if (freshLimits) {
+                    desired=observed; desired.values[7]=powerUnits; desired.values[8]=pulseLimit;
+                    if (!validProfile(desired)) return false;
+                } else if (!profileSame(expected,observed)) return false;
                 phase=ProfilePhase::WriteRun; return true;
             default: return false;
         }

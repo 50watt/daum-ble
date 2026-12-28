@@ -58,6 +58,24 @@ int main() {
     data.program=previousProgram+1; assert(!tx.onRun(data)); data.program=previousProgram;
     tx.clear();
 
+    // Temporary limit transaction: only fields 7 and 8 change.
+    old.values[9]=42; old.values[10]=12; old.values[11]=33;
+    assert(!tx.beginLimits(0,0,120,140));
+    assert(!tx.beginLimits(1,0,121,140));
+    assert(!tx.beginLimits(1,0,120,79));
+    data.program=0;
+    assert(tx.beginLimits(1,0,120,140) && tx.onRun(data));
+    blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    for(unsigned i=0;i<daum::profileFields;++i)
+        assert(tx.desired.values[i]==(i==7?24:i==8?140:old.values[i]));
+    data.pedalling=true; assert(!tx.onRun(data)); data.pedalling=false;
+    assert(tx.onRun(data));
+    assert(daum::personCommand(sent,0,1,tx.desired)==15);
+    std::memcpy(ack,sent,15);
+    assert(tx.onAck(sent,15,ack,16) && !tx.busy());
+    assert(tx.beginLimits(1,0,0,0)); tx.clear();
+
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,true)==TrainingAction::LocalStart);

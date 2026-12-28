@@ -286,6 +286,7 @@ async function refreshBle(){
   const limits=data.ftmsLimits;
   el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
    'FTMS-Maximum '+limits.effectiveMaxW+' W · '+(limits.profileLimitW===null?(limits.retainedLimitW===null?'Personenlimit unbekannt':'letztes bestätigtes Limit '+limits.retainedLimitW+' W (Lesefehler)'):limits.profileLimitW===0?'Kein Personenlimit':'Personenlimit '+limits.profileLimitW+' W')+
+   (Number.isInteger(limits.temporaryLimitW)?' · Temporär quittiert: '+(limits.temporaryLimitW===0?'kein Limit':limits.temporaryLimitW+' W'):'')+
    ' · Simulationsmasse '+limits.systemMassKg+' kg'+(limits.fallbackMass?' (Ersatzwert)':' (Körpergewicht + Fahrrad)');
   for(const [id,key,unit] of [['cfgWatts','watts',' W'],['cfgRpm','rpm',' U/min'],['cfgPulse','pulse',' bpm'],['cfgSpeed','speed',' km/h']])
    el(id).textContent=data[key]===null?'—':data[key]+unit;

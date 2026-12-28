@@ -3,6 +3,7 @@
 #include "daum_fitness.h"
 #include "daum_classic.h"
 #include "daum_session.h"
+#include "training_history.h"
 
 // Compile the production fitness scheduler against a small deterministic
 // transport stub. The shared serial bus and BLE callbacks remain hardware/CI tests.
@@ -21,6 +22,27 @@ DaumRunData latest{};
 daum::TrainingProfile trainingProfile{};
 daum::FitnessProfile fitnessProfiles[daum::maxPerson+1]{};
 enum class Request { None, Program, Control };
+enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
+FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
+String fitnessStartTab;
+uint8_t fitnessStartPerson=255;
+unsigned fitnessStartWatts=0, fitnessStartPulse=0;
+bool fitnessStartAcked=false, fitnessStartVerified=false, dongleRestartPending=false;
+uint32_t fitnessStartAt=0;
+const char* fitnessStartState="", *profileWriteState="";
+unsigned settingCount=0, settingIndex=0;
+daum::ProfileTransaction profileTx{};
+daum::TrainingHistory trainingHistory;
+uint8_t profileBytes[96]{};
+int temporaryPowerLimit=-1;
+bool fitnessStartBusy(){return fitnessStartPhase!=FitnessStartPhase::Idle;}
+int effectiveTrainingMaxPower(){return temporaryPowerLimit>=0 ? (temporaryPowerLimit?temporaryPowerLimit:daum::maxPowerW) : trainingProfile.effectiveMaxPower();}
+uint8_t webPersonDataId(){return latest.person;}
+uint8_t webPersonDataMask(){return 63;}
+const uint8_t* webPersonData(){return profileBytes;}
+bool requestDaumPersonData(){return false;}
+void profileTraceStart(){}
+void profileTraceEvent(const char*){}
 Request pending=Request::None;
 struct Job { bool fitnessWeb=false; uint8_t op=0, wire[3]{}; size_t size=0; struct {int power=0;} cmd; } job;
 uint8_t address=0;
@@ -32,7 +54,7 @@ struct WebFitnessStatus {
 void loadFitnessProfiles() {}
 bool freshRunData() { return fresh; }
 bool writeCapable() { return capable; }
-bool settingBusy() { return settings; }
+bool settingBusy() { return settings || settingCount || profileTx.busy(); }
 bool serialReady() { return pending==Request::None; }
 bool canWriteSettings() { return fresh && owner<0; }
 bool webFitnessActive() { return owner==kFitnessOwner; }
@@ -104,4 +126,31 @@ int main() {
     assert(!fitnessRelease("b") && fitnessRelease("a"));
     assert(fitnessAcquire("a")); controlToken.clear();
     serviceFitness(); assert(owner<0);
+    // New start: never acquire or clear history before program + limits are acknowledged.
+    controlToken="configured"; latest.person=1; latest.program=47;
+    profileBytes[15]=40; profileBytes[16]=150;
+    assert(fitnessDefaultWatts()==200 && fitnessDefaultPulse()==150);
+    assert(!fitnessStartTraining("a",2,120,140));
+    assert(!fitnessStartTraining("a",1,123,140));
+    assert(!fitnessStartTraining("a",1,120,79));
+    trainingHistory.capture(1,true,1,1,true,100,120,80);
+    const auto generation=trainingHistory.generation();
+    assert(fitnessStartTraining("a",1,120,140));
+    assert(queuedProgram==0 && owner<0 && trainingHistory.size()==1);
+    serviceFitness(); assert(!profileTx.busy());
+    queuedProgram=-1; requestedProgram=0; serviceFitness(); assert(!profileTx.busy());
+    requestedProgram=-1; latest.program=0; serviceFitness();
+    assert(profileTx.busy() && profileTx.freshLimits && owner<0);
+    assert(trainingHistory.generation()==generation);
+    profileTx.clear(); settingCount=0; fitnessStartAcked=false;
+    serviceFitness(); assert(owner<0 && !fitnessStartBusy() && trainingHistory.size()==1);
+    assert(fitnessStartTraining("a",1,120,140)); serviceFitness();
+    assert(profileTx.busy());
+    profileTx.clear(); settingCount=0; fitnessStartAcked=true; temporaryPowerLimit=120;
+    serviceFitness(); assert(fitnessStartBusy() && owner<0 && trainingHistory.size()==1);
+    fitnessStartVerified=true; serviceFitness(); assert(fitnessOwns("a") && !fitnessStartBusy());
+    assert(trainingHistory.size()==0 && trainingHistory.generation()!=generation);
+    assert(!fitnessTarget("a",3,0)); assert(fitnessRelease("a"));
+    latest.program=47; assert(fitnessStartTraining("a",1,100,130));
+    latest.person=2; serviceFitness(); assert(!fitnessStartBusy() && queuedProgram==-1 && owner<0);
 }
