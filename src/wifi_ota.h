@@ -41,6 +41,8 @@ void connectWifi() {
     WiFi.persistent(false);
     WiFi.mode(portalActive ? WIFI_AP_STA : WIFI_STA);
     WiFi.setAutoReconnect(true);
+    // USB-powered latency comparison. BLE coexistence is still managed by the radio driver.
+    if (!WiFi.setSleep(false)) Serial.println("WiFi modem sleep could not be disabled");
     WiFi.begin(otaSsid.c_str(),otaWifiPassword.c_str());
 }
 void beginWifiOta(void (*stopForUpdate)()) {

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('src/web_training.h','utf8');
-const script=source.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script=source.match(/static const char trainingScript\[\] PROGMEM=R"JS\(([\s\S]*?)\)JS";/)[1];
 new vm.Script(script); // The entire emitted script must parse.
 const graph=script.slice(script.indexOf('// Browser-only history.'),script.indexOf('async function refreshLive'));
 const ctx=new Proxy({}, {get:(target,key)=>target[key]||(()=>{}),set:(target,key,value)=>(target[key]=value,true)});

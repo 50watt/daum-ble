@@ -1,11 +1,33 @@
 #pragma once
 // Internal module included within the application namespace.
 // Self-contained dashboard styles work without Internet access.
-String dashboardStart(bool control) {
-    String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>Daum Connect</title>
-<style>
+// Cache only immutable, credential-free static resources. Hash bytes so even
+// rebuilding the same version cannot accidentally reuse a different script.
+bool webLanLocal();
+bool webSessionAuthorized();
+String assetVersion(const char* bytes,size_t length) {
+    uint32_t hash=2166136261u;
+    for (size_t i=0;i<length;++i) { hash^=uint8_t(bytes[i]); hash*=16777619u; }
+    char hex[9]; snprintf(hex,sizeof(hex),"%08lx",static_cast<unsigned long>(hash));
+    return String(kFirmwareVersion)+"-"+hex;
+}
+String assetUrl(const char* name,const String& version) {
+    return String("/assets/")+name+"?v="+version;
+}
+void sendWebAsset(const char* mime,const char* data,size_t length,const String& version) {
+    if (!webLanLocal() || !webSessionAuthorized()) {
+        portalWeb.sendHeader("Cache-Control","no-store");
+        portalWeb.send(403,"text/plain","Forbidden"); return;
+    }
+    if (portalWeb.arg("v")!=version) {
+        portalWeb.sendHeader("Cache-Control","no-store");
+        portalWeb.send(404,"text/plain","Asset version not found"); return;
+    }
+    portalWeb.sendHeader("Cache-Control","private, max-age=31536000, immutable");
+    portalWeb.sendHeader("X-Content-Type-Options","nosniff");
+    portalWeb.send_P(200,mime,data,length);
+}
+static const char dashboardStyle[] PROGMEM=R"CSS(
 :root{color-scheme:light;--bg:#f1f5f9;--card:#fff;--ink:#17263a;--muted:#52647a;--line:#dce4ed;--accent:#1769d2;--soft:#eaf2ff;--green:#08775e;--pulse-line:#b8324b;--green-bg:#e1f5ed;--shadow:0 6px 22px #19344f0b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
@@ -39,6 +61,7 @@ form{margin-top:14px}
 label{display:block;font-size:.92rem;font-weight:600;margin:12px 0 5px}
 input:not([type=checkbox]){width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg);color:var(--ink);font:inherit}
 .check{display:flex;gap:9px;align-items:flex-start;font-weight:500;line-height:1.4;margin:14px 0}
+#wifiManualLabel[hidden]{display:none}
 select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 input[type=checkbox]{width:19px;height:19px;flex:none;margin:1px 0;accent-color:var(--accent)}
 button,.button{border:0;background:var(--accent);color:white;padding:10px 16px;cursor:pointer;margin-top:8px}
@@ -53,7 +76,22 @@ progress{width:100%;height:12px;accent-color:var(--accent);margin-top:8px}progre
 footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}footer a{color:inherit;text-decoration:underline}
 @media(max-width:680px){.shell{padding:12px 12px 32px}.hero{padding:20px;border-radius:17px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:16px}.metric{padding:13px}}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111a26;--card:#1c2938;--ink:#e7eef7;--muted:#afbed0;--line:#344559;--accent:#79b2ff;--soft:#253c59;--green:#82e0bc;--pulse-line:#ff8297;--green-bg:#193d35;--shadow:none}button:not(.secondary),.button{background:#2469bd;color:#fff}}
-</style></head><body><main class="shell">
+)CSS";
+const String& dashboardStyleVersion() {
+    static const String version=assetVersion(dashboardStyle,sizeof(dashboardStyle)-1);
+    return version;
+}
+String dashboardStyleUrl() { return assetUrl("dashboard.css",dashboardStyleVersion()); }
+void dashboardStyleAsset() {
+    sendWebAsset("text/css; charset=utf-8",dashboardStyle,sizeof(dashboardStyle)-1,dashboardStyleVersion());
+}
+String dashboardStart(bool control) {
+    String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Daum Connect</title>
+ )HTML");
+    page+="<link rel='stylesheet' href='"+dashboardStyleUrl()+"'>";
+    page+=F(R"HTML(</head><body><main class="shell">
 <header class="hero"><div class="brand"><div class="mark" aria-hidden="true">
 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l3-7 4 13 3-6h4"/></svg></div>
 <div><div class="eyebrow">Daum Connect</div><h1>)HTML");

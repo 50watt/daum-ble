@@ -4,6 +4,7 @@ String programMark(unsigned n) {
     const char* mark=daumProgramMark(n);
     return *mark ? String(mark) : String(n);
 }
+String trainingScriptUrl();
 void controlPage() {
     if (!controlAuthorized()) return;
     const uint32_t pageStarted=millis();
@@ -79,7 +80,17 @@ void controlPage() {
     }
     page+=F(R"HTML(<button name="action" value="training-limits" id="trainingLimitsSet" disabled>Limits für Training übertragen</button>
 </form></details></section>
-<script>
+)HTML");
+    page+="<script src='"+trainingScriptUrl()+"'></script>";
+
+    dashboardEnd(page);
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
+    portalWeb.send(200,"text/html; charset=utf-8",page);
+}
+
+
+static const char trainingScript[] PROGMEM=R"JS(
 const el=id=>document.getElementById(id);
 const select=el('programSelect');
 function describeProgram(){
@@ -288,10 +299,12 @@ async function refreshLive(){
 }
 async function tick(){if(!document.hidden) await refreshLive(); setTimeout(tick,2000);}
 tick();
-</script>)HTML");
-    dashboardEnd(page);
-    portalWeb.sendHeader("Cache-Control","no-store");
-    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
-    portalWeb.send(200,"text/html; charset=utf-8",page);
+)JS";
+const String& trainingScriptVersion() {
+    static const String version=assetVersion(trainingScript,sizeof(trainingScript)-1);
+    return version;
 }
-
+String trainingScriptUrl() { return assetUrl("training.js",trainingScriptVersion()); }
+void trainingScriptAsset() {
+    sendWebAsset("application/javascript; charset=utf-8",trainingScript,sizeof(trainingScript)-1,trainingScriptVersion());
+}

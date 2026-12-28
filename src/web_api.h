@@ -15,6 +15,9 @@ void liveStatusApi() {
     body+=F(",\"speed\":"); body+=live.fresh && live.run.valid(InvalidSpeed) ? String(live.speed) : "null";
     body+=F(",\"deviceName\":"); body+=jsonString(String(daumDeviceName()));
     body+=F(",\"wifiRssiDbm\":"); body+=WiFi.status()==WL_CONNECTED ? String(WiFi.RSSI()) : "null";
+    body+=F(",\"wifiPowerSave\":"); body+=WiFi.status()==WL_CONNECTED ? String(unsigned(WiFi.getSleep())) : "null";
+    body+=F(",\"wifiSetupState\":"); body+=jsonString(setupState);
+    body+=F(",\"wifiSsid\":"); body+=jsonString(WiFi.status()==WL_CONNECTED ? WiFi.SSID() : String(""));
     body+=F(",\"ageMs\":"); body+=live.fresh ? String(live.ageMs) : "null";
     loadProfiles();
     body+=F(",\"chipTemp\":"); body+=isfinite(chipTemperature) ? String(chipTemperature,1) : "null";

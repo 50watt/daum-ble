@@ -51,7 +51,7 @@ const training=fs.readFileSync(path.join(__dirname,'../src/web_training.h'),'utf
 assert.match(training,/Temporäre Trainingsvorgaben/);
 assert.match(training,/training-limits/);
 assert.match(training,/training-pulse/);
-for(const script of training.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script[1]);
+new vm.Script(training.match(/static const char trainingScript\[\] PROGMEM=R"JS\(([\s\S]*?)\)JS";/)[1]);
 const controller=training.slice(training.indexOf("const lf=el('trainingLimitsForm')"),training.indexOf('async function trainingFetch'));
 const nodes=new Map();
 const node=id=>{

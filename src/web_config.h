@@ -1,6 +1,7 @@
 #pragma once
 // Internal module included within the application namespace.
 #include "web_settings.h"
+String configScriptUrl();
 void configPage() {
     if (!controlAuthorized()) return;
     const uint32_t pageStarted=millis();
@@ -102,7 +103,17 @@ void configPage() {
     page+=F("<label>Neues Passwort<input type='password' name='password' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
             "<label>Wiederholen<input type='password' name='confirmation' minlength='8' maxlength='64' autocomplete='new-password' required></label>"
             "<button>Passwort ändern</button></form></details>"
-            "<details class='card settings'><summary>WLAN ändern</summary>");
+            "<details class='card settings' id='wifiChange'><summary>WLAN ändern</summary>"
+            "<p class='hint'>Aktuelles WLAN: <strong id='wifiCurrent'>—</strong></p>"
+            "<form id='wifiChangeForm' method='post' action='/control/wifi/save'>");
+    page+=tokenField;
+    page+=F(R"HTML(<label>WLAN auswählen<select id="wifiNetwork" required><option value="">Wird gesucht …</option></select></label>
+<button type="button" class="secondary" id="wifiRescan">WLANs erneut suchen</button>
+<label id="wifiManualLabel" hidden>WLAN-Name<input id="wifiManual" maxlength="32" autocomplete="off" disabled></label>
+<label>WLAN-Passwort<input type="password" id="wifiPassword" name="wifi" minlength="8" maxlength="63" autocomplete="new-password" required></label>
+<button id="wifiChangeSubmit" disabled>Verbinden</button></form>
+<p class="hint" id="wifiChangeState" role="status">Die bisherige Verbindung bleibt bei fehlgeschlagenem Wechsel erhalten.</p></details>
+<details class="card settings"><summary>Setup-Hotspot (Wiederherstellung)</summary>)HTML");
     if (portalActive) {
         page+="<p class='secret'>Setup-Hotspot: "+portalName+"<br>Passwort: "+portalPassword+"</p>";
         page+=F("<p class='muted'>Mit dem Hotspot verbinden und http://192.168.4.1/ öffnen.</p>"
@@ -140,13 +151,84 @@ void configPage() {
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=7" target="_blank" rel="noopener">RS232-Schnittstellenbeschreibung</a></p>
 <button type="button" class="secondary" id="closeHelp">Schließen</button></dialog>
 )HTML");
-    // Keep the large script in flash: a single HTML String may exceed the
-    // largest contiguous heap block when STA and BLE are both running.
-    static const char configScript[] PROGMEM=R"HTML(<script>
+    page+="<script src='"+configScriptUrl()+"'></script>";
+    dashboardEnd(page);
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
+    portalWeb.send(200,"text/html; charset=utf-8",page);
+}
+
+static const char configScript[] PROGMEM=R"JS(
 const el=id=>document.getElementById(id);
 let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
 let restartingDongle=false, requestingReset=false;
 let availableUpdateVersion=null,updateReloading=false,updateUncertain=false;
+// The authenticated station dialog does not require opening the setup AP.
+let wifiNetworks=[], wifiScanning=false, wifiChanging=false, wifiAccepted=false;
+const wifiForm=el('wifiChangeForm'), wifiNet=el('wifiNetwork');
+const wifiToken=()=>wifiForm.querySelector('[name=token]').value;
+function wifiManualToggle(){
+ const manual=wifiNet.value==='manual';
+ el('wifiManualLabel').hidden=!manual;
+ el('wifiManual').disabled=!manual;
+ el('wifiManual').required=manual;
+ el('wifiChangeSubmit').disabled=wifiScanning||wifiChanging||!wifiNet.value;
+}
+function wifiOptions(networks){
+ const previous=wifiNet.value==='manual'?'manual':(wifiNet.value?wifiNetworks[Number(wifiNet.value)]:undefined);
+ wifiNetworks=networks;
+ wifiNet.replaceChildren(new Option('WLAN auswählen',''));
+ networks.forEach((name,i)=>wifiNet.add(new Option(name,String(i))));
+ wifiNet.add(new Option('Andere SSID …','manual'));
+ if(previous==='manual')wifiNet.value='manual';
+ else if(networks.includes(previous))wifiNet.value=String(networks.indexOf(previous));
+ wifiManualToggle();
+}
+async function scanWifi(){
+ if(wifiScanning||wifiChanging||uploading)return;
+ wifiScanning=true;el('wifiRescan').disabled=true;wifiManualToggle();
+ el('wifiChangeState').textContent='Suche sichtbare WLANs …';
+ try{
+  for(let i=0;i<30;i++){
+   if(!el('wifiChange').open)return;
+   const body=new URLSearchParams({token:wifiToken()});
+   if(i===0)body.set('refresh','1');
+   const r=await fetch('/control/wifi/scan',{method:'POST',body,cache:'no-store'});
+   if(r.status===401){location.assign('/login');return;}
+   if(!r.ok)throw Error(await r.text());
+   const d=await r.json();
+   if(d.state==='ready'){
+    wifiOptions(d.networks);
+    el('wifiChangeState').textContent=d.networks.length?'WLAN auswählen und Passwort eingeben.':'Keine sichtbaren WLANs gefunden. SSID manuell eingeben.';
+    return;
+   }
+   if(d.state!=='scanning')throw Error('WLAN-Suche fehlgeschlagen.');
+   await new Promise(resolve=>setTimeout(resolve,700));
+  }
+  throw Error('WLAN-Suche dauert zu lange. Bitte erneut suchen.');
+ }catch(e){wifiOptions([]);wifiNet.value='manual';el('wifiChangeState').textContent=e.message||'WLAN-Suche fehlgeschlagen.';}
+ finally{wifiScanning=false;el('wifiRescan').disabled=wifiChanging;wifiManualToggle();}
+}
+el('wifiChange').addEventListener('toggle',()=>{if(el('wifiChange').open)scanWifi();});
+el('wifiRescan').addEventListener('click',scanWifi);
+wifiNet.addEventListener('change',wifiManualToggle);
+wifiForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(wifiScanning||wifiChanging||!wifiNet.value||uploading)return;
+ const ssid=wifiNet.value==='manual'?el('wifiManual').value:wifiNetworks[Number(wifiNet.value)];
+ if(!ssid)return;
+ if(!confirm('WLAN wechseln? Die Webverbindung wird kurz getrennt. Bei einem Fehler verbindet sich der Dongle wieder mit dem bisherigen WLAN.'))return;
+ wifiChanging=true;wifiAccepted=false;wifiManualToggle();el('wifiRescan').disabled=true;
+ const body=new URLSearchParams({token:wifiToken(),ssid,wifi:el('wifiPassword').value});
+ try{
+  const r=await fetch('/control/wifi/save',{method:'POST',body,cache:'no-store'});
+  if(r.status===401){location.assign('/login');return;}
+  if(r.status!==202)throw Error(await r.text());
+  wifiAccepted=true;el('wifiPassword').value='';
+  el('wifiChangeState').textContent='Wechsel angefordert. Falls sich die IP ändert, die neue Adresse im Router (DHCP) suchen. Bei einem Fehler verbindet sich der Dongle nach etwa 40 Sekunden wieder mit dem alten WLAN.';
+ }catch(e){wifiChanging=false;el('wifiRescan').disabled=false;wifiManualToggle();el('wifiChangeState').textContent=e.message||'WLAN-Wechsel nicht bestätigt. Verbindung prüfen.';}
+});
+
 function renderUpdate(d){
  updateInfo=d;
  const message=d?d.message:'Verbindungsstatus wird geladen …';
@@ -164,6 +246,13 @@ async function refreshBle(){
   if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
+  el('wifiCurrent').textContent=data.wifiSsid||'—';
+  if(wifiChanging && wifiAccepted && ['connected','failed','storage_error','cancelled'].includes(data.wifiSetupState)){
+   const messages={connected:'WLAN verbunden.',failed:'WLAN-Wechsel fehlgeschlagen. Bisherige Verbindung wiederhergestellt.',storage_error:'Speichern fehlgeschlagen. Bisherige Verbindung wiederhergestellt.',cancelled:'WLAN-Wechsel abgebrochen, Zustand geändert.'};
+   el('wifiChangeState').textContent=messages[data.wifiSetupState];
+   wifiChanging=false;el('wifiRescan').disabled=false;wifiManualToggle();
+  }
+
   renderUpdate(data.update);
   if(el('deviceName')) el('deviceName').textContent=data.deviceName || '—';
   el('settingState').textContent=data.settingState;
@@ -195,7 +284,12 @@ async function refreshBle(){
   for(let i=0;i<4;i++){const bar=document.createElement('i');if(i<level)bar.className='filled';bars.append(bar);}
   summary.append(bars,Number.isFinite(rssi)?' '+rssi+' dBm':' unbekannt');
   const nav=globalThis.performance?.getEntriesByType('navigation')[0];
-  if(nav && nav.responseEnd>0) el('webTiming').textContent='Seitenabruf: '+Math.round(nav.responseEnd-nav.startTime)+' ms · bis erste Antwort: '+Math.round(nav.responseStart-nav.startTime)+' ms · Server: '+(nav.serverTiming?.find(t=>t.name==='build')?.duration??'—')+' ms';
+  if(nav && nav.responseEnd>0){
+   const assets=performance.getEntriesByType('resource').filter(r=>r.name.includes('/assets/'));
+   const hits=assets.filter(r=>r.transferSize===0&&r.decodedBodySize>0).length;
+   const complete=nav.domContentLoadedEventEnd>0?' · Anzeige geladen: '+Math.round(nav.domContentLoadedEventEnd-nav.startTime)+' ms':'';
+   el('webTiming').textContent='HTML-Abruf: '+Math.round(nav.responseEnd-nav.startTime)+' ms · bis erste Antwort: '+Math.round(nav.responseStart-nav.startTime)+' ms · Server: '+(nav.serverTiming?.find(t=>t.name==='build')?.duration??'—')+' ms'+complete+' · Cache: '+hits+'/'+assets.length+' · WLAN-Powersave: '+(data.wifiPowerSave===0?'aus':data.wifiPowerSave==null?'—':'an');
+  }
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
@@ -379,7 +473,7 @@ function renderPerson(d){
 // Read once on entering configuration and when the cockpit person changes.
 // Never issue writes automatically. A failed read can be retried manually.
 async function autoRead(d){
- if(el('updateSection').open||uploading) return;
+ if(el('updateSection').open||el('wifiChange').open||wifiChanging||uploading) return;
  if(d.busy || d.readReason || readPending || d.person===null) return;
  if(!clockAttempted){
   clockAttempted=true;
@@ -457,7 +551,7 @@ async function refreshDiagnostics(){
  }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
  finally{diagnosticsInFlight=false;}
 }
-async function tickDiagnostics(){if(!document.hidden && !uploading) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}
+async function tickDiagnostics(){if(!document.hidden && !uploading && !el('wifiChange').open && !wifiChanging) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}
 tickDiagnostics();
 
 // BEGIN update flow
@@ -731,18 +825,12 @@ async function githubUpdateInstall(){
 el('updateCheck').addEventListener('click',checkOnlineUpdate);
 el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
 // END update flow
-</script>)HTML";
-    String suffix;
-    dashboardEnd(suffix);
-    // Fixed Content-Length makes a truncated transport detectable. No
-    // concatenation or temporary RAM String for the flash-resident script.
-    const size_t scriptBytes=sizeof(configScript)-1;
-    portalWeb.sendHeader("Cache-Control","no-store");
-    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
-    portalWeb.setContentLength(page.length()+scriptBytes+suffix.length());
-    portalWeb.send(200,"text/html; charset=utf-8",page);
-    page=String();
-    portalWeb.sendContent_P(configScript,scriptBytes);
-    portalWeb.sendContent(suffix);
+)JS";
+const String& configScriptVersion() {
+    static const String version=assetVersion(configScript,sizeof(configScript)-1);
+    return version;
 }
-
+String configScriptUrl() { return assetUrl("config.js",configScriptVersion()); }
+void configScriptAsset() {
+    sendWebAsset("application/javascript; charset=utf-8",configScript,sizeof(configScript)-1,configScriptVersion());
+}

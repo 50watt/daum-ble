@@ -46,6 +46,7 @@ DNSServer portalDns;
 String portalName, portalPassword, portalToken;
 uint32_t portalStarted=0;
 bool portalCloseRequested=false, webStarted=false;
+bool lanWifiQueued=false;
 constexpr uint32_t kPortalDurationMs=10UL*60*1000;
 // Public setup password for easy entry. Portal is time-limited.
 
@@ -85,7 +86,7 @@ void cancelWebUpdatePreparation();
 WebControlStatus webControlStatus();
 daum::UpdateGate webUpdateGate() {
     const auto st=webControlStatus();
-    return {otaUpdating,st.busy,st.fresh,st.pedalling,st.owner,
+    return {otaUpdating,st.busy||wifiProvisioning||lanWifiQueued,st.fresh,st.pedalling,st.owner,
             unsigned(NimBLEDevice::getServer()->getConnectedCount())};
 }
 const char* webUpdateBlockMessage(daum::UpdateBlock block) {
@@ -198,6 +199,7 @@ bool portalAuthorized() {
 String pendingSsid, pendingPass;
 String setupState="idle";
 uint32_t provisionStarted=0, connectedAt=0;
+uint32_t lanWifiQueuedAt=0;
 String scanResult;
 bool scanRunning=false;
 uint32_t scanFinished=0;
@@ -216,25 +218,15 @@ String jsonString(const String& value) {
     out+='"';
     return out;
 }
-void portalScan() {
-    if (!portalLocal() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
-    if (wifiProvisioning || usbScanStarted) { portalWeb.send(409,"application/json","{\"state\":\"busy\"}"); return; }
-    const bool refresh=portalWeb.hasArg("refresh");
-    if (!scanRunning && (scanResult.length()==0 ||
-        (refresh && uint32_t(millis()-scanFinished)>15000))) {
-        const int result=WiFi.scanNetworks(true,true);
-        scanRunning=(result==WIFI_SCAN_RUNNING);
-        if (!scanRunning && result<0) {
-            portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return;
-        }
-    }
-    if (scanRunning) {
-        const int count=WiFi.scanComplete();
-        if (count==WIFI_SCAN_RUNNING) {
-            portalWeb.send(200,"application/json","{\"state\":\"scanning\"}"); return;
-        }
-        scanRunning=false;
-        if (count<0) { portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return; }
+// The scan is shared with the setup AP and completed in the main loop, even
+// when a browser closes the dialog before the asynchronous scan completes.
+void collectWifiScan() {
+    if (!scanRunning) return;
+    const int count=WiFi.scanComplete();
+    if (count==WIFI_SCAN_RUNNING) return;
+    scanRunning=false;
+    scanResult="";
+    if (count>=0) {
         String list="[";
         String seen[20];
         unsigned used=0;
@@ -251,13 +243,40 @@ void portalScan() {
         list+=']';
         scanResult=list;
         scanFinished=millis();
-        WiFi.scanDelete();
     }
+    WiFi.scanDelete();
+}
+void sendWifiScan() {
     portalWeb.sendHeader("Cache-Control","no-store");
+    if (wifiProvisioning || lanWifiQueued || usbScanStarted) {
+        portalWeb.send(409,"application/json","{\"state\":\"busy\"}"); return;
+    }
+    const bool refresh=portalWeb.hasArg("refresh");
+    collectWifiScan();
+    if (!scanRunning && (scanResult.length()==0 ||
+        (refresh && uint32_t(millis()-scanFinished)>15000))) {
+        const int result=WiFi.scanNetworks(true,true);
+        scanRunning=(result==WIFI_SCAN_RUNNING || result>=0);
+        if (!scanRunning) {
+            portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return;
+        }
+        collectWifiScan();
+    }
+    if (scanRunning) {
+        portalWeb.send(200,"application/json","{\"state\":\"scanning\"}"); return;
+    }
+    if (!scanResult.length()) {
+        portalWeb.send(503,"application/json","{\"state\":\"error\"}"); return;
+    }
     portalWeb.send(200,"application/json","{\"state\":\"ready\",\"networks\":"+scanResult+"}");
+}
+void portalScan() {
+    if (!portalLocal() || !portalActive) { portalWeb.send(403,"text/plain","Forbidden"); return; }
+    sendWifiScan();
 }
 void restoreWifiAfterAttempt() {
     wifiProvisioning=false;
+    lanWifiQueued=false;
     WiFi.disconnect(false,false);
     WiFi.setAutoReconnect(true);
     if (wifiEnabled && wifiConfigured()) connectWifi();
@@ -265,7 +284,8 @@ void restoreWifiAfterAttempt() {
 }
 void serviceProvisioning() {
     if (!wifiProvisioning) return;
-    if (WiFi.status()==WL_CONNECTED && WiFi.SSID()==pendingSsid) {
+    if (uint32_t(millis()-provisionStarted)>=1000 && WiFi.status()==WL_CONNECTED &&
+        WiFi.SSID()==pendingSsid && WiFi.localIP()!=IPAddress(0,0,0,0)) {
         Preferences prefs;
         bool ok=prefs.begin("daum-ota",false);
         if (ok) {
@@ -273,6 +293,13 @@ void serviceProvisioning() {
             ok=(prefs.putString("ssid",pendingSsid)>0) && ok;
             ok=(prefs.putString("wifi-pass",pendingPass)>0) && ok;
             if (ok) ok=prefs.putBool("enabled",true)>0;
+            if (!ok) {
+                // Best-effort restore on a storage error. Runtime credentials
+                // have not yet been replaced.
+                prefs.putString("ssid",otaSsid);
+                prefs.putString("wifi-pass",otaWifiPassword);
+                prefs.putBool("enabled",wifiEnabled);
+            }
             prefs.end();
         }
         if (!ok) {
@@ -326,6 +353,57 @@ void portalWebInit() {
 void controlPage();
 void configPage();
 #include "web_auth.h"
+// LAN credentials are submitted only on the existing authenticated station
+// connection. No setup AP or password is opened/exposed by this path.
+bool lanWifiIdle() {
+    const auto gate=webUpdateGate();
+    const auto block=daum::updateBlock(gate);
+    return !webUpdatePrepared() && (block==daum::UpdateBlock::None || block==daum::UpdateBlock::Peers);
+}
+bool lanWifiAuthorized() {
+    if (!controlAuthorized()) return false;
+    if (!controlToken.length() || portalWeb.arg("token")!=controlToken) {
+        portalWeb.send(403,"text/plain","Forbidden"); return false;
+    }
+    return true;
+}
+void lanWifiScan() {
+    if (!lanWifiAuthorized()) return;
+    if (portalActive || !lanWifiIdle()) {
+        portalWeb.send(409,"text/plain; charset=utf-8","Training beenden, Steuerung freigeben und einen offenen Setup-Hotspot schließen."); return;
+    }
+    sendWifiScan();
+}
+void lanWifiSave() {
+    if (!lanWifiAuthorized()) return;
+    if (portalActive || wifiProvisioning || lanWifiQueued || scanRunning || usbScanStarted || !lanWifiIdle()) {
+        portalWeb.send(409,"text/plain; charset=utf-8","WLAN-Wechsel derzeit nicht möglich. Training beenden und laufende Vorgänge abwarten."); return;
+    }
+    const String ssid=portalWeb.arg("ssid"), pass=portalWeb.arg("wifi");
+    if (ssid.length()<1 || ssid.length()>32 || pass.length()<8 || pass.length()>63) {
+        portalWeb.send(400,"text/plain; charset=utf-8","WLAN-Name oder Passwort ungültig."); return;
+    }
+    pendingSsid=ssid; pendingPass=pass;
+    lanWifiQueued=true; lanWifiQueuedAt=millis();
+    setupState="queued";
+    // Acknowledge over the OLD network before taking it down.
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.send(202,"text/plain; charset=utf-8","WLAN-Wechsel vorgemerkt.");
+}
+void serviceLanWifiChange() {
+    if (!lanWifiQueued || uint32_t(millis()-lanWifiQueuedAt)<750) return;
+    lanWifiQueued=false;
+    if (!lanWifiIdle() || portalActive || !wifiEnabled || WiFi.status()!=WL_CONNECTED) {
+        pendingSsid=""; pendingPass=""; setupState="cancelled"; return;
+    }
+    if (otaReady) { ArduinoOTA.end(); otaReady=false; }
+    wifiProvisioning=true;
+    setupState="connecting"; connectedAt=0; provisionStarted=millis();
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false,false);
+    WiFi.setSleep(false);
+    WiFi.begin(pendingSsid.c_str(),pendingPass.c_str());
+}
 #include "web_api.h"
 #include "web_github_update.h"
 
@@ -441,6 +519,7 @@ void portalSave() {
     setupState="connecting"; connectedAt=0; provisionStarted=millis();
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false,false);
+    WiFi.setSleep(false);
     WiFi.begin(pendingSsid.c_str(),pendingPass.c_str());
     portalWeb.sendHeader("Location","/",true);
     portalWeb.send(303,"text/plain","");
@@ -456,6 +535,9 @@ void ensureWebServer() {
     portalWeb.on("/fitness",HTTP_GET,fitnessPage);
     portalWeb.on("/fitness/action",HTTP_POST,fitnessAction);
     portalWeb.on("/config",HTTP_GET,configPage);
+    portalWeb.on("/assets/dashboard.css",HTTP_GET,dashboardStyleAsset);
+    portalWeb.on("/assets/config.js",HTTP_GET,configScriptAsset);
+    portalWeb.on("/assets/training.js",HTTP_GET,trainingScriptAsset);
     portalWeb.on("/control/action",HTTP_POST,controlAction);
     portalWeb.on("/api/status",HTTP_GET,liveStatusApi);
     portalWeb.on("/update-health",HTTP_GET,updateHealthApi);
@@ -468,6 +550,8 @@ void ensureWebServer() {
     portalWeb.on("/save",HTTP_POST,portalSave);
     portalWeb.on("/scan",HTTP_GET,portalScan);
     portalWeb.on("/setup-status",HTTP_GET,portalSetupStatus);
+    portalWeb.on("/control/wifi/scan",HTTP_POST,lanWifiScan);
+    portalWeb.on("/control/wifi/save",HTTP_POST,lanWifiSave);
     portalWeb.on("/web-init",HTTP_POST,portalWebInit);
     portalWeb.on("/control/password",HTTP_POST,controlPassword);
     portalWeb.on("/close",HTTP_POST,[]() {
@@ -493,7 +577,7 @@ void ensureWebServer() {
     }
 }
 void startPortal(bool fromWeb) {
-    if (portalActive) return;
+    if (portalActive || wifiProvisioning || lanWifiQueued || scanRunning || usbScanStarted) return;
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_AP_STA)) { Serial.println("Cannot enable setup AP"); return; }
     char name[24];
@@ -519,6 +603,9 @@ void startPortal(bool fromWeb) {
     else Serial.println("Setup AP opened (10 min). Use portal info over USB.");
 }
 void servicePortal() {
+    collectWifiScan();
+    serviceLanWifiChange();
+    serviceProvisioning();
     const bool lanAvailable=wifiEnabled && WiFi.status()==WL_CONNECTED;
     static bool clockStarted=false;
     if (lanAvailable && !clockStarted) {
@@ -530,10 +617,7 @@ void servicePortal() {
         return;
     }
     ensureWebServer();
-    if (portalActive) {
-        serviceProvisioning();
-        portalDns.processNextRequest();
-    }
+    if (portalActive) portalDns.processNextRequest();
     portalWeb.handleClient();
     if (portalActive && setupState=="connected") {
         if (WiFi.status()!=WL_CONNECTED) setupState="failed";

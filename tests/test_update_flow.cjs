@@ -4,10 +4,19 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const header = fs.readFileSync(path.join(__dirname, '../src/web_config.h'), 'utf8');
-for (const script of header.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(script[1]);
-assert.match(header,/static const char configScript\[\] PROGMEM/);
-assert.match(header,/portalWeb\.sendContent_P\(configScript,scriptBytes\)/);
-assert.match(header,/setContentLength\(page\.length\(\)\+scriptBytes\+suffix\.length\(\)\)/);
+const cachedScript = header.match(/static const char configScript\[\] PROGMEM=R"JS\(([\s\S]*?)\)JS";/)[1];
+new vm.Script(cachedScript);
+assert.match(header,/sendWebAsset\("application\/javascript; charset=utf-8",configScript/);
+const dashboard=fs.readFileSync(path.join(__dirname,'../src/web_dashboard.h'),'utf8');
+assert.match(dashboard,/private, max-age=31536000, immutable/);
+assert.match(dashboard,/!webLanLocal\(\) \|\| !webSessionAuthorized\(\)/);
+assert.match(dashboard,/portalWeb.arg\("v"\)!=version/);
+const portal=fs.readFileSync(path.join(__dirname,'../src/wifi_portal.h'),'utf8');
+assert.match(portal,/portalWeb.on\("\/control\/wifi\/scan",HTTP_POST,lanWifiScan\)/);
+assert.match(portal,/portalWeb.on\("\/control\/wifi\/save",HTTP_POST,lanWifiSave\)/);
+assert.match(portal,/portalWeb.arg\("token"\)!=controlToken/);
+assert.match(portal,/WiFi.localIP\(\)!=IPAddress\(0,0,0,0\)/);
+assert.match(portal,/provisionStarted\)>40000/);
 assert.match(header, /<summary>Firmware-Update<\/summary>/);
 assert.match(header, /<summary>Manuelles Update \(Datei\)<\/summary>/);
 assert.match(header, /id="onlineProgress"/);
@@ -162,10 +171,10 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
   const vm=require('node:vm');
   const assert=require('node:assert/strict');
   const config=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_config.h'),'utf8');
-  const script=config.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const html=config.slice(0,config.indexOf('<script>'))+require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_settings.h'),'utf8');
+  const script=cachedScript;
+  const html=config.slice(0,config.indexOf('static const char configScript[]'))+require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_settings.h'),'utf8');
   const ids=new Map();
-  function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',classList:{toggle(){},remove(){}},addEventListener(){},setAttribute(){},replaceChildren(){},append(){},querySelector(){return node();}};}
+  function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',classList:{toggle(){},remove(){}},addEventListener(){},setAttribute(){},replaceChildren(...items){this.options=items;this.value=items[0]?.value||"";},add(item){this.options.push(item);},append(){},querySelector(){return node();}};}
   for(const match of html.matchAll(/id=["']([^"']+)["']/g))ids.set(match[1],node());
   const urls=[], errors=[];
   const status={fresh:true,serial:{active:true,enabled:true,discovered:true,errors:0},ble:{advertising:true,connected:0,capacity:2,peers:[],history:[],connects:0,disconnects:0,dropped:0,controlled:false,webControlled:false},canResetCockpit:true,canRestartDongle:true,ftmsLimits:{effectiveMaxW:800,profileLimitW:0,systemMassKg:80},update:{canPrepare:true,message:'Bereit'},deviceName:'daum-123456',chipTemp:30,watts:25,rpm:0,pulse:null,speed:0,wifiRssiDbm:-50,invalidFields:0};
@@ -174,7 +183,7 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
     document:{hidden:false,getElementById:id=>ids.get(id)||null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},createElement:node},
     fetch:async(url,options)=>{urls.push([url,options]);return {ok:true,status:202,json:async()=>url==='/api/status'?status:diagnostics,text:async()=>''};},
     console:{error:(...a)=>errors.push(a)},setTimeout(){},setInterval(){},
-    FormData:class{*[Symbol.iterator](){yield ['token','test'];}},URLSearchParams
+    FormData:class{*[Symbol.iterator](){yield ['token','test'];}},URLSearchParams,Option:class {constructor(text,value){this.text=text;this.value=value;}}
   });
   vm.runInContext(script,ctx);
   await new Promise(resolve=>setImmediate(resolve));
@@ -183,5 +192,16 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
   assert.equal(ids.get('dongleRestart').disabled,false);
   assert.equal(ids.get('serialState').textContent,'Cockpit-Daten aktuell');
   assert.ok(urls.some(([url,options])=>url==='/control/action' && options.method==='POST'));
-  console.log('Configuration boot, status and diagnostic read: OK');
+  vm.runInContext('wifiOptions(["<img src=x>", "Heimnetz"]);',ctx);
+  assert.equal(ids.get('wifiNetwork').options[1].text,'<img src=x>');
+  assert.equal(ids.get('wifiChangeSubmit').disabled,true);
+  ids.get('wifiNetwork').value='1';
+  vm.runInContext('wifiManualToggle(); wifiOptions(["Heimnetz","Gast"]);',ctx);
+  assert.equal(ids.get('wifiNetwork').value,'0');
+  assert.equal(ids.get('wifiChangeSubmit').disabled,false);
+  ids.get('wifiNetwork').value='manual';
+  vm.runInContext('wifiManualToggle();',ctx);
+  assert.equal(ids.get('wifiManualLabel').hidden,false);
+  assert.equal(ids.get('wifiManual').required,true);
+  console.log('Configuration boot, status, diagnostic read and WLAN selection: OK');
 })().catch(err=>{console.error(err);process.exitCode=1;});

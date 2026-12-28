@@ -12,7 +12,7 @@
 - FTMS ist im manuellen Programm freigegeben. Nur ein Client darf steuern. Hardwaretests für Schreibbefehle separat dokumentieren.
 - Nur tatsächlich implementierte FTMS-Funktionen bewerben.
 - BLE unterstützt zwei Clients. FTMS-Steuerung bleibt exklusiv.
-- Zugangsdaten lokal per USB oder über den zeitlich begrenzten Setup-Hotspot provisionieren.
+- Zugangsdaten lokal per USB, über den zeitlich begrenzten Setup-Hotspot oder im authentifizierten bestehenden WLAN mit CSRF-Schutz provisionieren.
 - Setup-Hotspot zeitlich begrenzen und Zugangsdaten ausschließlich lokal speichern.
 - Web-Steuerung und Passwortänderung nur am lokalen WLAN mit separater Authentifizierung und CSRF-Schutz.
 - Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Vor Uhr-/Personenänderungen darf kein FTMS-Client steuern. Keine automatische Startsequenz.
