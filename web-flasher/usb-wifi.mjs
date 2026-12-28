@@ -161,7 +161,7 @@ form.addEventListener("submit", async event => {
     link.textContent = ip;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    status.append(link, document.createTextNode(" – Benutzername: daum. Verwende dein soeben festgelegtes Web-Passwort. USB vom Laptop trennen, Dongle bei ausgeschaltetem Daum anschließen, USB-Stromversorgung verbinden und Daum einschalten."));
+    status.append(link, document.createTextNode(" – Melde dich mit deinem soeben festgelegten Web-Passwort an. USB vom Laptop trennen, Dongle bei ausgeschaltetem Daum anschließen, USB-Stromversorgung verbinden und Daum einschalten."));
   } catch (error) {
     selectedPort = undefined;
     status.textContent = "USB-Einrichtung nicht abgeschlossen: " + serialError(error) + " Bitte Zugangsdaten erneut eingeben. Der Hotspot bleibt als Alternative verfügbar.";

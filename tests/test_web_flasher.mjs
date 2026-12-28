@@ -62,7 +62,7 @@ await get("usb-wifi-form").handlers.submit({preventDefault(){}});
 assert.equal(requests,1);
 assert.deepEqual(commands,["wifi scan","wifi ssid TestNetz","wifi pass test-not-real","web pass test-web-pass","wifi on","wifi status","portal off"]);
 assert.equal(get("usb-status").children[0].href,"http://192.0.2.10/");
-assert.match(get("usb-status").children[1],/Benutzername: daum/);
+assert.match(get("usb-status").children[1],/Melde dich mit deinem soeben festgelegten Web-Passwort an/);
 assert.equal(get("home-pass").value,"");
 assert.equal(get("web-pass").value,"");
 console.log("Simulated USB WLAN scan and provisioning passed");

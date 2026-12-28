@@ -508,7 +508,7 @@ scan();status();
 </script>)HTML");
     if (webPassword.length()<8) {
         page+=F(R"HTML(<hr><h2>Web-Steuerung einrichten</h2>
-<p>Benutzername für die Weboberfläche: daum.</p>
+<p>Lege ein Passwort für die Anmeldung an der Weboberfläche fest.</p>
 <form method="post" action="/web-init">
 <label>Web-Passwort<input type="password" name="password" minlength="8" maxlength="64" autocomplete="new-password" required></label>
 <label>Passwort wiederholen<input type="password" name="confirmation" minlength="8" maxlength="64" autocomplete="new-password" required></label>

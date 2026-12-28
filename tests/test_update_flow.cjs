@@ -7,6 +7,19 @@ const header = fs.readFileSync(path.join(__dirname, '../src/web_config.h'), 'utf
 const cachedScript = header.match(/static const char configScript\[\] PROGMEM=R"JS\(([\s\S]*?)\)JS";/)[1];
 new vm.Script(cachedScript);
 assert.match(header,/sendWebAsset\("application\/javascript; charset=utf-8",configScript/);
+// Password-only web login. The fixed account remains an autofill hint
+// and is still used for read-only Basic API access.
+const auth=fs.readFileSync(path.join(__dirname,'../src/web_auth.h'),'utf8');
+assert.match(auth, /<input id="username" name="username" type="hidden" autocomplete="username" value="daum">/);
+assert.doesNotMatch(auth, /<label for="username">/);
+assert.match(auth, /autocomplete="current-password"/);
+assert.match(auth, /if \(portalWeb.arg\("password"\)!=webPassword\)/);
+assert.doesNotMatch(auth, /portalWeb.arg\("username"\)/);
+assert.match(auth, /portalWeb.arg\("token"\)!=loginToken/);
+assert.match(auth, /now-lastLoginFailure<1000/);
+assert.match(auth, /portalWeb.authenticate\("daum",webPassword.c_str\(\)\)/);
+assert.doesNotMatch(header, /Cockpit-Temperatur/);
+assert.match(header, /ESP32-Chiptemperatur/);
 const dashboard=fs.readFileSync(path.join(__dirname,'../src/web_dashboard.h'),'utf8');
 assert.match(dashboard,/private, max-age=31536000, immutable/);
 assert.match(dashboard,/!webLanLocal\(\) \|\| !webSessionAuthorized\(\)/);

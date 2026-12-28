@@ -537,7 +537,7 @@ async function refreshDiagnostics(){
   await autoRead(d);
   const labels=[
    ['Cockpit-Version',d.version],['Seriennummer (Hex)',d.serial || null],
-   ['Cockpit-Typ',d.cockpitName+' · '+(d.cockpitTypeRaw>=0?'0x'+d.cockpitTypeRaw.toString(16).padStart(2,'0'):'—')],['Cockpit-Temperatur',d.temperature===null?null:d.temperature+' °C'],
+   ['Cockpit-Typ',d.cockpitName+' · '+(d.cockpitTypeRaw>=0?'0x'+d.cockpitTypeRaw.toString(16).padStart(2,'0'):'—')],
    ['Sprache',d.language===null?null:(['Deutsch','Englisch','Französisch','Italienisch'][d.language] || d.language)],
    ['Uhrzeit',d.time || null],['Datum',d.date || null]];
   const container=el('diagnosticValues'); container.replaceChildren();
