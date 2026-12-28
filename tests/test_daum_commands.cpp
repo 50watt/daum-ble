@@ -20,9 +20,9 @@ int main() {
     ack[15]=1; assert(!daum::personAck(frame,15,ack,16));
     assert(!daum::personCommand(frame,0,5,profile));
     profile.values[2]=0; assert(!daum::validProfile(profile));
-    daum::Profile sample{{42,1,180,75,35,2,4,40,150,0,0,0}};
+    daum::Profile sample{{42,1,180,101,35,2,4,40,150,0,0,0}};
     assert(daum::personCommand(frame,0,1,sample)==15);
-    assert(frame[0]==0x24 && frame[2]==1 && frame[7]==35 && frame[10]==40);
+    assert(frame[0]==0x24 && frame[2]==1 && frame[6]==101 && frame[7]==35 && frame[10]==40);
     sample.values[4]=111; assert(!daum::validProfile(sample));
     sample.values[4]=35; sample.values[7]=161; assert(!daum::validProfile(sample));
     const uint8_t resetReply[]={0x12,2};

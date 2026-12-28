@@ -93,9 +93,12 @@ void fitnessAction() {
 
 void fitnessPage() {
     if (!controlAuthorized()) return;
+    const uint32_t pageStarted=millis();
     if (!controlToken.length()) controlToken=randomHex(16);
     const String tab=randomHex(16);
-    String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
+    String page;
+    page.reserve(18000);
+    page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
 <title>Fitness+ · Daum Connect</title>
 <style>
@@ -254,5 +257,7 @@ window.addEventListener('focus',refreshOnReturn);
 window.addEventListener('pageshow',refreshOnReturn);
 async function tick(){await request('status');setTimeout(tick,2000);}tick();
 </script></body></html>)HTML");
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
     portalWeb.send(200,"text/html; charset=utf-8",page);
 }

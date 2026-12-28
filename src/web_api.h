@@ -5,7 +5,9 @@ void liveStatusApi() {
     if (!controlAuthorized()) return;
     const auto live=webLiveStatus();
     auto* server=NimBLEDevice::getServer();
-    String body=F("{\"fresh\":");
+    String body;
+    body.reserve(4096);
+    body=F("{\"fresh\":");
     body+=live.fresh ? "true" : "false";
     body+=F(",\"watts\":"); body+=live.fresh && live.run.valid(InvalidPower) ? String(live.watts) : "null";
     body+=F(",\"rpm\":"); body+=live.fresh && live.run.valid(InvalidRpm) ? String(live.rpm) : "null";
@@ -33,8 +35,8 @@ void liveStatusApi() {
     body+=F(",\"effectiveMaxW\":"); body+=live.fresh && webWritesSupported() ? String(profile.effectiveMaxPower()) : "null";
     body+=F(",\"profileLimitW\":"); body+=live.fresh && profile.limitKnown ? String(profile.personalLimitW) : "null";
     body+=F(",\"retainedLimitW\":"); body+=live.fresh && profile.retainedLimit ? String(profile.personalLimitW) : "null";
-    body+=F(",\"riderWeightKg\":"); body+=live.fresh && profile.weightKg ? String(profile.weightKg) : "null";
-    body+=F(",\"systemMassKg\":"); body+=String(profile.systemMassKg());
+    body+=F(",\"riderWeightKg\":"); body+=live.fresh && profile.weightKg ? String(profile.weightKg,1) : "null";
+    body+=F(",\"systemMassKg\":"); body+=String(profile.systemMassKg(),1);
     body+=F(",\"fallbackMass\":"); body+=profile.weightKg ? "false" : "true";
     body+="}";
     body+=F(",\"invalidFields\":"); body+=live.fresh ? String(live.run.invalidFields) : "null";
@@ -228,7 +230,9 @@ void diagnosticsApi() {
     if (!controlAuthorized()) return;
     const auto* d=webDiagnostics();
     const auto live=webLiveStatus();
-    String body=F("{\"busy\":");
+    String body;
+    body.reserve(4096);
+    body=F("{\"busy\":");
     body+=webDiagnosticsBusy() ? "true" : "false";
     body+=F(",\"cockpitName\":"); body+=jsonString(String(webCockpitName()));
     body+=F(",\"cockpitTypeRaw\":"); body+=String(webCockpitType());

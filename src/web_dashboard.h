@@ -33,6 +33,7 @@ nav a[aria-current=page]{color:var(--accent);background:var(--soft);border-color
 .value{font-size:1.17rem;font-weight:700;margin-top:4px;overflow-wrap:anywhere}
 .badge{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 10px;font-size:.82rem;font-weight:700;background:var(--soft);color:var(--accent)}
 .badge.good{color:var(--green);background:var(--green-bg)}
+ .wifiBars{display:inline-flex;align-items:flex-end;gap:3px;height:17px;vertical-align:-2px;margin:0 2px}.wifiBars i{width:5px;border-radius:1px;background:var(--line);height:5px}.wifiBars i:nth-child(2){height:9px}.wifiBars i:nth-child(3){height:13px}.wifiBars i:nth-child(4){height:17px}.wifiBars i.filled{background:var(--green)}
 .badge:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 form{margin-top:14px}
 label{display:block;font-size:.92rem;font-weight:600;margin:12px 0 5px}

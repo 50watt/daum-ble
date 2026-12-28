@@ -55,13 +55,13 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             if (i==1 || i==5) {
                 page+="<select name='p"+String(i)+"' required><option value=''>Auswählen</option>";
                 const char* genders[]={"Männlich","Weiblich","Unbekannt"};
-                const char* levels[]={"Anfänger","Stufe 1","Stufe 2","Sehr gut trainiert"};
+                const char* levels[]={"Anfänger","Durchschnittlich","Fortgeschritten","Sehr gut trainiert"};
                 for (unsigned j=0;j<(i==1 ? 3u : 4u);++j)
                     page+="<option value='"+String(j)+"'>"+String(i==1 ? genders[j] : levels[j])+"</option>";
                 page+="</select>";
             } else {
                 page+="<input type='number' name='p"+String(i)+"' min='"+String(daum::profileInputMin[i])+
-                    "' max='"+String(daum::profileInputMax[i])+"' step='"+String(i==4 ? "0.5" : i==7 ? "5" : "1")+"' required>";
+                    "' max='"+String(daum::profileInputMax[i])+"' step='"+String(i==3 || i==4 ? "0.5" : i==7 ? "5" : "1")+"' required>";
             }
             page+="</label>";
         }
@@ -84,28 +84,22 @@ bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
     second=t.length()==8 ? t.substring(6,8).toInt() : 0;
     return daum::validDate(year,month,day) && daum::validTime(hour,minute,second);
 }
-// Set_Person uses half-percent body fat and five-watt limit units.
+// Set_Person uses encoded half-kg weight, half-percent body fat and five-watt limits.
 bool parseProfileForm(daum::Profile& profile) {
     for (unsigned i=0;i<daum::profileFields;++i) {
         const String key="p"+String(i);
         unsigned value=0;
-        if (i==4) {
+        if (i==3 || i==4) {
             if (!portalWeb.hasArg(key)) return false;
             const String text=portalWeb.arg(key);
-            const int dot=text.indexOf('.');
-            const String whole=dot<0 ? text : text.substring(0,dot);
-            if (!whole.length() || whole.length()>2) return false;
-            for (size_t j=0;j<whole.length();++j) {
-                if (whole[j]<'0' || whole[j]>'9') return false;
-                value=value*10+unsigned(whole[j]-'0');
+            unsigned halfUnits=0;
+            if (!daum::parseHalfUnits(text.c_str(),halfUnits)) return false;
+            if (i==3) {
+                if (!daum::encodeWeightHalfKg(halfUnits,value)) return false;
+            } else {
+                if (halfUnits>daum::maxFatHalfPercent) return false;
+                value=halfUnits;
             }
-            unsigned half=0;
-            if (dot>=0) {
-                const String fraction=text.substring(dot+1);
-                if (fraction!="0" && fraction!="5") return false;
-                half=fraction=="5" ? 1 : 0;
-            }
-            value=value*2+half;
         } else {
             if (!parseUnsignedArg(key.c_str(),value,i==7 ? daum::maxPowerW : 255)) return false;
             if (i==7) {

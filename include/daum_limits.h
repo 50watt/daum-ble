@@ -10,7 +10,9 @@ namespace daum {
 constexpr int minPowerW=25, maxPowerW=800, powerStepW=5;
 constexpr unsigned maxRpm=199, maxSpeedKmh=99, maxPulseBpm=199;
 constexpr unsigned maxProgram=79, maxPerson=4, minGear=1, maxGear=28;
-constexpr unsigned minWeightKg=10, maxWeightKg=250;
+// 8008 TRS: cockpit 30–150 kg maps to RS232 10–250, in 0.5 kg steps.
+constexpr unsigned minWeightKg=30, maxWeightKg=150;
+constexpr unsigned minWeightRaw=10, maxWeightRaw=250;
 constexpr unsigned minHeightCm=100, maxHeightCm=220;
 constexpr unsigned minAge=10, maxAge=99, maxFatHalfPercent=110;
 constexpr unsigned minPulseLimit=80, maxCoachingDays=7, minCoachingDays=3;
@@ -23,7 +25,32 @@ constexpr int experimentalSlopeLimitPercent=15;
 inline bool validPowerTarget(int watts,int maximum=maxPowerW) {
     return watts>=minPowerW && watts<=maximum && watts%powerStepW==0;
 }
-inline bool validWeight(unsigned kg) { return kg>=minWeightKg && kg<=maxWeightKg; }
+inline bool validWeightRaw(unsigned raw) { return raw>=minWeightRaw && raw<=maxWeightRaw; }
+inline double decodeWeightKg(unsigned raw) { return validWeightRaw(raw) ? 25.0+raw/2.0 : 0.0; }
+inline bool encodeWeightHalfKg(unsigned halfKg, unsigned& raw) {
+    if (halfKg<2*minWeightKg || halfKg>2*maxWeightKg) return false;
+    raw=halfKg-50;
+    return true;
+}
+// Parse a decimal with exact half-unit precision; no float rounding or overflow.
+inline bool parseHalfUnits(const char* text, unsigned& halfUnits) {
+    if (!text || !*text) return false;
+    unsigned whole=0, digits=0;
+    while (*text>='0' && *text<='9') {
+        if (++digits>3) return false;
+        whole=whole*10+unsigned(*text++-'0');
+    }
+    if (!digits) return false;
+    unsigned half=0;
+    if (*text=='.') {
+        ++text;
+        if (*text!='0' && *text!='5') return false;
+        half=*text++=='5' ? 1 : 0;
+    }
+    if (*text) return false;
+    halfUnits=whole*2+half;
+    return true;
+}
 inline bool validProfilePowerUnits(unsigned units) {
     return units==0 || validPowerTarget(int(units)*powerStepW);
 }
@@ -34,7 +61,7 @@ constexpr unsigned profileInputMax[profileFields]={maxAge,2,maxHeightCm,maxWeigh
 // power limit (5 W units) at offset 15. Individual fields are independent.
 struct TrainingProfile {
     uint8_t person=255;
-    unsigned weightKg=0;
+    double weightKg=0;
     int personalLimitW=0;
     bool limitKnown=false, retainedLimit=false;
     // A failed refresh must not silently raise a previously confirmed cap
@@ -47,7 +74,7 @@ struct TrainingProfile {
             retainedLimit=true;
         }
     }
-    unsigned systemMassKg() const { return validWeight(weightKg) ? weightKg+virtualBikeKg : fallbackSystemKg; }
+    double systemMassKg() const { return weightKg>=minWeightKg && weightKg<=maxWeightKg ? weightKg+virtualBikeKg : fallbackSystemKg; }
     int effectiveMaxPower() const {
         return (limitKnown || retainedLimit) && personalLimitW>0 && personalLimitW<maxPowerW ? personalLimitW : maxPowerW;
     }
@@ -58,7 +85,7 @@ inline bool decodeTrainingProfile(const uint8_t* reply,size_t size,uint8_t addre
     const unsigned weight=reply[3+11], limit=reply[3+15];
     TrainingProfile p{};
     p.person=person;
-    if (validWeight(weight)) p.weightKg=weight;
+    p.weightKg=decodeWeightKg(weight);
     if (validProfilePowerUnits(limit)) {
         p.personalLimitW=int(limit)*powerStepW;
         p.limitKnown=true;

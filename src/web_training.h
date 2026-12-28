@@ -6,9 +6,11 @@ String programMark(unsigned n) {
 }
 void controlPage() {
     if (!controlAuthorized()) return;
+    const uint32_t pageStarted=millis();
     if (!controlToken.length()) controlToken=randomHex(16);
     const auto st=webControlStatus();
     String page=dashboardStart(false);
+    page.reserve(20000);
     page+=F(R"HTML(<h2 class="section">Live-Training</h2>
 <div class="metrics" aria-live="off">
 <div class="card metric"><div class="label">Leistung</div><div class="value"><span id="liveWatts">—</span> W</div></div>
@@ -181,6 +183,8 @@ tick();
 </script>)HTML");
     dashboardEnd(page);
     portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
     portalWeb.send(200,"text/html; charset=utf-8",page);
 }
 

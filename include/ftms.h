@@ -46,7 +46,7 @@ inline Result parse(const uint8_t* p, size_t n, Command& out, int maximum=maxPow
 // Virtual road load with rider + virtual bike mass. The Daum reports
 // integer km/h, so this is an approximation.
 inline int simulatedPower(const Simulation& s, unsigned speedKmh,
-                          unsigned systemMassKg=daum::fallbackSystemKg, int maximum=maxPower) {
+                          double systemMassKg=daum::fallbackSystemKg, int maximum=maxPower) {
     const double v = speedKmh / 3.6;
     if (v <= 0) return minPower;
     const double angle = std::atan(s.grade / 10000.0);

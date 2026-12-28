@@ -27,7 +27,7 @@ struct Profile { uint8_t values[profileFields]{}; };
 inline bool validProfile(const Profile& p) {
     const auto* v=p.values;
     return (v[0]==0 || (v[0]>=minAge && v[0]<=maxAge)) && v[1]<=2 &&
-        v[2]>=minHeightCm && v[2]<=maxHeightCm && validWeight(v[3]) &&
+        v[2]>=minHeightCm && v[2]<=maxHeightCm && validWeightRaw(v[3]) &&
         v[4]<=maxFatHalfPercent && v[5]<=3 && v[6]>=minCoachingDays && v[6]<=maxCoachingDays &&
         validProfilePowerUnits(v[7]) &&
         (v[8]==0 || v[8]>=minPulseLimit) && v[8]<=maxPulseBpm &&

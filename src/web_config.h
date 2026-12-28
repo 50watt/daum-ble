@@ -3,9 +3,11 @@
 #include "web_settings.h"
 void configPage() {
     if (!controlAuthorized()) return;
+    const uint32_t pageStarted=millis();
     if (!controlToken.length()) controlToken=randomHex(16);
     const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     String page=dashboardStart(true);
+    page.reserve(24000);
     page+=F(R"HTML(<h2 class="section">Live-Daten</h2>
 <div class="metrics">
 <div class="card metric"><div class="label">Leistung</div><div class="value" id="cfgWatts">—</div></div>
@@ -18,7 +20,7 @@ void configPage() {
 )HTML");
     page+=tokenField;
     page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
-<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p></section><h2 class="section">Bluetooth</h2>
+<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p><p class="hint" id="webTiming"></p></section><h2 class="section">Bluetooth</h2>
 <section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
 <p><span id="deviceName">—</span> · <span id="bleClients">—</span> Verbindungen</p>
 <p class="hint">Dienste 1818 (Cycling Power), 1826 (FTMS) und 180D (Herzfrequenz)</p>
@@ -193,8 +195,15 @@ async function refreshBle(){
   const daumIcon=data.fresh?'🟢':serial.active?'🟡':'🔴';
   const bluetoothCount=Number(ble.connected)||0;
   const rssi=data.wifiRssiDbm;
-  const wifiSignal=!Number.isFinite(rssi)?'WLAN-Signal unbekannt':(rssi>=-55?'▂▄▆█':rssi>=-67?'▂▄▆▁':rssi>=-75?'▂▄▁▁':'▂▁▁▁')+' '+rssi+' dBm';
-  el('connectionSummary').textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  WLAN '+wifiSignal;
+  const level=!Number.isFinite(rssi)?0:rssi>=-55?4:rssi>=-67?3:rssi>=-75?2:1;
+  const summary=el('connectionSummary');
+  summary.textContent=daumIcon+' Daum '+(data.fresh?'verbunden':serial.active?'wartet auf Daten':'getrennt')+'  ·  '+(bluetoothCount?'🟢':'⚪')+' Bluetooth '+bluetoothCount+' verbunden  ·  WLAN ';
+  const bars=document.createElement('span'); bars.className='wifiBars';
+  bars.setAttribute('aria-label',level?level+' von 4 Signalbalken':'Signal unbekannt');
+  for(let i=0;i<4;i++){const bar=document.createElement('i');if(i<level)bar.className='filled';bars.append(bar);}
+  summary.append(bars,Number.isFinite(rssi)?' '+rssi+' dBm':' unbekannt');
+  const nav=globalThis.performance?.getEntriesByType('navigation')[0];
+  if(nav && nav.responseEnd>0) el('webTiming').textContent='Seitenabruf: '+Math.round(nav.responseEnd-nav.startTime)+' ms · bis erste Antwort: '+Math.round(nav.responseStart-nav.startTime)+' ms · Server: '+(nav.serverTiming?.find(t=>t.name==='build')?.duration??'—')+' ms';
   el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
@@ -251,6 +260,7 @@ function decodePersonProfile(bytes){
  if(bytes.length!==96) throw Error('Unexpected person data length');
  return Array.from(bytes.slice(8,20));
 }
+function decodePersonWeightKg(raw){return Number.isInteger(raw)&&raw>=10&&raw<=250?25+raw/2:NaN;}
 function personQuantity(value,unit){
  if(!Number.isFinite(value) || value<0 || value>1e8) return '—';
  return new Intl.NumberFormat('de-AT',{maximumFractionDigits:2}).format(value)+' '+unit;
@@ -265,10 +275,10 @@ function decodePersonFields(bytes,program){
  const programName=program ? [program.mark || String(program.number),program.name].filter(Boolean).join(' · ') : '—';
  const limit=(n,unit)=>n ? personQuantity(n,unit) : 'Kein Limit';
  return [
-  ['Startprogramm (vorläufig)',programName],['Alter',p[0] ? personQuantity(p[0],'Jahre') : 'Nicht gesetzt'],
+  ['Gespeicherter Programmcode (vorläufig)',programName],['Alter',p[0] ? personQuantity(p[0],'Jahre') : 'Nicht gesetzt'],
   ['Geschlecht',gender],['Körpergröße',personQuantity(p[2],'cm')],
-  ['Gewicht',personQuantity(p[3],'kg')],['Körperfett',personQuantity(p[4]/2,'%')],
-  ['Trainingseinstufung',['Anfänger','Stufe 1','Stufe 2','Sehr gut trainiert'][p[5]] || 'Unbekannt'],
+  ['Gewicht',personQuantity(decodePersonWeightKg(p[3]),'kg')],['Körperfett',personQuantity(p[4]/2,'%')],
+  ['Trainingseinstufung',['Anfänger','Durchschnittlich','Fortgeschritten','Sehr gut trainiert'][p[5]] || 'Unbekannt'],
   ['Trainingstage pro Woche',p[6]],['Leistungsgrenze',limit(p[7]*5,'W')],
   ['Pulsgrenze',limit(p[8],'bpm')],['Zeitgrenze',p[9] ? p[9]+' (Daum-Wert)' : 'Kein Limit'],
   ['Distanzgrenze',p[10] ? p[10]+' (Daum-Wert)' : 'Kein Limit'],['Kaloriengrenze',limit(p[11],'kcal')],
@@ -310,7 +320,7 @@ function decodePersonTechnical(bytes){
 }
 // END person layout
 const helpTopics={
- profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in ganzen kg, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Das Profil wird bei Übertragung vollständig geschrieben.'],
+ profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in 0,5-kg-Schritten, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Das Profil wird bei Übertragung vollständig geschrieben.'],
  program:['Programmkennzeichen','Die Cockpit-Anzeige verwendet Kennzeichen wie C für Cardio, A für RPM und L für Steigung. Mehrere Programme können dasselbe Kennzeichen haben. Die RS232-Nummer identifiziert das Programm eindeutig. Die Anleitung beschreibt die Programmauswahl auf den Seiten 24–26.']
 };
 document.addEventListener('click',event=>{
@@ -457,7 +467,8 @@ for(const form of document.querySelectorAll('.profileForm')){
     throw Error('Bitte zuerst die passende Person auswählen und ihre Daten lesen.');
    const bytes=Uint8Array.from(d.personData.split(' ').map(x=>parseInt(x,16)));
    const values=decodePersonProfile(bytes);
-   values[4]/=2; values[7]*=5;
+   values[3]=decodePersonWeightKg(values[3]); values[4]/=2; values[7]*=5;
+   if(!Number.isFinite(values[3])) throw Error('Ungültiger Gewichts-Rohwert.');
    for(let i=0;i<values.length;i++) form.elements.namedItem('p'+i).value=String(values[i]);
    form.elements.namedItem('snapshot').value=Array.from(bytes.slice(8,20),b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
    state.textContent='Gelesene Werte übernommen. Änderungen prüfen und bewusst übertragen.';
@@ -465,7 +476,10 @@ for(const form of document.querySelectorAll('.profileForm')){
   }catch(e){state.textContent=e.message || 'Personendaten nicht verfügbar.';}
  });
 }
+let diagnosticsInFlight=false;
 async function refreshDiagnostics(){
+ if(diagnosticsInFlight) return;
+ diagnosticsInFlight=true;
  try{
   const response=await fetch('/api/diagnostics',{cache:'no-store'});
   if(response.status===401){location.assign('/login'); return;}
@@ -540,9 +554,10 @@ async function refreshDiagnostics(){
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
  }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
+ finally{diagnosticsInFlight=false;}
 }
-refreshDiagnostics();
-setInterval(()=>{if(!document.hidden && !uploading) refreshDiagnostics();},5000);
+async function tickDiagnostics(){if(!document.hidden && !uploading) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}
+tickDiagnostics();
 
 // BEGIN update flow
 function updateToken(){return el('firmwareForm').querySelector('[name=token]').value;}
@@ -822,6 +837,7 @@ el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? 
     // concatenation or temporary RAM String for the flash-resident script.
     const size_t scriptBytes=sizeof(configScript)-1;
     portalWeb.sendHeader("Cache-Control","no-store");
+    portalWeb.sendHeader("Server-Timing","build;dur="+String(uint32_t(millis()-pageStarted)));
     portalWeb.setContentLength(page.length()+scriptBytes+suffix.length());
     portalWeb.send(200,"text/html; charset=utf-8",page);
     page=String();

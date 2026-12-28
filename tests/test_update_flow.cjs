@@ -165,7 +165,7 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
   const script=config.match(/<script>([\s\S]*?)<\/script>/)[1];
   const html=config.slice(0,config.indexOf('<script>'))+require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/web_settings.h'),'utf8');
   const ids=new Map();
-  function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',classList:{toggle(){},remove(){}},addEventListener(){},replaceChildren(){},append(){},querySelector(){return node();}};}
+  function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',classList:{toggle(){},remove(){}},addEventListener(){},setAttribute(){},replaceChildren(){},append(){},querySelector(){return node();}};}
   for(const match of html.matchAll(/id=["']([^"']+)["']/g))ids.set(match[1],node());
   const urls=[], errors=[];
   const status={fresh:true,serial:{active:true,enabled:true,discovered:true,errors:0},ble:{advertising:true,connected:0,capacity:2,peers:[],history:[],connects:0,disconnects:0,dropped:0,controlled:false,webControlled:false},canResetCockpit:true,canRestartDongle:true,ftmsLimits:{effectiveMaxW:800,profileLimitW:0,systemMassKg:80},update:{canPrepare:true,message:'Bereit'},deviceName:'daum-123456',chipTemp:30,watts:25,rpm:0,pulse:null,speed:0,wifiRssiDbm:-50,invalidFields:0};

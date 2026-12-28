@@ -19,6 +19,10 @@ int main() {
     assert(ftms::simulatedPower(c.sim,20)>=25);
     const ftms::Simulation slope{0,500,40,0};
     assert(ftms::simulatedPower(slope,20,100)>ftms::simulatedPower(slope,20,60));
+    // Half-kilogram resolution must reach the resistance calculation.
+    const ftms::Simulation halfMass{0,550,0,0};
+    assert(ftms::simulatedPower(halfMass,10,85)==125);
+    assert(ftms::simulatedPower(halfMass,10,85.5)==130);
     const uint8_t extreme[]={0x11,0xff,0x7f,0xff,0x7f,255,255};
     assert(ftms::parse(extreme,7,c)==ftms::Success);
     assert(ftms::simulatedPower(c.sim,99,260)==800);
