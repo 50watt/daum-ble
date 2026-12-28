@@ -7,6 +7,7 @@
 #include "daum_classic.h"
 #include "ftms_ble.h"
 #include "heart_rate.h"
+#include "device_identity.h"
 
 namespace {
 NimBLECharacteristic* powerMeasurement = nullptr;
@@ -14,7 +15,7 @@ CrankEstimator crankEstimator;
 NimBLECharacteristic* heartRateMeasurement = nullptr;
 
 void beginPowerBle() {
-    NimBLEDevice::init("Daum 8008 TRS");
+    NimBLEDevice::init(daumDeviceName());
     NimBLEDevice::setSecurityAuth(false, false, true);
     NimBLEServer* server = NimBLEDevice::createServer();
     server->advertiseOnDisconnect(false); // Peer callbacks manage advertising.
@@ -39,7 +40,7 @@ void beginPowerBle() {
     const bool ftmsAdvertised=advertising->setServiceData(
         NimBLEUUID("1826"), ftmsAdvertisingData, sizeof(ftmsAdvertisingData));
     // Put the name in the primary advertisement for scanners that omit scan responses.
-    const bool nameAdvertised=advertising->setName("Daum 8008 TRS");
+    const bool nameAdvertised=advertising->setName(daumDeviceName());
     advertising->enableScanResponse(true);
     // The primary advertisement is full: announce heart rate in the scan response.
     NimBLEAdvertisementData scanResponse;

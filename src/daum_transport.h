@@ -42,9 +42,12 @@ void failed(const char* reason) {
         trainingProfileCandidate={}; trainingProfileAwaitRun=false;
     }
     if (linkFailure) clearTrainingProfile();
-    if (profileTx.busy()) cancelProfile(pending==Request::Setting ?
+    if (profileTx.busy()) {
+        profileTraceEvent(reason,rx,rxLength);
+        cancelProfile(pending==Request::Setting ?
         "Keine gültige Profilquittierung. Werte am Cockpit prüfen." :
         "Profilabfrage fehlgeschlagen. Cockpit prüfen und erneut lesen.");
+    }
     if (linkFailure && expectedGear>=0) { expectedGear=-1; settingState="Gang nicht bestätigt, Cockpit prüfen"; }
     if (linkFailure && nativeSettingQueued()) {
         settingCount=0; settingIndex=0;
@@ -139,6 +142,7 @@ void finishFrame() {
         }
         trainingProfileAwaitRun=true;
     } else if (pending==Request::ProfileRead) {
+        profileTraceEvent("RX Profilblock",rx,rxLength);
         if (!freshRunData() || !profileTx.checkRun(latest) || !profileTx.onBlock(rx,rxLength,address)) {
             cancelProfile("Profil geändert oder nicht lesbar, erneut lesen");
             quarantineBus();
@@ -163,6 +167,7 @@ void finishFrame() {
             return;
         }
         if (profileTx.busy()) {
+            profileTraceEvent("RX Set_Person",rx,rxLength);
             if (!profileTx.onAck(sent,size,rx,rxLength)) {
                 failed("person acknowledgement differs"); return;
             }
@@ -313,6 +318,7 @@ void finishFrame() {
             }
         }
         if (profileTx.busy()) {
+            profileTraceEvent("RX Laufdaten",rx,rxLength);
             const auto phase=profileTx.phase;
             if (!profileTx.onRun(data)) {
                 cancelProfile(phase==daum::ProfilePhase::FinalRun && profileTx.checkRun(data) ?
@@ -324,6 +330,7 @@ void finishFrame() {
                 profileTx.clear(); settingCount=0; settingIndex=0;
                 memset(settingFrames,0,sizeof(settingFrames));
                 profileWriteState=settingState="Personenprofil am Cockpit verifiziert";
+                profileTraceEvent(profileWriteState);
             }
         }
         if (profileReadbackPending && !profileTx.busy()) {

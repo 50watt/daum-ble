@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <WiFi.h>
+#include "device_identity.h"
 #ifdef DAUM_ARDUINO_OTA
 #include <ArduinoOTA.h>
 #else
@@ -21,7 +22,6 @@ static NoArduinoOta ArduinoOTA;
 #include <Preferences.h>
 
 namespace {
-constexpr char kOtaHostname[]="daum-ble";
 String otaSsid, otaWifiPassword, otaPassword, webPassword;
 uint32_t webPasswordGeneration=0;
 bool wifiEnabled=false, otaReady=false, otaUpdating=false, portalActive=false, wifiProvisioning=false;
@@ -40,7 +40,6 @@ void connectWifi() {
     if (!wifiConfigured()) return;
     WiFi.persistent(false);
     WiFi.mode(portalActive ? WIFI_AP_STA : WIFI_STA);
-    WiFi.setHostname(kOtaHostname);
     WiFi.setAutoReconnect(true);
     WiFi.begin(otaSsid.c_str(),otaWifiPassword.c_str());
 }
@@ -54,7 +53,9 @@ void beginWifiOta(void (*stopForUpdate)()) {
         wifiEnabled=prefs.getBool("enabled",false);
         prefs.end();
     }
-    ArduinoOTA.setHostname(kOtaHostname);
+    // Before any WiFi.mode()/begin()/softAP(), including first-time setup.
+    WiFi.setHostname(daumDeviceName());
+    ArduinoOTA.setHostname(daumDeviceName());
     ArduinoOTA.onStart([stopForUpdate]() {
         otaUpdating=true;
         Serial.println("OTA started; Daum polling and control stopped");

@@ -22,6 +22,7 @@ void controlAction() {
         } else portalWeb.send(202,"text/plain; charset=utf-8","Abfrage gestartet.");
         return;
     }
+    profileActionError="";
     bool ok=false;
     if (action=="serial-retry") ok=retryWebSerial();
     else if (action=="ble-disconnect") {
@@ -62,7 +63,7 @@ void controlAction() {
     if (!ok) {
         if (action=="profile-apply") {
             portalWeb.send(409,"text/plain; charset=utf-8",
-                "Profil nicht übertragen. Personendaten erneut lesen, Werte prüfen und Training sowie FTMS-Steuerung beenden.");
+                *profileActionError ? profileActionError : "Profil nicht übertragen. Personendaten neu lesen.");
             return;
         }
         if (action=="diagnostics" || action=="person-data" || action=="person-block") {
@@ -72,6 +73,10 @@ void controlAction() {
         portalWeb.send(409,"text/plain; charset=utf-8",
             "Aktion nicht möglich. Status aktualisieren und Cockpit prüfen.");
         return;
+    }
+    if (action=="profile-apply") {
+        portalWeb.sendHeader("X-Profile-Attempt",String(webProfileAttempt()));
+        portalWeb.send(202,"text/plain; charset=utf-8","Profilübertragung vorgemerkt."); return;
     }
     Serial.print("Web action: "); Serial.println(action);
     portalWeb.sendHeader("Location", (action=="program") ? "/" : "/config",true);

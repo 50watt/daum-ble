@@ -11,6 +11,7 @@ void liveStatusApi() {
     body+=F(",\"rpm\":"); body+=live.fresh && live.run.valid(InvalidRpm) ? String(live.rpm) : "null";
     body+=F(",\"pulse\":"); body+=live.fresh && live.run.valid(InvalidPulse) && live.pulse ? String(live.pulse) : "null";
     body+=F(",\"speed\":"); body+=live.fresh && live.run.valid(InvalidSpeed) ? String(live.speed) : "null";
+    body+=F(",\"deviceName\":"); body+=jsonString(String(daumDeviceName()));
     body+=F(",\"wifiRssiDbm\":"); body+=WiFi.status()==WL_CONNECTED ? String(WiFi.RSSI()) : "null";
     body+=F(",\"ageMs\":"); body+=live.fresh ? String(live.ageMs) : "null";
     loadProfiles();
@@ -236,6 +237,11 @@ void diagnosticsApi() {
     body+=F(",\"nativeZeroAnswered\":"); body+=webNativeZeroAnswered() ? "true" : "false";
     body+=F(",\"nativeState\":"); body+=jsonString(webNativeState());
     body+=F(",\"nativeReply\":"); body+=jsonString(webNativeReply());
+    body+=F(",\"profileWriteState\":"); body+=jsonString(String(profileWriteState));
+    body+=F(",\"profileWriteBusy\":"); body+=webProfileBusy() ? "true" : "false";
+    body+=F(",\"profileWriteReason\":"); body+=jsonString(String(profileWriteBlockReason()));
+    body+=F(",\"profileAttempt\":"); body+=String(webProfileAttempt());
+    body+=F(",\"profileTrace\":"); body+=jsonString(String(webProfileTrace()));
     body+=F(",\"readReason\":"); body+=jsonString(String(diagnosticBlockReason()));
     body+=F(",\"version\":");
     body+=d[0].size==3 ? String(d[0].bytes[2]) : "null";

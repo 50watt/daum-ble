@@ -32,7 +32,7 @@ Daum Connect ist eine Firmware für den **LEOTRO ESP32-C3 RS232 Adapter V1.1**, 
 3. **Firmware flashen:** Den [USB-Web-Flasher](https://50watt.github.io/daum-ble/) öffnen, „Firmware installieren“ wählen und den USB-Port freigeben. **„Alle Einstellungen löschen (Werkseinstellungen)“ ist standardmäßig deaktiviert.** Bei einer bestehenden Installation im ESP-Web-Tools-Dialog ausdrücklich die Variante ohne Löschen wählen. Die Checkbox allein steuert das Löschen noch nicht zuverlässig. Für Updates vorzugsweise das lokale Web-Update verwenden.
 4. **WLAN einrichten oder überspringen:** Nach dem Flashen USB angeschlossen lassen, Installationsdialog schließen und „Zum WLAN-Setup“ öffnen. Über „Verfügbare WLANs suchen“ ein sichtbares 2,4-GHz-Netz auswählen oder die SSID manuell eingeben. WLAN-Passwort und Web-Passwort setzen und „Über USB verbinden“ wählen. **Nur Bluetooth gewünscht?** Auf „WLAN überspringen“ klicken. Die Auswahl verändert vorhandene WLAN-Einstellungen nicht.
 5. **Dongle am Ergometer anschließen:** USB vom Laptop trennen. Bei **ausgeschaltetem Daum** den Dongle an die RS232-Buchse stecken, über USB mit Strom versorgen und danach den Daum einschalten.
-6. **Verbindung prüfen und trainieren:** Bei eingerichtetem WLAN das lokale Webinterface öffnen. Dort werden Daum-RS232-Status, Anzahl verbundener Bluetooth-Geräte und WLAN-Signalstärke (RSSI in dBm) angezeigt. Ohne WLAN den Bluetooth-Sensor **Daum 8008 TRS** auf der Apple Watch oder in einer kompatiblen Trainings-App koppeln.
+6. **Verbindung prüfen und trainieren:** Bei eingerichtetem WLAN das lokale Webinterface öffnen. Dort werden Daum-RS232-Status, Anzahl verbundener Bluetooth-Geräte und WLAN-Signalstärke (RSSI in dBm) angezeigt. Ohne WLAN den Bluetooth-Sensor **daum-xxxxxx** auf der Apple Watch oder in einer kompatiblen Trainings-App koppeln.
 
 **Wichtig zum Entwicklungsstand:** Der Ablauf ist noch nicht vollständig am echten LEOTRO geprüft. Der USB-Flasher prüft die WLAN-Verbindung und zeigt bei Erfolg die IP-Adresse als Link zur Weboberfläche an. Der vollständige Ablauf und die Statusanzeigen sind noch am realen Gerät zu testen.
 
@@ -44,7 +44,7 @@ Daum Connect ist eine Firmware für den **LEOTRO ESP32-C3 RS232 Adapter V1.1**, 
 
 Daum Connect verbindet ältere Daum-Ergometer über ihre serielle RS232-Schnittstelle mit modernen Trainings-Apps und Fitnessuhren. Die Firmware läuft auf dem **LEOTRO ESP32-C3 RS232 Adapter V1.1**, nicht im Daum-Cockpit. Sie überträgt Leistung und Trittfrequenz über Bluetooth Low Energy (BLE) und ermöglicht kompatiblen Apps die Steuerung der Zielleistung. Optional bietet sie eine lokale WLAN-Bedienoberfläche mit Fitness+-Modus.
 
-Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich Protokoll und Schreibzugriff separat geprüft werden. Der ursprüngliche Repository-Name `daum-ble` und der Bluetooth-Gerätename `Daum 8008 TRS` bleiben erhalten.
+Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich Protokoll und Schreibzugriff separat geprüft werden. Der Repository-Name `daum-ble` bleibt erhalten. Ab 0.6.29 nutzen Bluetooth und DHCP denselben stabilen Gerätenamen `daum-xxxxxx` (letzte drei Bytes der Basis-MAC). Der Name steht unter Konfiguration → Bluetooth. Bereits gekoppelte Apps können den früheren Namen zwischenspeichern.
 
 ## 1. Adapter vorbereiten
 
@@ -110,14 +110,14 @@ Den Adapter nach Beendigung des USB-Setups bei ausgeschaltetem Ergometer an die 
 
 Der Adapter passt direkt in die Vertiefung des Cockpits. Die Führung des USB-C-Kabels ist individuell und sollte so erfolgen, dass kein Zug auf die Steckverbindungen kommt. Eine isolierende mechanische Abdeckung der offenen Platine ist für den dauerhaften Betrieb empfehlenswert.
 
-Bluetooth-Name: **Daum 8008 TRS**. Die Brücke unterstützt bis zu zwei gleichzeitige BLE-Verbindungen; nur ein Controller darf die Last steuern.
+Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unterstützt bis zu zwei gleichzeitige BLE-Verbindungen; nur ein Controller darf die Last steuern.
 
 ## 5. Apple Watch und Apple Fitness+
 
 Auf der Apple Watch:
 
 1. **Einstellungen → Bluetooth → Gesundheitsgeräte** öffnen.
-2. **Daum 8008 TRS** auswählen.
+2. **daum-xxxxxx** auswählen.
 3. Ein Indoor-Radfahrtraining bzw. ein Apple-Fitness+-Radtraining starten.
 
 Die Watch kann über den Dongle Leistung und Kadenz vom Daum erfassen. Dadurch zeigt Apple Fitness+ beim Radtraining auch die tatsächliche Trittfrequenz (RPM) dieses Daum-Ergometers an, die ohne den Dongle nicht aus dem Daum-Cockpit an die Watch übertragen wird. Die Kurbelereignisse werden aus den tatsächlichen Drehzahlwerten geschätzt. Apple Fitness+ gibt Intensitäten und Trittfrequenz vor, steuert die Wattlast dieses Adapters aber nicht automatisch.
@@ -186,7 +186,7 @@ Incyclist unterstützt außerdem WiFi-Direct-Connect-Trainer. Das ist jedoch ein
 
 **Firmware-Update:** Unter „Firmware-Update“ in der Konfiguration stehen „Online-Update“ und ein separater Bereich „Manuelles Update (Datei)“ zur Verfügung. „Auf Update prüfen“ liest nur die veröffentlichte Versionsinformation im Browser über HTTPS. Das Training und Bluetooth bleiben unverändert. Erst beim Klick auf „Update installieren“ oder „Firmware installieren“ (Datei) im Stillstand gibt DAUM Connect eine aktive Steuerung frei und trennt Bluetooth vorübergehend. Die Cockpit-Last bleibt unverändert. Falls die Installation nicht gestartet wird, wird Bluetooth automatisch wieder verfügbar, spätestens nach 30 Sekunden ohne Installation. Es wird kein Training auf der Watch oder in einer externen App automatisch beendet und kein Update automatisch installiert. Ohne angeschlossenes Cockpit ist die Installation bei fehlenden Bluetooth-Verbindungen und inaktiver Steuerung möglich.
 
-Die Weboberfläche bietet Training, Fitness+ und Konfiguration: Live-Messwerte, Programmauswahl, Personenprofil, Cockpit-Einstellungen, Verbindungsdiagnose und Firmware-Update. Programm- und Profiländerungen am Cockpit nur im Stillstand. Unter Konfiguration → Wartung stehen zwei Neustarts ohne beabsichtigtes Löschen von Einstellungen zur Verfügung: Daum-Cockpit (Classic-Software-Reset 0x12, kein Hardware-Reset) und Dongle (ESP32-Neustart). Beide nur nach Trainingsende und Freigabe der Steuerung verwenden. Hardwarewirkung des Cockpit-Resets separat prüfen. Experimentelle native Befehle nur nach Prüfung verwenden.
+Die Weboberfläche bietet Training, Fitness+ und Konfiguration: Live-Messwerte, Programmauswahl, Personenprofil, Cockpit-Einstellungen, Verbindungsdiagnose und Firmware-Update. Programm- und Profiländerungen am Cockpit nur im Stillstand. Bei Profiländerungen zeigt Konfiguration → Personen den letzten Schreibversuch einschließlich RS232-Telegrammen und Ergebnis an. Dieselben Daten stehen im authentifizierten `/api/diagnostics` unter `profileWriteState`, `profileWriteReason`, `profileWriteBusy` und `profileTrace`. Die Diagnose liegt nur im RAM und kann persönliche Daten enthalten. Keine Rohdaten öffentlich posten. Unter Konfiguration → Wartung stehen zwei Neustarts ohne beabsichtigtes Löschen von Einstellungen zur Verfügung: Daum-Cockpit (Classic-Software-Reset 0x12, kein Hardware-Reset) und Dongle (ESP32-Neustart). Beide nur nach Trainingsende und Freigabe der Steuerung verwenden. Hardwarewirkung des Cockpit-Resets separat prüfen. Experimentelle native Befehle nur nach Prüfung verwenden.
 
 In der lokalen Konfiguration kann über „Auf Update prüfen“ nach einer neueren Version gesucht und diese direkt installiert werden. Für die Suche braucht der Browser Internetzugang, für die Installation der Dongle. Download über TLS und SHA-256-Prüfung erfolgen auf dem Dongle. Beim Online-Update zeigt die Oberfläche den anhand der tatsächlich geschriebenen Bytes berechneten Fortschritt, beim manuellen Update den Datei-Upload. Nach dem Neustart prüft der Browser automatisch Erreichbarkeit, einen neuen Boot-Vorgang und die Firmware-Version. Bei bestätigtem Erfolg lädt er die Oberfläche neu. Eine erneute Anmeldung kann notwendig sein. Bei älteren manuell installierten Versionen ohne Boot-Prüf-API oder bei unklarer Versionsrückmeldung wird kein Erfolg behauptet. Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird automatisch getrennt. Alternativ ist das lokale Update per Firmware-Datei im separaten manuellen Bereich möglich. ArduinoOTA (PlatformIO-Upload über WLAN) wird nicht mehr unterstützt.
 

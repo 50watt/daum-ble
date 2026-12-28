@@ -110,6 +110,34 @@ uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
 const char* profileWriteState="";
+// Local, bounded trace of the last authenticated write attempt. No NVS,
+// no background collection and no connection credentials are recorded.
+char profileTrace[1800]{};
+size_t profileTraceUsed=0;
+uint32_t profileTraceAt=0, profileAttempt=0;
+bool webProfileBusy() { return profileTx.busy(); }
+const char* webProfileTrace() { return profileTrace; }
+uint32_t webProfileAttempt() { return profileAttempt; }
+void profileTraceStart() {
+    ++profileAttempt; profileTraceUsed=0; profileTrace[0]='\0'; profileTraceAt=millis();
+}
+void profileTraceEvent(const char* event,const uint8_t* bytes,size_t count) {
+    if (profileTraceUsed>=sizeof(profileTrace)-1) return;
+    auto append=[&](const char* value) {
+        const size_t available=sizeof(profileTrace)-1-profileTraceUsed;
+        const size_t n=strlen(value)<available ? strlen(value) : available;
+        memcpy(profileTrace+profileTraceUsed,value,n);
+        profileTraceUsed+=n; profileTrace[profileTraceUsed]='\0';
+    };
+    char prefix[24]; snprintf(prefix,sizeof(prefix),"%lu ms ",static_cast<unsigned long>(millis()-profileTraceAt));
+    append(prefix); append(event);
+    if (bytes) {
+        for (size_t i=0;i<count && i<32;++i) {
+            char hex[4]; snprintf(hex,sizeof(hex)," %02X",unsigned(bytes[i])); append(hex);
+        }
+    }
+    append("\n");
+}
 // Persist the slope interlock before transmission so a dongle reboot cannot
 // silently re-enable bridge-driven Watt control after an ambiguous native write.
 bool nativeSlopeBlocked=false;
@@ -198,6 +226,7 @@ void releaseControl(const char* fitnessReason="Steuerung beendet. Last am Cockpi
 }
 bool settingBusy() { return settingCount || profileTx.busy() || expectedGear>=0; }
 void cancelProfile(const char* reason) {
+    profileTraceEvent(reason);
     profileTx.clear(); settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames)); personDataMask=0; personDataAt=0;
     profileWriteState=settingState=reason;
@@ -326,8 +355,17 @@ bool queueClock(unsigned year, unsigned month, unsigned day,
     settingIndex=0; settingCount=2; settingState="Datum und Uhrzeit vorgemerkt";
     return true;
 }
+const char* profileWriteBlockReason() {
+    if (otaUpdating || webUpdatePrepared() || dongleRestartPending) return "Update oder Neustart läuft.";
+    if (!freshRunData()) return "Keine aktuellen Cockpit-Daten.";
+    if (!writeCapable()) return "Cockpit ist nicht schreibbereit.";
+    if (!daum::stationary(latest)) return "Bitte aufhören zu treten.";
+    if (owner>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
+    if (!canWriteSettings()) return "Eine andere Cockpit-Abfrage oder Einstellung läuft.";
+    return "";
+}
 bool queuePerson(unsigned slot, const daum::Profile& profile) {
-    if (!canWriteSettings() || slot!=latest.person || slot!=personDataId ||
+    if (*profileWriteBlockReason() || slot!=latest.person || slot!=personDataId ||
         personDataMask!=63 || uint32_t(millis()-personDataAt)>daum::profileRefreshMs) return false;
     daum::Profile expected{};
     memcpy(expected.values,personData+8,daum::profileFields);
@@ -335,6 +373,7 @@ bool queuePerson(unsigned slot, const daum::Profile& profile) {
     clearTrainingProfile();
     settingCount=1; settingIndex=0;
     personDataMask=0; personDataAt=0;
+    profileTraceEvent("Warteschlange: Profil und Snapshot akzeptiert");
     profileWriteState=settingState="Profil wird vor dem Schreiben erneut gelesen";
     return true;
 }
@@ -372,7 +411,10 @@ void stopSession() {
     if (nativeSettingQueued()) nativeState="Abgebrochen, Cockpit prüfen";
     nativeZeroAnswered=false;
     clearTrainingProfile();
-    if (profileTx.busy()) profileWriteState="Profilvorgang abgebrochen, Cockpit prüfen";
+    if (profileTx.busy()) {
+        profileWriteState="Profilvorgang abgebrochen, Cockpit prüfen";
+        profileTraceEvent(profileWriteState);
+    }
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;

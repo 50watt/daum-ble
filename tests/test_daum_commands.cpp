@@ -28,6 +28,13 @@ int main() {
     const uint8_t resetReply[]={0x12,2};
     assert(daum::resetAck(2,resetReply,2));
     assert(!daum::resetAck(1,resetReply,2) && !daum::resetAck(2,resetReply,1));
+    // A plausible full profile with a high but supported pulse/power
+    // limit must not block an otherwise valid age-only change.
+    daum::Profile full{{45,0,180,90,40,1,3,68,160,0,0,0}};
+    assert(daum::validProfile(full));
+    full.values[0]=46;
+    assert(daum::personCommand(frame,0,1,full)==15);
+    assert(frame[3]==46 && frame[10]==68 && frame[11]==160);
     const uint8_t dateReply[]={0x62,0};
     assert(daum::settingAck(0x64,0,dateReply,2));
 }

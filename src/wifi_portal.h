@@ -126,6 +126,12 @@ bool canRestartDongle();
 bool requestDongleRestart();
 extern const char* cockpitResetState;
 extern const char* profileWriteState;
+bool webProfileBusy();
+const char* webProfileTrace();
+uint32_t webProfileAttempt();
+const char* profileWriteBlockReason();
+void profileTraceStart();
+void profileTraceEvent(const char* event,const uint8_t* bytes=nullptr,size_t count=0);
 extern float chipTemperature;
 #include "person_profiles.h"
 #include "fitness_profiles.h"

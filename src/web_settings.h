@@ -26,7 +26,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             "<p class='hint' id='personReadState' role='status'>Warte auf Cockpit.</p></div>"
             "<div><button type='button' class='secondary' id='editActivePerson' disabled>✎ Bearbeiten</button> "
             "<button type='button' class='secondary' id='readPerson'>Neu lesen</button></div></div>"
-            "<div class='metrics' id='personSummary'></div><p class='hint' id='personWriteState' role='status'></p>"
+            "<div class='metrics' id='personSummary'></div><p class='hint' id='personWriteState' role='status'></p><details><summary>Letzter Profil-Schreibversuch (RS232)</summary><pre id='profileTrace' style='white-space:pre-wrap;overflow-wrap:anywhere'>Noch kein Schreibversuch.</pre></details>"
             "<p class='hint'>Die am Cockpit gewählte Person wird angezeigt. Andere Plätze dort auswählen. Die Namen der Plätze bleiben lokal auf dem Dongle.</p>"
             "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
             "<details class='settings'><summary>Personenplätze und Namen</summary>");
@@ -117,6 +117,13 @@ bool parseProfileForm(daum::Profile& profile) {
     }
     return daum::validProfile(profile);
 }
+const char* profileActionError="";
+bool rejectProfile(const char* reason) {
+    profileActionError=reason;
+    profileTraceEvent(reason);
+    profileWriteState=reason;
+    return false;
+}
 bool settingsAction(const String& action) {
     if (action=="native-unlock") {
         return portalWeb.arg("confirm")=="yes" && acknowledgeNativeReset(false);
@@ -149,7 +156,13 @@ bool settingsAction(const String& action) {
             queueClock(local.tm_year+1900,local.tm_mon+1,local.tm_mday,local.tm_hour,local.tm_min,local.tm_sec);
     }
     unsigned slot;
-    if (!parseUnsignedArg("slot",slot,4) || slot<1) return false;
+    if (action=="profile-apply") {
+        if (webProfileBusy()) { profileActionError="Profilübertragung läuft bereits."; return false; }
+        profileTraceStart();
+        profileTraceEvent("HTTP: Speichern angefordert");
+    }
+    if (!parseUnsignedArg("slot",slot,4) || slot<1)
+        return action=="profile-apply" ? rejectProfile("Ungültige Personennummer.") : false;
     if (action=="profile-name") return portalWeb.hasArg("name") && savePersonName(slot,portalWeb.arg("name"));
     if (action=="profile-save") {
         daum::Profile profile{};
@@ -158,10 +171,19 @@ bool settingsAction(const String& action) {
     if (action=="profile-apply") {
         const auto live=webLiveStatus();
         daum::Profile profile{};
-        return live.fresh && live.run.person==slot && webPersonDataId()==slot &&
-            webPersonDataMask()==63 && portalWeb.hasArg("snapshot") &&
-            portalWeb.arg("snapshot")==diagnosticHex(webPersonData()+8,12) &&
-            parseProfileForm(profile) && queuePerson(slot,profile);
+        if (!live.fresh || live.run.person!=slot)
+            return rejectProfile("Aktive Person oder Cockpit-Verbindung hat sich geändert.");
+        if (webPersonDataId()!=slot || webPersonDataMask()!=63)
+            return rejectProfile("Personendaten fehlen oder sind abgelaufen. Neu lesen.");
+        if (!portalWeb.hasArg("snapshot") || portalWeb.arg("snapshot")!=diagnosticHex(webPersonData()+8,12))
+            return rejectProfile("Personendaten haben sich seit dem Öffnen geändert. Neu lesen.");
+        if (!parseProfileForm(profile))
+            return rejectProfile("Formularwerte sind ungültig. Eingabebereiche prüfen.");
+        const char* reason=profileWriteBlockReason();
+        if (*reason) return rejectProfile(reason);
+        if (!queuePerson(slot,profile)) return rejectProfile("Profil konnte nicht vorgemerkt werden.");
+        profileActionError="";
+        return true;
     }
     // Set_Person overwrites all profile fields. Switching a different slot
     // using a saved (possibly outdated) snapshot is intentionally unavailable.

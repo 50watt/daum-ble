@@ -20,7 +20,7 @@ void configPage() {
     page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
 <h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p></section><h2 class="section">Bluetooth</h2>
 <section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
-<p>Daum 8008 TRS · <span id="bleClients">—</span> Verbindungen</p>
+<p><span id="deviceName">—</span> · <span id="bleClients">—</span> Verbindungen</p>
 <p class="hint">Dienste 1818 (Cycling Power), 1826 (FTMS) und 180D (Herzfrequenz)</p>
 <p>ESP32-Chiptemperatur · <strong id="chipTemp">—</strong></p>
 <p class="hint">Interner Sensor, kein Raumthermometer.</p>
@@ -167,6 +167,7 @@ async function refreshBle(){
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
   renderUpdate(data.update);
+  el('deviceName').textContent=data.deviceName || '—';
   el('settingState').textContent=data.settingState;
   el('personWriteState').textContent=data.profileWriteState;
   el('cockpitReset').disabled=requestingReset||restartingDongle||uploading||!data.canResetCockpit;
@@ -313,7 +314,7 @@ document.addEventListener('click',event=>{
 });
 el('closeHelp').addEventListener('click',()=>el('helpDialog').close());
 let currentPerson=null, lastAutoPerson=null, clockAttempted=false, readPending=false;
-let clockStamp=null, clockSource='', lastDiagnostic=null;
+let clockStamp=null, clockSource='', lastDiagnostic=null, profileSubmitForm=null, profilePosting=false, profileAttempt=null;
 async function requestRead(action){
  if(readPending) return false;
  readPending=true;
@@ -411,6 +412,32 @@ async function autoRead(d){
  }
 }
 for(const form of document.querySelectorAll('.profileForm')){
+ form.addEventListener('invalid',event=>{
+  const label=event.target.closest('label');
+  form.querySelector('[data-profile-state]').textContent='Bitte prüfen: '+(label?.firstChild?.textContent || event.target.name)+'. '+event.target.validationMessage;
+ },true);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(profilePosting||profileSubmitForm)return;
+  const state=form.querySelector('[data-profile-state]'), submit=form.querySelector('[value=profile-apply]'),
+        read=form.querySelector('[data-read-profile]');
+  const body=new URLSearchParams(new FormData(form));
+  body.set('action','profile-apply');
+  profilePosting=true; submit.disabled=true; read.disabled=true;
+  state.textContent='Übertragung wird angefordert …';
+  try{
+   const response=await fetch('/control/action',{method:'POST',body});
+   if(response.status===401){location.assign('/login'); return;}
+   if(response.status!==202)throw Error(await response.text());
+   profileAttempt=Number(response.headers.get('X-Profile-Attempt'));
+   profileSubmitForm=form;
+   state.textContent='Übertragung vorgemerkt, warte auf Cockpit …';
+   await refreshDiagnostics();
+  }catch(error){
+   state.textContent=error.message||'Übertragung fehlgeschlagen. Neu lesen.';
+   read.disabled=false;
+  }finally{profilePosting=false;}
+ });
  form.querySelector('[data-read-profile]').addEventListener('click',async()=>{
   const state=form.querySelector('[data-profile-state]'), submit=form.querySelector('[value=profile-apply]');
   submit.disabled=true;
@@ -439,6 +466,21 @@ async function refreshDiagnostics(){
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
   lastDiagnostic=d;
+  el('profileTrace').textContent=d.profileTrace||'Noch kein Schreibversuch.';
+  if(profileSubmitForm && d.profileAttempt!==profileAttempt && !profilePosting && d.profileAttempt>profileAttempt){
+   profileSubmitForm.querySelector('[data-profile-state]').textContent='Ein neuer Schreibversuch wurde gestartet. Personendaten neu lesen.';
+   profileSubmitForm.querySelector('[data-read-profile]').disabled=false;
+   profileSubmitForm.elements.namedItem('snapshot').value=''; profileSubmitForm=null;
+  }
+  if(profileSubmitForm && d.profileAttempt===profileAttempt){
+   const form=profileSubmitForm;
+   form.querySelector('[data-profile-state]').textContent=d.profileWriteState||'Warte auf Cockpit …';
+   if(!d.profileWriteBusy){
+    profileSubmitForm=null;
+    form.elements.namedItem('snapshot').value='';
+    form.querySelector('[data-read-profile]').disabled=false;
+   }
+  }
   el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits mit gültigen Steuerdaten');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
   el('gearSet').disabled=!d.gearAvailable;
