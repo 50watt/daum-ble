@@ -54,7 +54,7 @@ Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich 
 
 Die Fotos zeigen den tatsächlich verwendeten Adapter. Die Platine ist klein, lässt sich direkt am Cockpit anschließen und erfordert nur einen zusätzlich eingelöteten Widerstand. Ein separates RS232-Kabel ist nicht erforderlich.
 
-Am LEOTRO V1.1 einen **4,7-kΩ-Widerstand zwischen DB9-Pin 2 (RX) und Pin 7 (RTS)** einlöten. Er dient der Erkennung der seriellen Verbindung durch das Cockpit. Ausschließlich am stromlosen Adapter löten.
+Am LEOTRO V1.1 einen **4,7-kΩ-Widerstand zwischen DB9-Pin 2 (RX) und Pin 7 (RTS)** einlöten. Der Widerstand wirkt als Pull-up am RS232-Empfangseingang (RXD): Die Daum-Connect-Firmware hält den RTS-Ausgang über den invertierenden SP3232E auf positiver RS232-Spannung. Über 4,7 kΩ erhält die Empfangsleitung so eine Vorspannung für die Signalübertragung vom Cockpit zum Dongle. Eine separate Adaptererkennung ist damit nicht nachgewiesen. Ausschließlich am stromlosen Adapter löten.
 
 ```text
 LEOTRO RS232 V1.1 – elektrische Verbindung
@@ -165,9 +165,9 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 5. In Daum Connect die beiden Limits prüfen und bei Bedarf ändern, dann „Starte Training“ wählen. Programm 0 wird automatisch gewählt und die Steuerung erst nach Quittierung übernommen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Plus/Minus verändern das zuletzt vom Cockpit quittierte Ziel um jeweils 5 W.
 6. Nach dem Training „Freigeben“ wählen. Die Last am Cockpit bleibt unverändert.
 
-<img src="docs/images/fitness-ipad.webp" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, Leistungsstufe Moderate mit 105 W gewählt, quittiert und gemessen">
+<img src="docs/images/fitness-ipad-diagram.jpg" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, 93 RPM, 105 W Soll und Ist sowie Trainingsverlauf mit Leistung, Herzfrequenz und Kadenz">
 
-*Praxistest auf dem iPad: Fitness+ und Safari nebeneinander. Links in Apple Fitness+ sind 91 RPM sichtbar – die tatsächliche Trittfrequenz des Daum wird dank LEOTRO-Dongle über Bluetooth an die Apple Watch übertragen. Rechts in Daum Connect: Moderate gewählt, 105 W quittiert und 105 W gemessen. Name, lokale Adresse und Dock wurden aus Datenschutzgründen entfernt. Das Fitness+-Video ist im Screenshot nicht sichtbar.*
+*Praxistest auf dem iPad: Fitness+ und Safari nebeneinander. Links in Apple Fitness+ sind 93 RPM und 130 bpm sichtbar. Die tatsächliche Trittfrequenz des Daum wird dank LEOTRO-Dongle über Bluetooth an die Apple Watch übertragen. Rechts in Daum Connect: Moderate gewählt, 105 W quittiert und 105 W gemessen, dazu der Trainingsverlauf mit Leistung, Herzfrequenz und Kadenz. Name und lokale IP-Adresse wurden anonymisiert. Das Fitness+-Video ist im Screenshot nicht sichtbar.*
 
 | Stufe | Berechnungsvorschlag | Beispiel FTP 140 W |
 |---|---:|---:|
