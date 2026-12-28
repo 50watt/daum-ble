@@ -36,32 +36,26 @@ inline bool profileBlock(Profile& p,uint8_t block,const uint8_t* rx,size_t n,uin
     return true;
 }
 enum class ProfilePhase : uint8_t {
-    Idle, BeforeRun, Before0, Before1, WriteRun, Write, AfterRun, After0, After1, FinalRun
+    Idle, BeforeRun, Before0, Before1, WriteRun, Write
 };
 struct ProfileTransaction {
     ProfilePhase phase=ProfilePhase::Idle;
-    uint8_t slot=0, readbackRetries=0;
+    uint8_t slot=0, program=0;
     Profile expected{}, desired{}, observed{};
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
-    bool begin(uint8_t id,const Profile& old,const Profile& next) {
+    bool begin(uint8_t id,uint8_t prog,const Profile& old,const Profile& next) {
         if (busy() || id<1 || id>maxPerson || !validProfile(next) ||
             std::memcmp(old.values,next.values,7)!=0) return false;
-        slot=id; expected=old; desired=next; observed={}; phase=ProfilePhase::BeforeRun;
+        slot=id; program=prog; expected=old; desired=next; observed={}; phase=ProfilePhase::BeforeRun;
         return true;
     }
-    bool checkRun(const DaumRunData& r) const { return r.person==slot && stationary(r); }
+    bool checkRun(const DaumRunData& r) const { return r.person==slot && r.program==program && stationary(r); }
     bool onRun(const DaumRunData& r) {
         if (!checkRun(r)) return false;
         switch (phase) {
             case ProfilePhase::BeforeRun: phase=ProfilePhase::Before0; return true;
             case ProfilePhase::WriteRun: phase=ProfilePhase::Write; return true;
-            case ProfilePhase::AfterRun: phase=ProfilePhase::After0; observed={}; return true;
-            case ProfilePhase::FinalRun:
-                if (profileSame(desired,observed)) return true;
-                // Re-read once; never repeat a profile write automatically.
-                if (readbackRetries++==0) { phase=ProfilePhase::AfterRun; return true; }
-                return false;
             default: return false;
         }
     }
@@ -73,18 +67,12 @@ struct ProfileTransaction {
             case ProfilePhase::Before1:
                 if (!profileBlock(observed,1,rx,n,address) || !profileSame(expected,observed)) return false;
                 phase=ProfilePhase::WriteRun; return true;
-            case ProfilePhase::After0:
-                if (!profileBlock(observed,0,rx,n,address)) return false;
-                phase=ProfilePhase::After1; return true;
-            case ProfilePhase::After1:
-                if (!profileBlock(observed,1,rx,n,address)) return false;
-                phase=ProfilePhase::FinalRun; return true;
             default: return false;
         }
     }
     bool onAck(const uint8_t* request,size_t requestSize,const uint8_t* rx,size_t n) {
         if (phase!=ProfilePhase::Write || !personAck(request,requestSize,rx,n)) return false;
-        phase=ProfilePhase::AfterRun; return true;
+        clear(); return true;
     }
 };
 inline bool distanceProgram(unsigned p) {

@@ -177,7 +177,10 @@ void finishFrame() {
             if (!profileTx.onAck(sent,size,rx,rxLength)) {
                 failed("person acknowledgement differs"); return;
             }
-            profileWriteState=settingState="Profil quittiert, lese Werte erneut";
+            settingCount=0; settingIndex=0;
+            memset(settingFrames,0,sizeof(settingFrames));
+            profileWriteState=settingState="Trainingslimits quittiert. Wirkung am Cockpit prüfen, nicht dauerhaft gespeichert.";
+            profileTraceEvent(profileWriteState);
         } else {
             const bool gear=sent[0]==0x53, pulse=sent[0]==0x52;
             const bool native=daum::nativeSetting(sent[0]);
@@ -330,19 +333,7 @@ void finishFrame() {
         }
         if (profileTx.busy()) {
             profileTraceEvent("RX Laufdaten",rx,rxLength);
-            const auto phase=profileTx.phase;
-            if (!profileTx.onRun(data)) {
-                cancelProfile(phase==daum::ProfilePhase::FinalRun && profileTx.checkRun(data) ?
-                    "Die zurückgelesenen Profilwerte weichen ab. Cockpit hat die Änderung nicht bestätigt." :
-                    "Person oder Bewegung geändert, Cockpit prüfen");
-            } else if (phase==daum::ProfilePhase::FinalRun && profileTx.phase!=daum::ProfilePhase::FinalRun) {
-                profileWriteState=settingState="Profilwerte noch nicht bestätigt, lese erneut";
-            } else if (phase==daum::ProfilePhase::FinalRun) {
-                profileTx.clear(); settingCount=0; settingIndex=0;
-                memset(settingFrames,0,sizeof(settingFrames));
-                profileWriteState=settingState="Personenprofil am Cockpit verifiziert";
-                profileTraceEvent(profileWriteState);
-            }
+            if (!profileTx.onRun(data)) cancelProfile("Person, Programm oder Bewegung geändert, Cockpit prüfen");
         }
         if (profileReadbackPending && !profileTx.busy()) {
             if (data.person!=profileReadbackSlot) profileReadbackPending=false;

@@ -167,15 +167,6 @@ async function refreshBle(){
   renderUpdate(data.update);
   if(el('deviceName')) el('deviceName').textContent=data.deviceName || '—';
   el('settingState').textContent=data.settingState;
-  el('personCurrentProgram').textContent=data.programMark+' · '+data.programName;
-  el('personProgramState').textContent=[data.programState,data.personControlState].filter(Boolean).join(' · ');
-  const person=Number(data.run?.person);
-  if(el('personProgramSlot').value!==String(person)){
-   el('personProgramSet').form?.reset(); el('personPulseSet').form?.reset();
-  }
-  for(const id of ['personProgramSlot','personPulseSlot'])el(id).value=String(person);
-  for(const id of ['personProgramSet','personPulseSet'])el(id).disabled=!data.canSetPersonControl||person<1||person>4;
-  if(el('personWriteState')) el('personWriteState').textContent=data.profileWriteState;
   el('cockpitReset').disabled=requestingReset||restartingDongle||uploading||!data.canResetCockpit;
   el('dongleRestart').disabled=requestingReset||restartingDongle||uploading||!data.canRestartDongle;
   if(!requestingReset)el('cockpitResetState').textContent=data.cockpitResetState || el('cockpitResetState').textContent;
@@ -322,7 +313,7 @@ function decodePersonTechnical(bytes){
 }
 // END person layout
 const helpTopics={
- profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in 0,5-kg-Schritten, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Beim Übertragen der Limits bleiben die sieben Stammdatenbytes unverändert. Eine dauerhafte Speicherung ist nicht bestätigt. Die persönliche Drehzahl wird nur gelesen.'],
+ profile:['Personenwerte','Alter, Geschlecht, Größe, Gewicht und Körperfett dienen dem persönlichen Trainingsprofil. Die Trainingshäufigkeit und Selbsteinstufung beeinflussen das Coaching. Leistungs-, Puls-, Zeit-, Distanz- und Kaloriengrenzen begrenzen die jeweiligen Vorgaben. Die Schnittstelle überträgt Gewicht in 0,5-kg-Schritten, Körperfett in halben Prozentpunkten und Leistung in 5-W-Schritten. Zeit- und Distanzgrenze werden bis zur Prüfung als Daum-Werte behandelt. Trainingslimits im Bereich Training werden nicht dauerhaft gespeichert. Die persönliche Drehzahl wird nur gelesen.'],
  program:['Programmkennzeichen','Die Cockpit-Anzeige verwendet Kennzeichen wie C für Cardio, A für RPM und L für Steigung. Mehrere Programme können dasselbe Kennzeichen haben. Die RS232-Nummer identifiziert das Programm eindeutig. Die Anleitung beschreibt die Programmauswahl auf den Seiten 24–26.']
 };
 document.addEventListener('click',event=>{
@@ -332,8 +323,8 @@ document.addEventListener('click',event=>{
  el('helpTitle').textContent=topic[0]; el('helpText').textContent=topic[1]; el('helpDialog').showModal();
 });
 el('closeHelp').addEventListener('click',()=>el('helpDialog').close());
-let currentPerson=null, lastAutoPerson=null, clockAttempted=false, readPending=false;
-let clockStamp=null, clockSource='', lastDiagnostic=null, profileSubmitForm=null, profilePosting=false, profileAttempt=null;
+let lastAutoPerson=null, clockAttempted=false, readPending=false;
+let clockStamp=null, clockSource='', lastDiagnostic=null;
 async function requestRead(action){
  if(readPending) return false;
  readPending=true;
@@ -349,15 +340,6 @@ async function requestRead(action){
   return false;
  }finally{readPending=false;}
 }
-el('editActivePerson').addEventListener('click',()=>{
- const form=el('personLimitsForm');
- if(profilePosting||profileSubmitForm)return;
- form.dataset.slot=String(currentPerson);
- form.elements.namedItem('slot').value=String(currentPerson);
- form.elements.namedItem('snapshot').value='';
- el('personLimitsDialog').showModal();
- form.querySelector('[data-read-profile]').click();
-});
 el('readPerson').addEventListener('click',async()=>{
  el('personReadState').textContent='Personendaten werden gelesen …';
  await requestRead('person-read');
@@ -385,11 +367,9 @@ function renderClock(){
 }
 setInterval(renderClock,1000);
 function renderPerson(d){
- currentPerson=d.person;
  const slot=Number(d.person);
  el('activePerson').textContent=d.person===null?'Keine Cockpit-Verbindung':
   slot===0?'Gast':(document.querySelector('[data-person-label="'+slot+'"]')?.textContent || 'Person '+slot);
- el('editActivePerson').disabled=!!d.busy || !!d.profileWriteReason || !(slot>=1 && slot<=4 && d.personMask===63);
  if(d.personData && d.personMask===63){
   el('personReadState').textContent='Profil von Platz '+slot+' aus dem Cockpit gelesen.';
  }else el('personReadState').textContent=d.busy?'Cockpit-Daten werden gelesen …':
@@ -412,53 +392,6 @@ async function autoRead(d){
   await requestRead('person-read');
  }
 }
-for(const form of document.querySelectorAll('.profileForm')){
- form.addEventListener('invalid',event=>{
-  const label=event.target.closest('label');
-  form.querySelector('[data-profile-state]').textContent='Bitte prüfen: '+(label?.firstChild?.textContent || event.target.name)+'. '+event.target.validationMessage;
- },true);
- form.addEventListener('submit',async event=>{
-  event.preventDefault();
-  if(profilePosting||profileSubmitForm)return;
-  const state=form.querySelector('[data-profile-state]'), submit=form.querySelector('[value=profile-apply]'),
-        read=form.querySelector('[data-read-profile]');
-  const body=new URLSearchParams(new FormData(form));
-  body.set('action','profile-apply');
-  profilePosting=true; submit.disabled=true; read.disabled=true;
-  state.textContent='Übertragung wird angefordert …';
-  try{
-   const response=await fetch('/control/action',{method:'POST',body});
-   if(response.status===401){location.assign('/login'); return;}
-   if(response.status!==202)throw Error(await response.text());
-   profileAttempt=Number(response.headers.get('X-Profile-Attempt'));
-   profileSubmitForm=form;
-   state.textContent='Übertragung vorgemerkt, warte auf Cockpit …';
-   await refreshDiagnostics();
-  }catch(error){
-   state.textContent=error.message||'Übertragung fehlgeschlagen. Neu lesen.';
-   read.disabled=false;
-  }finally{profilePosting=false;}
- });
- form.querySelector('[data-read-profile]').addEventListener('click',async()=>{
-  const state=form.querySelector('[data-profile-state]'), submit=form.querySelector('[value=profile-apply]');
-  submit.disabled=true;
-  try{
-   const response=await fetch('/api/diagnostics',{cache:'no-store'});
-   if(response.status===401){location.assign('/login'); return;}
-  if(!response.ok) throw Error();
-   const d=await response.json();
-   if(d.busy || d.person!==Number(form.dataset.slot) || d.personMask!==63 || !d.personData)
-    throw Error('Bitte zuerst die passende Person auswählen und ihre Daten lesen.');
-   const bytes=Uint8Array.from(d.personData.split(' ').map(x=>parseInt(x,16)));
-   const values=decodePersonProfile(bytes);
-   values[7]*=5;
-   for(let i=7;i<values.length;i++) form.elements.namedItem('p'+i).value=String(values[i]);
-   form.elements.namedItem('snapshot').value=Array.from(bytes.slice(8,20),b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
-   state.textContent='Gelesene Limits übernommen. Änderungen prüfen und bewusst übertragen.';
-   submit.disabled=false;
-  }catch(e){state.textContent=e.message || 'Personendaten nicht verfügbar.';}
- });
-}
 let diagnosticsInFlight=false;
 async function refreshDiagnostics(){
  if(diagnosticsInFlight) return;
@@ -470,21 +403,6 @@ async function refreshDiagnostics(){
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
   lastDiagnostic=d;
-  if(el('profileTrace')) el('profileTrace').textContent=d.profileTrace||'Noch kein Schreibversuch.';
-  if(profileSubmitForm && d.profileAttempt!==profileAttempt && !profilePosting && d.profileAttempt>profileAttempt){
-   profileSubmitForm.querySelector('[data-profile-state]').textContent='Ein neuer Schreibversuch wurde gestartet. Personendaten neu lesen.';
-   profileSubmitForm.querySelector('[data-read-profile]').disabled=false;
-   profileSubmitForm.elements.namedItem('snapshot').value=''; profileSubmitForm=null;
-  }
-  if(profileSubmitForm && d.profileAttempt===profileAttempt){
-   const form=profileSubmitForm;
-   form.querySelector('[data-profile-state]').textContent=d.profileWriteState||'Warte auf Cockpit …';
-   if(!d.profileWriteBusy){
-    profileSubmitForm=null;
-    form.elements.namedItem('snapshot').value='';
-    form.querySelector('[data-read-profile]').disabled=false;
-   }
-  }
   el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits mit gültigen Steuerdaten');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
   el('gearSet').disabled=!d.gearAvailable;

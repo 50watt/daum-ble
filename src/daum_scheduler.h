@@ -34,18 +34,15 @@ void writeSetting() {
 
 void serviceProfile() {
     if (otaUpdating || webUpdatePrepared() || dongleRestartPending || !freshRunData() || !writeCapable() || owner>=0 || !profileTx.checkRun(latest)) {
-        cancelProfile("Person oder Zustand geändert, Profil erneut lesen"); return;
+        cancelProfile("Person, Programm oder Zustand geändert, Limits erneut lesen"); return;
     }
     using daum::ProfilePhase;
     switch (profileTx.phase) {
         case ProfilePhase::BeforeRun: case ProfilePhase::WriteRun:
-        case ProfilePhase::AfterRun: case ProfilePhase::FinalRun:
             profileTraceEvent("TX 40: Person und Stillstand prüfen");
             sendRequest(Request::Run); break;
-        case ProfilePhase::Before0: case ProfilePhase::Before1:
-        case ProfilePhase::After0: case ProfilePhase::After1: {
-            const uint8_t block=(profileTx.phase==ProfilePhase::Before1 ||
-                                 profileTx.phase==ProfilePhase::After1) ? 1 : 0;
+        case ProfilePhase::Before0: case ProfilePhase::Before1: {
+            const uint8_t block=profileTx.phase==ProfilePhase::Before1 ? 1 : 0;
             const uint8_t frame[]={0x74,address,block};
             profileTraceEvent("TX Profilblock",frame,sizeof(frame));
             pending=Request::ProfileRead; rxLength=0; overflow=false;
@@ -56,7 +53,7 @@ void serviceProfile() {
             const size_t n=daum::personCommand(settingFrames[0],address,profileTx.slot,profileTx.desired);
             if (!n) { cancelProfile("Ungültiges Profil"); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
-            profileWriteState=settingState="Profil wird übertragen";
+            profileWriteState=settingState="Trainingslimits werden übertragen";
             profileReadbackPending=true; profileReadbackSlot=profileTx.slot;
             profileTraceEvent("TX Set_Person",settingFrames[0],n);
             writeSetting();
@@ -158,9 +155,7 @@ void serviceDaum() {
     }
     if (queuedProgram>=0) {
         const int target=queuedProgram; queuedProgram=-1;
-        const uint8_t person=queuedProgramPerson; queuedProgramPerson=0;
-        if ((person && (latest.person!=person || otaUpdating || webUpdatePrepared() || dongleRestartPending)) ||
-            !writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
+        if (!writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
                                   owner>=0,simulation,false)) {
             programState="Abgelehnt, Zustand geaendert";
         } else {

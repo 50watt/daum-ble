@@ -36,12 +36,12 @@ int main() {
         std::memcpy(b1+3,v.values+8,4);
     };
     daum::ProfileTransaction tx; data.person=1; data.pedalling=false; data.rpm=0;
-    for (unsigned i=0;i<7;++i) { auto changed=old; ++changed.values[i]; assert(!tx.begin(1,old,changed)); }
-    assert(tx.begin(1,old,next));
+    for (unsigned i=0;i<7;++i) { auto changed=old; ++changed.values[i]; assert(!tx.begin(1,data.program,old,changed)); }
+    assert(tx.begin(1,data.program,old,next));
     assert(tx.onRun(data)); blocks(old);
     assert(tx.onBlock(b0,19,0)); b1[3]=0; // physically changed HR limit
     assert(!tx.onBlock(b1,19,0));
-    tx.clear(); assert(tx.begin(1,old,next));
+    tx.clear(); assert(tx.begin(1,data.program,old,next));
     assert(tx.onRun(data)); blocks(old);
     assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
     data.person=2; assert(!tx.onRun(data)); data.person=1;
@@ -50,18 +50,13 @@ int main() {
     assert(daum::personCommand(sent,0,1,next)==15);
     std::memcpy(ack,sent,15);
     ack[10]=80; assert(!tx.onAck(sent,15,ack,16)); ack[10]=sent[10];
-    assert(tx.onAck(sent,15,ack,16)); assert(tx.onRun(data));
-    blocks(next); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
-    assert(tx.onRun(data)); tx.clear();
-
-    assert(tx.begin(1,old,next)); assert(tx.onRun(data)); blocks(old);
-    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0) && tx.onRun(data));
-    assert(tx.onAck(sent,15,ack,16) && tx.onRun(data));
-    blocks(old); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
-    assert(tx.onRun(data) && tx.phase==daum::ProfilePhase::AfterRun);
-    assert(tx.onRun(data)); blocks(old);
-    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
-    assert(!tx.onRun(data)); // readback retry still differs
+    assert(tx.onAck(sent,15,ack,16)); assert(!tx.busy());
+    // An echo confirms reception only. Stored 0x74 data need not change.
+    assert(!tx.onAck(sent,15,ack,16));
+    assert(tx.begin(1,data.program,old,next));
+    const auto previousProgram=data.program;
+    data.program=previousProgram+1; assert(!tx.onRun(data)); data.program=previousProgram;
+    tx.clear();
 
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);

@@ -104,7 +104,6 @@ char command[160];
 size_t commandLength = 0;
 bool commandOverflow = false;
 int queuedProgram=-1, requestedProgram=-1;
-uint8_t queuedProgramPerson=0;
 uint32_t programConfirmSince=0;
 const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
@@ -275,7 +274,6 @@ bool queueProgram(unsigned program) {
                     queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
     if (!writeCapable() || !selectableDaumProgram(program) ||
         !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
-    queuedProgramPerson=0;
     queuedProgram=static_cast<int>(program);
     // An explicit program change takes priority over an idle FTMS owner.
     // The client must request control again after returning to manual mode.
@@ -295,12 +293,6 @@ bool canWriteSettings() {
 bool canSetPersonControl() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && canWriteSettings() &&
            latest.person>=1 && latest.person<=daum::maxPerson;
-}
-bool queuePersonProgram(unsigned slot,unsigned program) {
-    if (!canSetPersonControl() || slot!=latest.person || !queueProgram(program)) return false;
-    queuedProgramPerson=uint8_t(slot);
-    personControlState="";
-    return true;
 }
 bool queuePersonPulse(unsigned slot,unsigned pulse) {
     if (!canSetPersonControl() || slot!=latest.person || pulse<daum::minPulseLimit || pulse>daum::maxPulseBpm) return false;
@@ -407,12 +399,12 @@ bool queuePerson(unsigned slot, const daum::Profile& profile) {
         personDataMask!=63 || uint32_t(millis()-personDataAt)>daum::profileRefreshMs) return false;
     daum::Profile expected{};
     memcpy(expected.values,personData+8,daum::profileFields);
-    if (!profileTx.begin(slot,expected,profile)) return false;
+    if (!profileTx.begin(slot,latest.program,expected,profile)) return false;
     clearTrainingProfile();
     settingCount=1; settingIndex=0;
     personDataMask=0; personDataAt=0;
     profileTraceEvent("Warteschlange: Profil und Snapshot akzeptiert");
-    profileWriteState=settingState="Profil wird vor dem Schreiben erneut gelesen";
+    profileWriteState=settingState="Cockpit-Daten werden vor der Limitübertragung geprüft";
     return true;
 }
 bool queueGear(unsigned gear) {

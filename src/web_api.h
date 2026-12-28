@@ -23,6 +23,9 @@ void liveStatusApi() {
                     personNames[live.run.person-1] : String(""));
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
     body+=F(",\"profileWriteState\":"); body+=jsonString(profileWriteState);
+    body+=F(",\"profileWriteBusy\":"); body+=webProfileBusy() ? "true" : "false";
+    body+=F(",\"profileAttempt\":"); body+=String(webProfileAttempt());
+    body+=F(",\"httpIdleConnectionsDropped\":"); body+=String(portalWeb.idleConnectionsDropped);
     body+=F(",\"canSetPersonControl\":"); body+=canSetPersonControl() ? "true" : "false";
     body+=F(",\"personControlState\":"); body+=jsonString(personControlState);
     body+=F(",\"cockpitResetState\":"); body+=jsonString(cockpitResetState);
@@ -65,6 +68,7 @@ void liveStatusApi() {
         body+=F(",\"distance\":"); body+=String(r.distanceDeciKm);
         body+=F(",\"seconds\":"); body+=String(r.elapsedSeconds);
         body+=F(",\"person\":"); body+=String(r.person);
+        body+=F(",\"program\":"); body+=String(r.program);
         body+=F(",\"energy\":"); body+=String(r.energy100J);
         body+=F(",\"realEnergy\":"); body+=r.hasRealEnergy ? String(r.realEnergy100J) : "null";
         body+=F(",\"pulseState\":"); body+=String(r.pulseState);
@@ -284,6 +288,7 @@ void diagnosticsApi() {
     body+=F("\",\"block\":"); body+=String(webPersonBlockNumber());
     body+=F(",\"blockOp\":"); body+=String(webPersonBlockOp());
     body+=F(",\"person\":"); body+=live.fresh ? String(live.run.person) : "null";
+    body+=F(",\"activeProgram\":"); body+=live.fresh ? String(live.run.program) : "null";
     body+=F(",\"personData\":\"");
     const bool samePerson=live.fresh && live.run.person==webPersonDataId();
     if (samePerson && webPersonDataMask()==63) {

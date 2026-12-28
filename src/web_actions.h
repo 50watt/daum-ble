@@ -43,7 +43,7 @@ void controlAction() {
     } else if (action=="wifi-close") {
         if (portalActive && !wifiProvisioning) { portalCloseRequested=true; ok=true; }
     } else if (action=="clock" || action=="clock-ntp" || action=="gear" || action=="native-slope" || action=="native-bike" || action=="native-reset" || action=="native-unlock" || action=="profile-name" ||
-               action=="profile-apply" || action=="person-program" || action=="person-pulse") ok=settingsAction(action);
+               action=="training-limits" || action=="training-pulse") ok=settingsAction(action);
     else if (action=="diagnostics") ok=requestDaumDiagnostics();
     else if (action=="person-data") ok=requestDaumPersonData();
     else if (action=="person-block") {
@@ -62,9 +62,9 @@ void controlAction() {
         if (valid) ok=queueProgram(value.toInt());
     }
     if (!ok) {
-        if (action=="profile-apply") {
+        if (action=="training-limits") {
             portalWeb.send(409,"text/plain; charset=utf-8",
-                *profileActionError ? profileActionError : "Profil nicht übertragen. Personendaten neu lesen.");
+                *profileActionError ? profileActionError : "Trainingslimits nicht übertragen. Personendaten neu lesen.");
             return;
         }
         if (action=="diagnostics" || action=="person-data" || action=="person-block") {
@@ -75,12 +75,12 @@ void controlAction() {
             "Aktion nicht möglich. Status aktualisieren und Cockpit prüfen.");
         return;
     }
-    if (action=="profile-apply") {
+    if (action=="training-limits") {
         portalWeb.sendHeader("X-Profile-Attempt",String(webProfileAttempt()));
-        portalWeb.send(202,"text/plain; charset=utf-8","Profilübertragung vorgemerkt."); return;
+        portalWeb.send(202,"text/plain; charset=utf-8","Trainingslimits vorgemerkt."); return;
     }
     Serial.print("Web action: "); Serial.println(action);
-    portalWeb.sendHeader("Location", (action=="program") ? "/" : "/config",true);
+    portalWeb.sendHeader("Location", (action=="program" || action=="training-pulse") ? "/" : "/config",true);
     portalWeb.send(303,"text/plain","");
 }
 void controlPassword() {

@@ -20,7 +20,28 @@
 #include "daum_fitness.h"
 
 namespace {
-WebServer portalWeb(80);
+// Arduino-ESP32 2.0.17: a speculative TCP connection can block the
+// single-client WebServer for HTTP_MAX_DATA_WAIT (5 s). Only yield to a
+// waiting client when no request data has arrived. Never touch an active handler.
+class PortalWebServer : public WebServer {
+public:
+    using WebServer::WebServer;
+    uint32_t idleConnectionsDropped=0;
+    void handleClient() override {
+        if (_currentStatus==HC_WAIT_READ && !_currentClient.available() &&
+            uint32_t(millis()-_statusChange)>=250 && _server.hasClient() &&
+            !_currentClient.available()) {
+            _currentClient.stop();
+            _currentClient=WiFiClient();
+            _currentStatus=HC_NONE;
+            _currentUpload.reset();
+            _currentRaw.reset();
+            ++idleConnectionsDropped;
+        }
+        WebServer::handleClient();
+    }
+};
+PortalWebServer portalWeb(80);
 DNSServer portalDns;
 String portalName, portalPassword, portalToken;
 uint32_t portalStarted=0;
@@ -112,7 +133,6 @@ bool queuePerson(unsigned slot,const daum::Profile& profile);
 bool queueGear(unsigned gear);
 bool canSetPersonControl();
 bool queuePersonPulse(unsigned slot,unsigned pulse);
-bool queuePersonProgram(unsigned slot,unsigned program);
 extern const char* personControlState;
 bool canWriteNativeSettings();
 bool queueNativeSlope(float grade);
