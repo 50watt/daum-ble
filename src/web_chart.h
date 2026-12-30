@@ -42,7 +42,7 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
  ctx.setTransform(bw/width,0,0,bh/height,0,0);
  ctx.clearRect(0,0,width,height);
  const style=getComputedStyle(canvas), color=k=>style.getPropertyValue(k).trim();
- const left=40,right=width-40,top=22,bottom=height-28;
+ const left=40,right=width-40,top=28,bottom=height-45;
  if(right<=left) return;
  const domain=chartDomain(now);
  const visible=curves.filter(c=>el(c.toggle).checked);
@@ -58,21 +58,24 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
  const leftMax=maxFor('left',100),rightMax=maxFor('right',200);
  const y=(v,max)=>bottom-v/max*(bottom-top),x=v=>left+(v-domain.start)/domain.span*(right-left);
  ctx.font='12px system-ui'; ctx.lineWidth=1; ctx.strokeStyle=color('--line'); ctx.fillStyle=color('--muted');
- ctx.textAlign='left'; ctx.fillText('W',4,12);
- ctx.textAlign='right'; ctx.fillText('bpm / U/min',width-2,12);
+ const leftTitle='Leistung (W)',rightTitle='Puls (bpm) / Kadenz (U/min)';
+ const wide=width>=380;
+ ctx.textAlign='left';ctx.fillText(leftTitle,4,14);
+ ctx.textAlign='right';ctx.fillText(wide?rightTitle:'bpm / U/min',width-2,14);
  for(let i=0;i<=4;i++){
   const yy=y(i,4);
   ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
   ctx.textAlign='right';ctx.fillText(String(leftMax*i/4),left-5,yy+4);
   ctx.textAlign='left';ctx.fillText(String(rightMax*i/4),right+5,yy+4);
  }
- const labelWidth=ctx.measureText?.(String(Math.round(domain.end/minute))+' min')?.width||46;
+ const labelWidth=ctx.measureText?.(String(Math.round(domain.end/minute)))?.width||46;
  const step=chartTickStep(domain.span,right-left,Math.ceil(labelWidth*1.6)+8);
  for(let at=Math.ceil(domain.start/step)*step;at<=domain.end;at+=step){
   const xx=x(at);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
   ctx.textAlign=xx-left<18?'left':right-xx<18?'right':'center';
-  ctx.fillText(Math.round(at/minute)+' min',xx,height-5);
+  ctx.fillText(String(Math.round(at/minute)),xx,bottom+17);
  }
+ ctx.textAlign='center';ctx.fillText('Zeit (min)',(left+right)/2,height-5);
  ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
  for(const c of visible){
   const max=c.axis==='left'?leftMax:rightMax;

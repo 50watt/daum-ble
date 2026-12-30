@@ -12,17 +12,23 @@ void controlPage() {
     const auto st=webControlStatus();
     String page=dashboardStart(false);
     page.reserve(24000);
+    const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     page+=F(R"HTML(<div class="trainingHead"><div><div class="hint">Aktive Person</div><div class="personName" id="livePerson">—</div><div class="hint" id="personSlot"></div></div><span class="badge" id="trainingState">Status unbekannt</span></div>
 <section class="card programCard">
 <div class="programHead"><div><div class="hint">Aktuelles Programm <span id="currentMark"></span></div><h2 id="currentProgram">—</h2><p class="hint" id="currentDescription"></p></div></div>
 <div class="programOptions" id="programOptions">
-<div id="pulseOption" hidden><span class="hint" id="pulseOptionLabel">Cardio (Profil)</span><strong id="pulseOptionValue">—</strong><span class="hint" id="pulseOptionNote"></span></div>
+<div id="pulseOption" hidden><form method="post" action="/control/action" id="trainingPulseForm">
+)HTML");
+    page+=tokenField;
+    page+=F(R"HTML(<input type="hidden" name="slot"><input type="hidden" name="activeProgram">
+<div class="pulseEdit"><label id="pulseOptionLabel">Zielpuls (bpm)<input type="number" id="pulseOptionValue" name="pulse" min="80" max="199" step="1" inputmode="numeric" placeholder="—" required disabled></label>
+<button name="action" value="training-pulse" id="trainingPulseSet" disabled>Zielpuls übertragen</button></div>
+<p class="hint" id="pulseOptionNote"></p><p class="hint" id="trainingPulseState" role="status"></p></form></div>
 <div id="rpmOption" hidden><span class="hint">Drehzahl (Profil)</span><strong id="rpmOptionValue">—</strong></div>
 <div id="wattOption" hidden><span class="hint">Sollleistung quittiert</span><strong id="wattOptionValue">—</strong></div>
 </div>
 <form id="trainingLimitsForm" method="post" action="/control/action">
 )HTML");
-    const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     page+=tokenField;
     page+=F(R"HTML(<input type="hidden" name="slot"><input type="hidden" name="activeProgram">
 <div class="programOptions limitOptions">
@@ -34,15 +40,6 @@ void controlPage() {
 </form>
 <p class="hint" id="programOptionHint">Programm wird gelesen …</p><p class="hint" id="manualFitnessLink" hidden><a href="/fitness">Leistung in Fitness+ einstellen</a></p>
 <p class="hint" id="controlSource"></p>
-<details id="pulseSettings" hidden><summary>Zielpuls einstellen</summary>
-<form method="post" action="/control/action" id="trainingPulseForm">
-)HTML");
-    page+=tokenField;
-    page+=F(R"HTML(<input type="hidden" name="slot"><input type="hidden" name="activeProgram">
-<label>Zielpuls (bpm)<input type="number" name="pulse" min="80" max="199" inputmode="numeric" required></label>
-<button name="action" value="training-pulse" id="trainingPulseSet" disabled>Pulswert übertragen</button>
-</form><p class="hint" id="trainingPulseState" role="status"></p><p class="hint">Nur im Stillstand. Quittierung ist keine Messung des aktiven Zielpulses.</p>
-</details>
 <details id="programChooser"><summary>Programm wechseln</summary>
 <form method="post" action="/control/action" id="programForm">
 )HTML");
@@ -114,8 +111,8 @@ const select=el('programSelect'),group=el('programGroup'),pf=el('trainingPulseFo
 const field=(form,name)=>form.elements.namedItem(name);
 const groups=Array.from(select.children).map(n=>n.cloneNode(true));
 const catalogue=new Map(groups.flatMap(g=>Array.from(g.children).map(o=>[Number(o.value),o])));
-let trainingContext=null, latestStatus=null, selecting=false, limitDirty=false, limitPosting=false, limitAttempt=null, limitError='';
-const limitW=field(lf,'watts'),limitP=field(lf,'pulse');
+let trainingContext=null, latestStatus=null, selecting=false, pulseDirty=false, limitDirty=false, limitPosting=false, limitAttempt=null, limitError='';
+const limitW=field(lf,'watts'),limitP=field(lf,'pulse'),pulseInput=field(pf,'pulse');
 // Facts from TRS 8008 manual pp. 32–47. Short independent summaries.
 // [facts, target audience, character, printed manual page]
 const programDetails={
@@ -260,20 +257,38 @@ function drawProgramPreview(n) {
  const bw=Math.round(w*dpr),bh=Math.round(h*dpr);
  if(canvas.width!==bw)canvas.width=bw;if(canvas.height!==bh)canvas.height=bh;
  ctx.setTransform(bw/w,0,0,bh/h,0,0);
- const left=profile.unit==='m'?45:38,right=w-12,top=18,bottom=h-27;
+ const left=profile.unit==='m'?48:40,right=w-14,top=29,bottom=h-45;
  if(right<=left)return;
  const max=Math.ceil(Math.max(...points.map(p=>p[1]))/(profile.unit==='m'?500:100))*(profile.unit==='m'?500:100);
  const end=profile.end,x=v=>left+v/end*(right-left),y=v=>bottom-v/max*(bottom-top);
  const style=getComputedStyle(canvas),color=k=>style.getPropertyValue(k).trim();
  ctx.clearRect(0,0,w,h);ctx.font='12px system-ui';ctx.lineWidth=1;ctx.fillStyle=color('--muted');ctx.strokeStyle=color('--line');
  canvas.setAttribute('aria-label',(profile.unit==='m'?'Höhenprofil':profile.unit==='bpm'?'Pulsprofil':'Wattprofil')+' über '+(profile.xUnit==='km'?'Distanz':'Zeit'));
- ctx.textAlign='right';for(const val of [0,max/2,max]){ctx.beginPath();ctx.moveTo(left,y(val));ctx.lineTo(right,y(val));ctx.stroke();ctx.fillText(String(val),left-5,y(val)+4);}
- ctx.textAlign='left';ctx.fillText(profile.unit,3,12);ctx.fillText('0',left,h-5);
- const labelWidth=ctx.measureText(String(end)+' '+profile.xUnit).width+14;
+ const yTitle=profile.unit==='m'?'Höhe (m)':profile.unit==='bpm'?'Zielpuls (bpm)':'Leistung (W)';
+ const xTitle=profile.xUnit==='km'?'Distanz (km)':'Zeit (min)';
+ ctx.textAlign='left';ctx.fillText(yTitle,left,14);
+ const divisions=h>=175?4:2;
+ ctx.textAlign='right';for(let i=0;i<=divisions;i++){
+  const val=max*i/divisions;
+  ctx.beginPath();ctx.moveTo(left,y(val));ctx.lineTo(right,y(val));ctx.stroke();
+  ctx.fillText(String(val),left-6,y(val)+4);
+ }
+ const labelWidth=Math.max(42,ctx.measureText(String(end)).width+16);
  const capacity=Math.max(1,Math.floor((right-left)/labelWidth));
  const raw=end/capacity,step=[1,2,5,10,15,20,30,40,50,60,100,150,200,300].find(v=>v>=raw)||end;
- ctx.textAlign='center';for(let t=step;t<=end-step*.7;t+=step){ctx.beginPath();ctx.moveTo(x(t),top);ctx.lineTo(x(t),bottom);ctx.stroke();ctx.fillText(String(t),x(t),h-5);}
- ctx.textAlign='right';ctx.fillText(end+' '+profile.xUnit,right,h-5);
+ let lastLabelRight=-Infinity;
+ function tick(t,alignment){
+  const xx=x(t),label=String(t),tw=ctx.measureText(label).width;
+  const start=alignment==='left'?xx:alignment==='right'?xx-tw:xx-tw/2;
+  if(start<lastLabelRight+7)return;
+  ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
+  ctx.textAlign=alignment;ctx.fillText(label,xx,bottom+17);
+  lastLabelRight=start+tw;
+ }
+ tick(0,'left');
+ for(let t=step;t<end;t+=step)tick(t,'center');
+ tick(end,'right');
+ ctx.textAlign='center';ctx.fillText(xTitle,(left+right)/2,h-5);
  ctx.beginPath();points.forEach(([t,v],i)=>i?ctx.lineTo(x(t),y(v)):ctx.moveTo(x(t),y(v)));
  ctx.strokeStyle=color(profile.unit==='bpm'?'--pulse-line':profile.unit==='m'?'--green':'--accent');ctx.lineWidth=2;ctx.stroke();
 }
@@ -346,6 +361,26 @@ lf.addEventListener('submit',async e=>{
  }catch(e){if(context===trainingContext)limitError=e.message||'Keine Antwort. Cockpit prüfen.';}
  finally{limitPosting=false;renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);}
 });
+function validPulseField(){
+ const p=Number(pulseInput.value);
+ return pulseInput.value!==''&&Number.isInteger(p)&&p>=80&&p<=199;
+}
+function renderPulseControl(data,run,t={}){
+ const cardio=run?.program===47,ack=cardio&&Number.isFinite(t.lastPulseAck);
+ const reference=ack?t.lastPulseAck:t.profileCardioBpm;
+ el('pulseOption').hidden=!cardio;
+ if(!pulseDirty) {
+  const value=cardio&&Number.isFinite(reference)&&reference>=80&&reference<=199?String(reference):'';
+  if(pulseInput.value!==value)pulseInput.value=value;
+ }
+ const allowed=cardio&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy;
+ pulseInput.disabled=!allowed;el('trainingPulseSet').disabled=!allowed||!validPulseField();
+ el('pulseOptionNote').textContent=ack?'Zuletzt quittiert: '+valueWithUnit(reference,'bpm')+' · Cockpit prüfen.':
+  Number.isFinite(reference)?'Profil: '+valueWithUnit(reference,'bpm')+' · kein aktiver Sollwert bestätigt.':'Kein Zielpuls bekannt.';
+ el('trainingPulseState').textContent=cardio?(t.pulseState||''):'';
+}
+pulseInput.addEventListener('input',()=>{pulseDirty=true;renderPulseControl(latestStatus,latestStatus?.fresh?latestStatus.run:null,latestStatus?.training);});
+pf.addEventListener('submit',e=>{if(el('trainingPulseSet').disabled||!validPulseField())e.preventDefault();});
 function renderProgram(data){
  const run=data?.fresh?data.run:null,t=data?.training||{},n=run?.program,o=catalogue.get(n);
  const context=run?run.person+':'+n:null;
@@ -353,7 +388,7 @@ function renderProgram(data){
   trainingContext=context;selecting=false;group.value='all';filterPrograms('all',n);
   pf.reset();field(pf,'slot').value=run?.person??'';field(pf,'activeProgram').value=n??'';
   limitDirty=false;limitAttempt=null;limitError='';lf.reset();field(lf,'slot').value=run?.person??'';field(lf,'activeProgram').value=n??'';
-  el('pulseSettings').open=false;
+  pulseDirty=false;
  }
  if(!selecting&&run&&catalogue.has(n))select.value=String(n);
  latestStatus=data;describeProgram();
@@ -365,19 +400,12 @@ function renderProgram(data){
  el('currentDescription').textContent=run?o?.dataset.description||'':'';
  const cardio=n===47, rpm=n===48||n===50||n===51, manual=n===0;
  el('manualFitnessLink').hidden=!manual;
- el('pulseOption').hidden=!cardio;el('rpmOption').hidden=!rpm;el('wattOption').hidden=!(manual&&Number.isFinite(t.confirmedW));
+ el('rpmOption').hidden=!rpm;el('wattOption').hidden=!(manual&&Number.isFinite(t.confirmedW));
  const pulseAck=cardio&&Number.isFinite(t.lastPulseAck);
- el('pulseOptionLabel').textContent=pulseAck?'Zielpuls zuletzt quittiert':'Cardio-Zielpuls (Profil)';
- el('pulseOptionValue').textContent=valueWithUnit(pulseAck?t.lastPulseAck:t.profileCardioBpm,'bpm');
- el('pulseOptionNote').textContent=pulseAck?'Aktuellen Wert am Cockpit prüfen.':'Profilwert, kein aktiver Sollwert bestätigt.';
+ renderPulseControl(data,run,t);
  el('rpmOptionValue').textContent=valueWithUnit(t.profileRpm,'U/min');
  el('wattOptionValue').textContent=valueWithUnit(t.confirmedW,'W');
  renderLimits(data,run,t);
- el('pulseSettings').hidden=!cardio;
- el('trainingPulseSet').disabled=!cardio||!run||run.person<1||!data?.canSetPersonControl;
- el('trainingPulseState').textContent=cardio?(t.pulseState||''):'';
- const input=field(pf,'pulse');
- if(!input.value&&cardio&&Number.isFinite(pulseAck?t.lastPulseAck:t.profileCardioBpm)) input.value=pulseAck?t.lastPulseAck:t.profileCardioBpm;
  el('programOptionHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':
   cardio?'Zielpuls und temporäre Grenzen im Stillstand einstellbar.':
   manual?'Leistung über Cockpit, kompatible App oder Fitness+ einstellen.':

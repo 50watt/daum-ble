@@ -49,7 +49,7 @@ assert.doesNotMatch(settings,/parseLimitForm|parseProfileForm/);
 assert.doesNotMatch(settings,/profile-save|parseProfileForm|personLimitsDialog|personPulseSet|editActivePerson/);
 assert.doesNotMatch(header,/profileSubmitForm|personLimitsForm|editActivePerson/);
 const training=fs.readFileSync(path.join(__dirname,'../src/web_training.h'),'utf8');
-assert.match(training,/Zielpuls einstellen/);
+assert.match(training,/Zielpuls übertragen/);
 assert.doesNotMatch(training,/trainingLimitsRead/);
 assert.match(training,/trainingLimitsSet/);
 assert.match(training,/href="\/fitness"/);

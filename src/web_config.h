@@ -80,20 +80,15 @@ void configPage() {
             "<button type='button' class='secondary' id='dongleRestart' disabled>Dongle neu starten</button>"
             "<p class='hint' id='dongleRestartReason'>Neustart ohne Löschen der Einstellungen.</p><p class='hint' id='dongleRestartState' role='status'></p>"
             "</form></details>");
-    page+=F(R"HTML(<details class="card settings"><summary>Setup-Hotspot (Wiederherstellung)</summary>)HTML");
+    // USB/setup recovery stays available. A connected LAN does not need to open a second AP.
     if (portalActive) {
+        page+=F(R"HTML(<details class="card settings"><summary>Setup-Hotspot aktiv</summary>)HTML");
         page+="<p class='secret'>Setup-Hotspot: "+portalName+"<br>Passwort: "+portalPassword+"</p>";
         page+=F("<p class='muted'>Mit dem Hotspot verbinden und http://192.168.4.1/ öffnen.</p>"
                 "<form method='post' action='/control/action'>");
         page+=tokenField;
-        page+=F("<button class='secondary' name='action' value='wifi-close'>Hotspot schließen</button></form>");
-    } else {
-        page+=F("<p class='muted'>Öffnet den Setup-Hotspot für höchstens zehn Minuten.</p>"
-                "<form method='post' action='/control/action'>");
-        page+=tokenField;
-        page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
+        page+=F("<button class='secondary' name='action' value='wifi-close'>Hotspot schließen</button></form></details>");
     }
-    page+=F("</details>");
     page+=F(R"HTML(</section><section class="configSection"><details class="card" id="diagnosticsPanel"><summary>Diagnose und Support</summary>
 <p class="hint">Nur bei Störungen benötigt. Werte gelten seit dem letzten Neustart.</p>
 <button type="button" class="secondary" id="downloadDiagnostics" disabled>Diagnosebericht herunterladen</button>

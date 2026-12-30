@@ -209,6 +209,8 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
   const ids=new Map();
   // Initial HTML must have no live credential input.
   assert.doesNotMatch(html,/type=["']password["']/);
+  assert.match(config,/if \(portalActive\) \{\s*page\+=F\(R"HTML\(<details class="card settings"><summary>Setup-Hotspot aktiv/);
+  assert.doesNotMatch(config,/value='wifi-setup'/);
   function node(){return {disabled:true,hidden:false,open:false,textContent:'',value:'',innerHTML:'',get firstElementChild(){return this.innerHTML?{}:null;},classList:{toggle(){},remove(){}},addEventListener(){},setAttribute(){},replaceChildren(...items){this.innerHTML='';this.options=items;this.value=items[0]?.value||"";},add(item){this.options.push(item);},append(){},querySelector(){return node();}};}
   for(const match of html.matchAll(/id=["']([^"']+)["']/g))ids.set(match[1],node());
   const urls=[], errors=[];
