@@ -54,7 +54,25 @@ Entwickelt für den Daum 8008 TRS. Andere Classic-Cockpits müssen hinsichtlich 
 
 Die Fotos zeigen den tatsächlich verwendeten Adapter. Die Platine ist klein, lässt sich direkt am Cockpit anschließen und erfordert nur einen zusätzlich eingelöteten Widerstand. Ein separates RS232-Kabel ist nicht erforderlich.
 
-Am LEOTRO V1.1 einen **4,7-kΩ-Widerstand zwischen DB9-Pin 2 (RX) und Pin 7 (RTS)** einlöten. Der Widerstand wirkt als Pull-up am RS232-Empfangseingang (RXD): Die Daum-Connect-Firmware hält den RTS-Ausgang über den invertierenden SP3232E auf positiver RS232-Spannung. Über 4,7 kΩ erhält die Empfangsleitung so eine Vorspannung für die Signalübertragung vom Cockpit zum Dongle. Eine separate Adaptererkennung ist damit nicht nachgewiesen. Ausschließlich am stromlosen Adapter löten.
+Am LEOTRO V1.1 einen **4,7-kΩ-Widerstand zwischen DB9-Pin 2 (RXD) und Pin 7 (RTS)** einlöten. Ausschließlich am stromlosen Adapter löten.
+
+<img src="docs/images/leotro-rs232-pinout.webp" width="640" alt="LEOTRO V1.1, Lötseite: Pin 1 quadratisch, Pin 2 RXD und Pin 7 RTS über 4,7 kΩ verbunden, Pin 3 TXD und Pin 5 GND">
+
+*Beschriftete Illustration auf Basis eines Fotos des Adapters. Maßgeblich für die Pinbelegung sind der Schaltplan und die tatsächlichen Lötpads.*
+
+### Warum braucht es den 4,7-kΩ-Widerstand?
+
+Das ältere Daum-Cockpit verwendet eine optokopplergekoppelte serielle Schnittstelle. Seine Sendeleitung benötigt eine externe Vorspannung, damit der Empfänger am Dongle das Signal zuverlässig auswerten kann. Der Widerstand wirkt daher als **Pull-up am RS232-Empfangseingang (RXD)**, nicht als separate Adaptererkennung.
+
+Die Firmware setzt GPIO 0 (MCU_RTS) auf LOW. Der invertierende SP3232E erzeugt dadurch am DB9-Pin 7 (RTS) eine positive RS232-Spannung. Über den 4,7-kΩ-Widerstand wird damit Pin 2 (RXD) vorgespannt. Der Widerstand bildet mit dem Eingangswiderstand des SP3232E (typisch 5 kΩ, siehe [Datenblatt](https://www.maxlinear.com/ds/sp3222e_sp3232e.pdf)) einen Spannungsteiler.
+
+### Warum nicht das originale Daum-Updatekabel?
+
+Das originale Daum-Cockpit-Updatekabel (M8090604) nutzt die am getesteten 8008 TRS an Cockpit-Pin 8 gemessenen ca. +5 V für die Vorspannung der Empfangsleitung. Diese Beschaltung funktioniert mit dem getesteten LEOTRO V1.1 nicht: Pin 8 war am getesteten Adapter nach der praktischen Prüfung nicht durchkontaktiert; der für das Updatekabel benötigte +5-V-Pfad steht damit nicht zur Verfügung. Im LEOTRO-Schaltplan ist Pin 8 als CTS-Eingang ausgewiesen, nicht als Spannungsversorgung oder aktiver Ausgang.
+
+Die Kombination aus Pin 7 (RTS) und 4,7 kΩ ersetzt diese Vorspannung direkt am Dongle. Dadurch ist kein separates Updatekabel erforderlich. Die Stromversorgung des LEOTRO erfolgt weiterhin über USB-C.
+
+Hintergrund: [Daum RS232-Schnittstellenbeschreibung](https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf) und [Praxisbeispiel zur optokopplergekoppelten Schnittstelle mit Pull-up](https://stefan.box2code.de/2025/01/02/ble-sensoren-mit-micropython-daum-ergometer-als-sensor/).
 
 ```text
 LEOTRO RS232 V1.1 – elektrische Verbindung
