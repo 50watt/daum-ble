@@ -123,7 +123,7 @@ FTP und die vier Stufen werden auf dem Adapter pro Cockpit-Person gespeichert. E
 
 **Soll angenommen** bedeutet, dass der Dongle die Anforderung erhalten hat. **Soll quittiert** bedeutet, dass das Cockpit den Befehl bestätigt hat. **Ist** ist der gemessene Wattwert. Die Quittierung ist keine unabhängige Messung der tatsächlichen Last. Bei drei gültigen, aufeinanderfolgenden Laufdaten mit abweichender Leistung wird die Soll-Markierung ausgeblendet. Der Dongle ändert die Last dabei nicht automatisch. Die Puls-Kachel zeigt die vom Daum gemeldete Herzfrequenz, nicht direkt die Apple-Watch-Messung.
 
-Die Watt- und Pulsgrenzen gelten nur für das aktuelle Training. Die Cockpit-Steuerung bleibt verfügbar. Nach dem Training explizit „Steuerung freigeben“ unterhalb des Diagramms wählen; dadurch wird die Last nicht automatisch verändert. [Technische Details](technik.md#fitness-steuerung-und-trainingsverlauf).
+Das Neuladen der Fitness+-Seite im selben Browser-Tab setzt ab 0.6.48 eine bestehende Steuerung fort (auch Safari Pull-to-Refresh). Weder die Last noch der Trainingsverlauf werden dabei zurückgesetzt. Andere Tabs übernehmen die Steuerung nicht automatisch. Ist die frühere Browser-Sitzung nicht mehr verfügbar, im Stillstand am Cockpit zu einem anderen Programm und anschließend bei Bedarf zurück zu Programm 0 wechseln. Die Watt- und Pulsgrenzen gelten nur für das aktuelle Training. Die Cockpit-Steuerung bleibt verfügbar. Nach dem Training explizit „Steuerung freigeben“ unterhalb des Diagramms wählen; dadurch wird die Last nicht automatisch verändert. [Technische Details](technik.md#fitness-steuerung-und-trainingsverlauf).
 
 ## 6. Garmin, Polar und andere Fitnessuhren
 

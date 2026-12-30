@@ -23,16 +23,33 @@ bool fitnessOwns(const String& tab) {
 void fitnessHeartbeat(const String& tab) {
     if (fitnessOwns(tab) && !daum::fitnessLeaseExpired(millis(),fitnessSeen)) fitnessSeen=millis();
 }
-bool fitnessAcquire(const String& tab) {
+bool fitnessAcquire(const String& tab,const String& resumeKey) {
     loadFitnessProfiles();
     if (!fitnessReady() || owner>=0 || pending==Request::Control ||
         !daum::validFitnessProfile(fitnessProfiles[latest.person])) return false;
     owner=kFitnessOwner;
-    fitnessTab=tab; fitnessPerson=latest.person; fitnessSeen=millis();
+    fitnessTab=tab; fitnessResumeKey=resumeKey; fitnessPerson=latest.person; fitnessSeen=millis();
     fitnessConfirmed=-1; fitnessQueued=-1; fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage="Aktiv. Intensität wählen.";
     simulation=false; lastSimPower=-1;
     return true;
+}
+// An authenticated reload may rotate its document ID using the same browser
+// session key. The previous document then loses all write permission. Never
+// acquire idle or FTMS-owned control, replay commands or reset the chart here.
+bool fitnessResume(const String& tab,const String& resumeKey) {
+    if (!resumeKey.length()) return false;
+    if (webFitnessActive() && resumeKey==fitnessResumeKey && fitnessReady() &&
+        latest.person==fitnessPerson && !daum::fitnessLeaseExpired(millis(),fitnessSeen)) {
+        fitnessTab=tab; fitnessSeen=millis();
+        return true;
+    }
+    if (fitnessStartBusy() && owner<0 && resumeKey==fitnessStartResumeKey &&
+        uint32_t(millis()-fitnessStartAt)<=15000) {
+        fitnessStartTab=tab;
+        return true;
+    }
+    return false;
 }
 bool fitnessRelease(const String& tab) {
     if (!fitnessOwns(tab)) return false;
@@ -136,12 +153,12 @@ const char* fitnessStartReason() {
     return "";
 }
 const char* fitnessStartResult() { return latest.person==fitnessStartPerson ? fitnessStartState : ""; }
-bool fitnessStartTraining(const String& tab,unsigned person,unsigned watts,unsigned pulse) {
+bool fitnessStartTraining(const String& tab,const String& resumeKey,unsigned person,unsigned watts,unsigned pulse) {
     if (*fitnessStartReason() || latest.person!=person ||
         (watts!=0 && !daum::validPowerTarget(int(watts))) ||
         (pulse!=0 && (pulse<daum::minPulseLimit || pulse>daum::maxPulseBpm))) return false;
     if (latest.program!=0 && !queueProgram(0)) return false;
-    fitnessStartTab=tab; fitnessStartPerson=uint8_t(person);
+    fitnessStartTab=tab; fitnessStartResumeKey=resumeKey; fitnessStartPerson=uint8_t(person);
     fitnessStartWatts=watts; fitnessStartPulse=pulse;
     fitnessStartAcked=fitnessStartVerified=false; fitnessStartAt=millis();
     fitnessStartPhase=FitnessStartPhase::Program;
@@ -150,7 +167,7 @@ bool fitnessStartTraining(const String& tab,unsigned person,unsigned watts,unsig
 }
 void finishFitnessStart(const char* message) {
     fitnessStartPhase=FitnessStartPhase::Idle;
-    fitnessStartTab=""; fitnessStartState=message;
+    fitnessStartTab=""; fitnessStartResumeKey=""; fitnessStartState=message;
 }
 void serviceFitnessStart() {
     if (!fitnessStartBusy()) return;
@@ -184,9 +201,9 @@ void serviceFitnessStart() {
         finishFitnessStart("Limits nicht bestätigt. Cockpit prüfen, Training erneut starten."); return;
     }
     if (!fitnessStartVerified) return;
-    const String tab=fitnessStartTab;
+    const String tab=fitnessStartTab, resumeKey=fitnessStartResumeKey;
     finishFitnessStart("Limits quittiert. Wirkung am Cockpit prüfen.");
-    if (!fitnessAcquire(tab)) {
+    if (!fitnessAcquire(tab,resumeKey)) {
         fitnessStartState="Limits quittiert, Steuerung nicht übernommen. Cockpit prüfen."; return;
     }
     trainingHistory.startNew(latest.person,latest.elapsedSeconds);

@@ -36,7 +36,7 @@ uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
-String fitnessStartTab;
+String fitnessStartTab, fitnessStartResumeKey;
 uint8_t fitnessStartPerson=255;
 unsigned fitnessStartWatts=0, fitnessStartPulse=0;
 bool fitnessStartAcked=false, fitnessStartVerified=false;
@@ -71,14 +71,14 @@ bool controlEnabled=false, ftmsAllowed=true;
 int owner=-1;
 // BLE handles are uint16_t. This sentinel cannot match a BLE client.
 constexpr int kFitnessOwner=65536;
-String fitnessTab;
+String fitnessTab, fitnessResumeKey;
 uint32_t fitnessSeen=0;
 int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
 uint8_t fitnessMismatchSamples=0;
 const char* fitnessMessage="Steuerung nicht aktiv";
 bool webFitnessActive() { return owner==kFitnessOwner; }
 void clearFitness(const char* reason) {
-    fitnessTab=""; fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
+    fitnessTab=""; fitnessResumeKey=""; fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
     fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage=reason;
 }
@@ -467,7 +467,7 @@ void stopSession() {
     lastPulseAck=-1; personControlState="";
     recovering=true; recoveryAt=millis();
     if (fitnessStartBusy()) {
-        fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab="";
+        fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab=""; fitnessStartResumeKey="";
         fitnessStartState="Trainingsstart abgebrochen, Cockpit prüfen.";
     }
     clearTemporaryLimits();

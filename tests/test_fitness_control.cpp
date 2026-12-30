@@ -11,7 +11,7 @@ using String=std::string;
 constexpr int kFitnessOwner=65536, WL_CONNECTED=3;
 int owner=-1, fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
 uint8_t fitnessMismatchSamples=0;
-String fitnessTab, controlToken="configured";
+String fitnessTab, fitnessResumeKey, controlToken="configured";
 uint32_t fitnessSeen=0, now=100;
 const char* fitnessMessage="";
 bool wifiEnabled=true, ftmsAllowed=true, fresh=true, capable=true, nativeSlopeBlocked=false;
@@ -25,7 +25,7 @@ daum::FitnessProfile fitnessProfiles[daum::maxPerson+1]{};
 enum class Request { None, Program, Control };
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
-String fitnessStartTab;
+String fitnessStartTab, fitnessStartResumeKey;
 uint8_t fitnessStartPerson=255;
 unsigned fitnessStartWatts=0, fitnessStartPulse=0;
 bool fitnessStartAcked=false, fitnessStartVerified=false, dongleRestartPending=false;
@@ -61,7 +61,7 @@ bool canWriteSettings() { return fresh && owner<0; }
 bool webFitnessActive() { return owner==kFitnessOwner; }
 uint32_t millis() { return now; }
 void releaseControl(const char* reason="released") {
-    owner=-1; fitnessTab=""; fitnessQueued=fitnessConfirmed=fitnessPerson=fitnessQueuedBase=-1; fitnessMismatchSamples=0; fitnessMessage=reason;
+    owner=-1; fitnessTab=""; fitnessResumeKey=""; fitnessQueued=fitnessConfirmed=fitnessPerson=fitnessQueuedBase=-1; fitnessMismatchSamples=0; fitnessMessage=reason;
 }
 unsigned programRequests=0;
 bool queueProgram(unsigned program) {
@@ -94,9 +94,9 @@ int main() {
     latest.program=0; assert(!fitnessSelectManualProgram() && programRequests==1);
     fitnessProfiles[1]=daum::fitnessFromFtp(140);
     assert(webFitnessStatus("a").available);
-    updatePrepared=true; assert(!fitnessAcquire("a") && !webFitnessStatus("a").available); updatePrepared=false;
-    owner=42; assert(!fitnessAcquire("a")); owner=-1;
-    assert(fitnessAcquire("a") && sends==0 && !fitnessAcquire("b"));
+    updatePrepared=true; assert(!fitnessAcquire("a","key-a") && !webFitnessStatus("a").available); updatePrepared=false;
+    owner=42; assert(!fitnessAcquire("a","key-a")); owner=-1;
+    assert(fitnessAcquire("a","key-a") && sends==0 && !fitnessAcquire("b","key-b"));
     assert(!fitnessTarget("b",0,0) && !fitnessTarget("a",-1,5));
     assert(fitnessTarget("a",1,0) && !fitnessTarget("a",2,0));
     assert(webFitnessStatus("a").requested==105 && webFitnessStatus("a").confirmed==-1);
@@ -107,6 +107,16 @@ int main() {
     assert(webFitnessStatus("a").requested==105);
     pending=Request::None; fitnessConfirmed=105;
     assert(webFitnessStatus("a").requested==-1 && webFitnessStatus("a").confirmed==105);
+    // Reload transfers only the page identity: no new acquisition, no replay,
+    // no reset of the already acknowledged target or training history.
+    const auto historyBeforeReload=trainingHistory.generation();
+    assert(!fitnessResume("c","wrong-key"));
+    assert(fitnessResume("b","key-a") && fitnessOwns("b") && !fitnessOwns("a"));
+    assert(webFitnessStatus("b").confirmed==105 && sends==1 &&
+           trainingHistory.generation()==historyBeforeReload);
+    assert(!fitnessTarget("a",0,0) && !fitnessRelease("a"));
+    assert(fitnessResume("a","key-a") && fitnessOwns("a"));
+    assert(!fitnessResume("c","") && !fitnessOwns("c"));
     // Relative actions are based on current valid moving Watt data, never a stale ack.
     assert(!fitnessTarget("a",-1,5));
     latest.pedalling=true; latest.rpm=90; latest.watts=105; latest.pulse=130;
@@ -130,32 +140,38 @@ int main() {
     latest.person=2; serviceFitness();
     assert(owner<0 && sends==1 && fitnessQueued<0);
     latest.person=1;
-    assert(fitnessAcquire("a") && fitnessTarget("a",0,0));
+    assert(fitnessAcquire("a","key-a") && fitnessTarget("a",0,0));
     WiFi.connection=0; serviceFitness(); assert(owner<0 && sends==1);
-    WiFi.connection=WL_CONNECTED; assert(fitnessAcquire("a"));
+    WiFi.connection=WL_CONNECTED; assert(fitnessAcquire("a","key-a"));
     now+=5*60000; serviceFitness(); assert(fitnessOwns("a") && sends==1);
     // Returning after a Safari focus loss renews only ownership, not the last Watt command.
     fitnessHeartbeat("a"); assert(fitnessSeen==now); serviceFitness(); assert(sends==1);
     now+=daum::fitnessLeaseMs-1; fitnessHeartbeat("b"); assert(fitnessSeen!=now);
     serviceFitness(); assert(fitnessOwns("a") && sends==1);
-    now+=1; fitnessHeartbeat("a"); serviceFitness(); assert(owner<0 && sends==1);
+    now+=1; fitnessHeartbeat("a"); assert(!fitnessResume("b","key-a"));
+    serviceFitness(); assert(owner<0 && sends==1);
+    assert(!fitnessResume("b","key-a")); owner=42;
+    assert(!fitnessResume("b","key-a") && owner==42); owner=-1;
     assert(std::string(fitnessMessage).find("30 Minuten")!=std::string::npos);
-    assert(fitnessAcquire("a"));
+    assert(fitnessAcquire("a","key-a"));
     now+=10000; fitnessHeartbeat("a"); assert(fitnessSeen==now);
     assert(!fitnessRelease("b") && fitnessRelease("a"));
-    assert(fitnessAcquire("a")); controlToken.clear();
+    assert(fitnessAcquire("a","key-a")); controlToken.clear();
     serviceFitness(); assert(owner<0);
     // New start: never acquire or clear history before program + limits are acknowledged.
     controlToken="configured"; latest.person=1; latest.program=47;
     profileBytes[15]=40; profileBytes[16]=150;
     assert(fitnessDefaultWatts()==200 && fitnessDefaultPulse()==150);
-    assert(!fitnessStartTraining("a",2,120,140));
-    assert(!fitnessStartTraining("a",1,123,140));
-    assert(!fitnessStartTraining("a",1,120,79));
+    assert(!fitnessStartTraining("a","key-a",2,120,140));
+    assert(!fitnessStartTraining("a","key-a",1,123,140));
+    assert(!fitnessStartTraining("a","key-a",1,120,79));
     trainingHistory.capture(1,true,1,1,true,100,120,80);
     const auto generation=trainingHistory.generation();
-    assert(fitnessStartTraining("a",1,120,140));
+    assert(fitnessStartTraining("a","key-a",1,120,140));
     assert(queuedProgram==0 && owner<0 && trainingHistory.size()==1);
+    assert(!fitnessResume("b","key-b"));
+    assert(fitnessResume("b","key-a") && fitnessStartTab=="b");
+    assert(fitnessResume("a","key-a") && fitnessStartTab=="a");
     serviceFitness(); assert(!profileTx.busy());
     queuedProgram=-1; requestedProgram=0; serviceFitness(); assert(!profileTx.busy());
     requestedProgram=-1; latest.program=0; serviceFitness();
@@ -163,13 +179,13 @@ int main() {
     assert(trainingHistory.generation()==generation);
     profileTx.clear(); settingCount=0; fitnessStartAcked=false;
     serviceFitness(); assert(owner<0 && !fitnessStartBusy() && trainingHistory.size()==1);
-    assert(fitnessStartTraining("a",1,120,140)); serviceFitness();
+    assert(fitnessStartTraining("a","key-a",1,120,140)); serviceFitness();
     assert(profileTx.busy());
     profileTx.clear(); settingCount=0; fitnessStartAcked=true; temporaryPowerLimit=120;
     serviceFitness(); assert(fitnessStartBusy() && owner<0 && trainingHistory.size()==1);
     fitnessStartVerified=true; serviceFitness(); assert(fitnessOwns("a") && !fitnessStartBusy());
     assert(trainingHistory.size()==0 && trainingHistory.generation()!=generation);
     assert(!fitnessTarget("a",3,0)); assert(fitnessRelease("a"));
-    latest.program=47; assert(fitnessStartTraining("a",1,100,130));
+    latest.program=47; assert(fitnessStartTraining("a","key-a",1,100,130));
     latest.person=2; serviceFitness(); assert(!fitnessStartBusy() && queuedProgram==-1 && owner<0);
 }

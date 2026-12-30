@@ -138,9 +138,10 @@ struct WebFitnessStatus {
 };
 WebFitnessStatus webFitnessStatus(const String& tab);
 bool webFitnessActive();
-bool fitnessAcquire(const String& tab);
+bool fitnessAcquire(const String& tab,const String& resumeKey);
+bool fitnessResume(const String& tab,const String& resumeKey);
 bool fitnessStartBusy();
-bool fitnessStartTraining(const String& tab,unsigned person,unsigned watts,unsigned pulse);
+bool fitnessStartTraining(const String& tab,const String& resumeKey,unsigned person,unsigned watts,unsigned pulse);
 void fitnessReadDefaults();
 int fitnessDefaultWatts();
 int fitnessDefaultPulse();

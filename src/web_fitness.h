@@ -5,27 +5,35 @@ void fitnessAction() {
     if (!controlToken.length() || portalWeb.arg("token")!=controlToken) {
         portalWeb.send(403,"text/plain","Forbidden"); return;
     }
-    const String tab=portalWeb.arg("tab"), action=portalWeb.arg("action");
-    bool validTab=tab.length()==32;
-    for (size_t i=0;i<tab.length();++i)
-        if (!((tab[i]>='0' && tab[i]<='9') || (tab[i]>='a' && tab[i]<='f'))) validTab=false;
-    if (!validTab) { portalWeb.send(400,"text/plain","Invalid session"); return; }
+    const String tab=portalWeb.arg("tab"), action=portalWeb.arg("action"), resumeKey=portalWeb.arg("resumeKey");
+    const auto validId=[](const String& value) {
+        if (value.length()!=32) return false;
+        for (size_t i=0;i<value.length();++i)
+            if (!((value[i]>='0' && value[i]<='9') || (value[i]>='a' && value[i]<='f'))) return false;
+        return true;
+    };
+    if (!validId(tab) || !validId(resumeKey)) { portalWeb.send(400,"text/plain","Invalid session"); return; }
     bool ok=false, preview=false;
     daum::FitnessProfile calculated{};
     if (action=="status") { fitnessHeartbeat(tab); fitnessReadDefaults(); ok=true; }
+    else if (action=="resume") {
+        // A missing/expired session is an ordinary status, not a request to
+        // take idle control. Resume never initiates a cockpit write.
+        fitnessResume(tab,resumeKey); fitnessReadDefaults(); ok=true;
+    }
     else if (action=="manual") ok=fitnessSelectManualProgram();
     else if (action=="training-start") {
         unsigned person=0,watts=0,pulse=0;
         ok=parseUnsignedArg("person",person,daum::maxPerson) &&
             parseUnsignedArg("limitWatts",watts,daum::maxPowerW) &&
             parseUnsignedArg("limitPulse",pulse,daum::maxPulseBpm) &&
-            fitnessStartTraining(tab,person,watts,pulse);
+            fitnessStartTraining(tab,resumeKey,person,watts,pulse);
     }
     else if (action=="start") {
         unsigned person=0;
         const auto st=webFitnessStatus(tab);
         ok=parseUnsignedArg("person",person,daum::maxPerson) &&
-            int(person)==st.person && person==0 && fitnessAcquire(tab);
+            int(person)==st.person && person==0 && fitnessAcquire(tab,resumeKey);
     }
     else if (action=="release") ok=fitnessRelease(tab);
     else if (action=="stage") {
@@ -123,7 +131,7 @@ void fitnessPage() {
     if (!controlAuthorized()) return;
     const uint32_t pageStarted=millis();
     if (!controlToken.length()) controlToken=randomHex(16);
-    const String tab=randomHex(16);
+    const String tab=randomHex(16), newResumeKey=randomHex(16);
     String page;
     page.reserve(18000);
     page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
@@ -210,8 +218,34 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
 <script>
 )HTML");
-    page+="const token='"+controlToken+"',tab='"+tab+"';";
+    page+="const token='"+controlToken+"',tab='"+tab+"',newResumeKey='"+newResumeKey+"';";
     page+=F(R"HTML(
+// BEGIN fitness reload session
+function fitnessBrowserSession(storage, token, freshKey, navigationType) {
+ let key=freshKey, resume=false;
+ try {
+  const prior=JSON.parse(storage.getItem('daumFitnessSession')||'null');
+  // A normal new tab/navigation never inherits another page's authority.
+  // Some browsers clone sessionStorage when duplicating a tab; the server
+  // rotates the document ID so even that case cannot produce two writers.
+  if((navigationType==='reload'||navigationType==='back_forward')&&
+     prior?.token===token&&typeof prior.key==='string'&&/^[a-f0-9]{32}$/.test(prior.key)){
+   key=prior.key; resume=true;
+  }
+  storage.setItem('daumFitnessSession',JSON.stringify({token,key}));
+ }catch(_){}
+ return {key,resume};
+}
+// END fitness reload session
+let storage=null, navigationType='navigate';
+try{
+ storage=window.sessionStorage;
+ navigationType=performance.getEntriesByType?.('navigation')?.[0]?.type||
+  (performance.navigation?.type===1?'reload':performance.navigation?.type===2?'back_forward':'navigate');
+}catch(_){}
+const browserSession=fitnessBrowserSession(storage,token,newResumeKey,navigationType);
+let resumePending=browserSession.resume;
+const resumeKey=browserSession.key;
 const el=id=>document.getElementById(id);
 const stages=[0,1,2,3], fields=[el('ftp'),...stages.map(i=>el('w'+i))];
 let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null, limitDirty=false;
@@ -319,16 +353,19 @@ function render(d,action){
  if(d.ok&&d.owns&&d.message==='Zielleistung quittiert')el('status').textContent='';
 }
 async function request(action,extra={}){
+ if(action==='status'&&resumePending)action='resume';
  if(busy){
-  if(action!=='status'&&!posting&&!queued){queued=[action,extra,Date.now()];disabled();}
+  if(action!=='status'&&action!=='resume'&&!posting&&!queued){queued=[action,extra,Date.now()];disabled();}
   return;
  }
- busy=true;posting=action!=='status';if(posting)disabled();
+ busy=true;posting=action!=='status'&&action!=='resume';if(posting)disabled();
  try{
-  const res=await fetch('/fitness/action',{method:'POST',body:new URLSearchParams({token,tab,action,...extra}),cache:'no-store'});
+  const res=await fetch('/fitness/action',{method:'POST',body:new URLSearchParams({token,tab,resumeKey,action,...extra}),cache:'no-store'});
   if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
-  render(await res.json(),action);
+  const data=await res.json();
+  if(action==='resume')resumePending=false;
+  render(data,action);
  }catch(e){window.renderConnections(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
