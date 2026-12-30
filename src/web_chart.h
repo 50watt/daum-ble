@@ -9,7 +9,15 @@ const curves=[
  {key:'pulse',toggle:'showPulse',axis:'right',color:'--pulse-line'},
  {key:'rpm',toggle:'showRpm',axis:'right',color:'--green'}
 ];
-let boot='',generation=-1,cursor=0;
+let boot='',generation=-1,cursor=0, references=null;
+function chartTickStep(span,width,labelWidth=60){
+ const base=({5:1,15:3,30:5,60:10})[span/minute]*minute;
+ const capacity=Math.max(1,Math.floor(width/Math.max(1,labelWidth)));
+ return base*Math.max(1,Math.ceil(span/base/capacity));
+}
+function referenceLines(refs){
+ return [{key:'watts',axis:'left',color:'--accent',label:refs?.wattsLabel,value:refs?.watts},{key:'pulse',axis:'right',color:'--pulse-line',label:refs?.pulseLabel,value:refs?.pulse}].filter(r=>Number.isFinite(r.value)&&r.value>0);
+}
 function mergeHistory(data){
  if(data.boot!==boot || data.generation!==generation || data.start!==cursor) samples.length=0;
  boot=data.boot;generation=data.generation;cursor=data.next;
@@ -36,9 +44,11 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
  if(right<=left) return;
  const domain=chartDomain(now);
  const visible=curves.filter(c=>el(c.toggle).checked);
+ const refs=referenceLines(references).filter(r=>visible.some(c=>c.key===r.key));
  const t=p=>p.at;
  const maxFor=(axis,min)=>{
   let max=min;
+  for(const r of refs)if(r.axis===axis)max=Math.max(max,r.value);
   for(const p of samples) if(t(p)>=domain.start && t(p)<=domain.end)
    for(const c of visible) if(c.axis===axis && p[c.key]!==null) max=Math.max(max,p[c.key]);
   return Math.ceil(max/100)*100;
@@ -54,7 +64,8 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
   ctx.textAlign='right';ctx.fillText(String(leftMax*i/4),left-5,yy+4);
   ctx.textAlign='left';ctx.fillText(String(rightMax*i/4),right+5,yy+4);
  }
- const step=({5:1,15:3,30:5,60:10})[domain.span/minute]*minute;
+ const labelWidth=ctx.measureText?.(String(Math.round(domain.end/minute))+' min')?.width||46;
+ const step=chartTickStep(domain.span,right-left,Math.ceil(labelWidth*1.6)+8);
  for(let at=Math.ceil(domain.start/step)*step;at<=domain.end;at+=step){
   const xx=x(at);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();
   ctx.textAlign=xx-left<18?'left':right-xx<18?'right':'center';
@@ -76,8 +87,16 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
   }
   ctx.stroke();
  }
+ for(const r of refs){
+  ctx.strokeStyle=color(r.color);ctx.lineWidth=1.5;ctx.setLineDash([6,4]);
+  const yy=y(r.value,r.axis==='left'?leftMax:rightMax);
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([]);
+ }
  ctx.restore();
+ const note=el('chartReferences');
+ if(note){note.hidden=!refs.length;note.textContent=refs.map(r=>r.label+': '+r.value+(r.axis==='left'?' W':' bpm')).join(' · ')+(refs.length?' (aktuelle Referenz, kein historischer Sollverlauf)':'');}
 }
+window.setTrainingReferences=next=>{if(JSON.stringify(next)===JSON.stringify(references))return;references=next;drawChart();};
 
 const details=el('chartDetails');
 let timer,inFlight=false;

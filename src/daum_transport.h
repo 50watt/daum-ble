@@ -41,7 +41,7 @@ void failed(const char* reason) {
         trainingProfile=unread;
         trainingProfileCandidate={}; trainingProfileAwaitRun=false;
     }
-    if (linkFailure) clearTrainingProfile();
+    if (linkFailure) { clearTrainingProfile(); lastPulseAck=-1; }
     if (profileTx.busy()) {
         profileTraceEvent(reason,rx,rxLength);
         cancelProfile(pending==Request::Setting ?
@@ -198,6 +198,7 @@ void finishFrame() {
                                  daum::settingAck(sent[0],address,rx,rxLength);
             if (!ok) { failed("invalid setting acknowledgement"); return; }
             if (gear) { expectedGear=sent[2]; gearConfirmAt=millis(); }
+            if (pulse) lastPulseAck=sent[2];
             if (native) {
                 if (sent[0]==0x55 && daum::nativeSlopeZero(sent,size)) {
                     nativeZeroAnswered=true;
@@ -280,6 +281,7 @@ void finishFrame() {
         Serial.printf("watts=%u rpm=%u pulse=%u pedalling=%u invalid=0x%02X\n",
                       data.watts, data.rpm, data.pulse, data.pedalling,unsigned(data.invalidFields));
         learnedRunBytes=uint8_t(rxLength);
+        if (hasRunHistory && (latest.person!=data.person || latest.program!=data.program)) { lastPulseAck=-1; personControlState=""; }
         if (hasRunHistory && latest.person!=data.person) {
             if (owner>=0 || simulation) releaseControl();
             clearTrainingProfile();

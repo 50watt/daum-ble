@@ -1,5 +1,6 @@
 #pragma once
 #include "daum_limits.h"
+#include <cstdint>
 
 // Names and short descriptions based on the 8008 TRS manual and RS232 specification.
 // A catalogue entry does not imply that the cockpit has enabled the program.
@@ -100,4 +101,35 @@ inline const char* daumProgramMark(unsigned n) {
     if (n==78) return "IP";
     if (n==79) return "Ir";
     return "";
+}
+
+// Presentation categories only; this does not change selectable programs or write permissions.
+enum class DaumProgramGroup : uint8_t { Manual, Pulse, Power, Cadence, Tour, Test, Individual, Other, Count };
+inline DaumProgramGroup daumProgramGroup(unsigned n) {
+    if (n==0) return DaumProgramGroup::Manual;
+    if (n==1 || n==2 || n==36 || n==45 || n==46) return DaumProgramGroup::Test;
+    if ((n>=29 && n<=38) || n==47) return DaumProgramGroup::Pulse;
+    if ((n>=3 && n<=28) || (n>=42 && n<=44)) return DaumProgramGroup::Power;
+    if (n>=48 && n<=51) return DaumProgramGroup::Cadence;
+    if ((n>=39 && n<=41) || (n>=52 && n<=72)) return DaumProgramGroup::Tour;
+    if (n>=77 && n<=79) return DaumProgramGroup::Individual;
+    return DaumProgramGroup::Other;
+}
+inline const char* daumProgramGroupLabel(DaumProgramGroup group) {
+    switch (group) {
+        case DaumProgramGroup::Manual: return "Manuell";
+        case DaumProgramGroup::Pulse: return "Pulsprogramme";
+        case DaumProgramGroup::Power: return "Wattprogramme";
+        case DaumProgramGroup::Cadence: return "Drehzahl und Steigung";
+        case DaumProgramGroup::Tour: return "Touren";
+        case DaumProgramGroup::Test: return "Leistungstests";
+        case DaumProgramGroup::Individual: return "Individuelle Programme";
+        default: return "Weitere Programme";
+    }
+}
+inline const char* daumProgramFocus(unsigned n) {
+    if ((n>=29 && n<=38) || n==47 || n==78) return "pulse";
+    if (n==48 || n==50 || n==51) return "rpm";
+    if (n==49 || n==79) return "speed";
+    return "watts";
 }

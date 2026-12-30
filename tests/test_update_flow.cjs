@@ -217,7 +217,7 @@ main().catch(error=>{console.error(error);process.exitCode=1;});
   const ctx=vm.createContext({
     document:{hidden:false,getElementById:id=>ids.get(id)||null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},createElement:node},
     fetch:async(url,options)=>{urls.push([url,options]);return {ok:true,status:202,json:async()=>url==='/api/status'?status:diagnostics,text:async()=>''};},
-    console:{error:(...a)=>errors.push(a)},setTimeout(){},setInterval(){},
+    console:{error:(...a)=>errors.push(a)},window:{renderConnections(){}},setTimeout(){},setInterval(){},
     FormData:class{*[Symbol.iterator](){yield ['token','test'];}},URLSearchParams,Option:class {constructor(text,value){this.text=text;this.value=value;}}
   });
   vm.runInContext(script,ctx);

@@ -272,6 +272,7 @@ async function refreshBle(){
   if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
+  window.renderConnections(data);
   const kib=n=>Math.round(n/1024)+' KiB';
   el('resourceDiagnostics').textContent='Heap: '+kib(data.heapFree)+' frei · Minimum '+kib(data.heapMin)+' · größter Block '+kib(data.heapLargest)+' · Verlauf '+data.historySamples+'/'+data.historyCapacity+' ('+kib(data.historyBytes)+') · Asset-Antworten seit Start: CSS '+data.assetCssRequests+', JS '+data.assetJsRequests+' ('+kib(data.assetPayloadBytes)+')';
   el('wifiCurrent').textContent=data.wifiSsid||'—';
@@ -350,6 +351,7 @@ async function refreshBle(){
   if(ble.dropped){const item=document.createElement('li');item.textContent='Verlorene Ereignisse: '+ble.dropped;list.append(item);}
   el('bleHistory').textContent='Verbunden seit Start: '+ble.connects+' · Getrennt: '+ble.disconnects;
  }catch(e){
+  window.renderConnections(null);
   console.error('Statusabfrage',e);
   el('cockpitReset').disabled=true; el('dongleRestart').disabled=true;
   renderUpdate(null);

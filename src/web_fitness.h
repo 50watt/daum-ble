@@ -99,7 +99,15 @@ void fitnessAction() {
     body+=jsonString(action=="training-start" ? (ok ? fitnessStartResult() : (*fitnessStartReason() ? fitnessStartReason() : "Ungültige Limits oder Person geändert.")) : action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
         "Programmwechsel nur im Stillstand ohne aktive Steuerung möglich.") :
         (ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und Steuerung prüfen."));
-    body+="}";
+    const auto serial=webSerialStatus();
+    auto* bleServer=NimBLEDevice::getServer();
+    body+=F(",\"connection\":{\"fresh\":"); body+=serial.fresh ? "true" : "false";
+    body+=F(",\"serial\":{\"active\":"); body+=serial.active ? "true" : "false";
+    body+=F("},\"ble\":{\"connected\":"); body+=String(bleServer->getConnectedCount());
+    body+=F(",\"capacity\":"); body+=String(kMaxBlePeers);
+    body+=F(",\"advertising\":"); body+=NimBLEDevice::getAdvertising()->isAdvertising() ? "true" : "false";
+    body+=F("},\"wifiRssiDbm\":"); body+=WiFi.status()==WL_CONNECTED ? String(WiFi.RSSI()) : "null";
+    body+="}}";
     portalWeb.sendHeader("Cache-Control","no-store");
     portalWeb.send(ok ? 200 : 409,"application/json; charset=utf-8",body);
 }
@@ -116,7 +124,7 @@ void fitnessPage() {
 <title>Fitness+ · Daum Connect</title>
 <style>
 *{box-sizing:border-box}:root{--accent:#8bc0ff;--pulse-line:#ff8297;--green:#73dda9;--line:#53657b;--muted:#b4c0ce}body{margin:0 auto;padding:12px;max-width:540px;font:16px system-ui;background:#131c28;color:#f5f7fb}
-a{color:#9bc9ff}header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+a{color:#9bc9ff}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:1.28rem;margin:0}p{margin:8px 0}.muted{color:#b4c0ce;font-size:.85rem}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .metric{background:#243244;border-radius:12px;padding:10px;text-align:center}.metric strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums}
@@ -139,8 +147,13 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 #trainingSetup [hidden],#trainingSetup[hidden]{display:none!important}
 #chartDetails label{display:inline-flex;align-items:center;gap:4px;margin-right:8px}#chartDetails input{display:inline-block;width:16px;min-height:16px;margin:0;padding:0}
 @media(max-width:280px){.metrics{grid-template-columns:1fr 1fr}.stage{min-height:70px}}
-</style></head><body>
-<header><h1>Fitness+ <span class="muted" id="person">—</span></h1><a href="/">Training</a></header>
+</style>)HTML");
+    connectionHeaderStyle(page);
+    page+=F(R"HTML(</head><body>
+<header><h1>Fitness+ <span class="muted" id="person">—</span></h1><a href="/">Training</a>
+)HTML");
+    connectionHeader(page);
+    page+=F(R"HTML(</header>
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
 <div class="metric"><span class="muted">Soll</span><strong id="target">—</strong><small id="targetState">W</small></div>
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
@@ -167,7 +180,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <label style="color:var(--pulse-line)"><input id="showPulse" type="checkbox" checked> bpm</label>
 <label style="color:var(--green)"><input id="showRpm" type="checkbox" checked> U/min</label>
 <canvas id="trainingChart" width="360" height="180" style="width:100%;height:180px;display:block" role="img" aria-label="Leistung, Puls und Trittfrequenz"></canvas>
-<p class="muted" id="chartRange">Trainingsverlauf wird geladen …</p></details>
+<p class="muted" id="chartReferences" hidden></p><p class="muted" id="chartRange">Trainingsverlauf wird geladen …</p></details>
 <details id="settings"><summary>Persönliche Leistungsstufen</summary>
 <label>FTP (W, optional)<input id="ftp" type="number" min="0" max="800" step="1" inputmode="numeric" placeholder="Nicht bekannt"></label>
 <p class="muted">55 / 75 / 95 / 115 % der FTP, auf 5 W gerundet. Vorschlag, keine Apple-Vorgabe.</p>
@@ -270,6 +283,8 @@ function render(d,action){
  else if(action==='save'&&d.ok){dirty=false;fill(d);}
  else if(!dirty)fill(d);
  state=d;
+ window.renderConnections(d.connection);
+ window.setTrainingReferences?.({watts:d.owns&&Number.isFinite(d.confirmed)&&d.confirmed>0?d.confirmed:null,wattsLabel:"Soll quittiert"});
  renderFitnessContext(d);
  renderPower(d);
  renderStart(d);
@@ -294,7 +309,7 @@ async function request(action,extra={}){
   if(res.status===401){location.assign('/login'); throw Error('Anmeldung abgelaufen');}
   if(![200,409].includes(res.status))throw Error();
   render(await res.json(),action);
- }catch(e){state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){window.renderConnections(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i}));

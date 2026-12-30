@@ -62,6 +62,10 @@ Der Adapter passt direkt in die Vertiefung des Cockpits. Die Führung des USB-C-
 
 Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unterstützt bis zu zwei gleichzeitige BLE-Verbindungen; nur ein Controller darf die Last steuern.
 
+### Training im Webinterface
+
+Im Kopf stehen die aktive Cockpit-Person und die Verbindungen. Die Symbole öffnen bei Bedarf die Verbindungsdetails. Unter dem aktuellen Programm erscheinen die dazu passenden Messwerte und verfügbaren Optionen. Beim Cardio-Programm wird der gespeicherte Zielpuls vom zuletzt quittierten Zielpuls unterschieden. Das Programm lässt sich im Stillstand über die nach Kategorien filterbare Auswahl wechseln. Nicht verfügbare oder veraltete Cockpit-Daten werden nicht als gültige Messwerte angezeigt.
+
 ## 5. Apple Watch und Apple Fitness+
 
 Auf der Apple Watch:

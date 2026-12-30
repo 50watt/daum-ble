@@ -37,6 +37,7 @@ void trainingHistoryApi() {
 // Live training values are available only to authenticated LAN clients.
 void liveStatusApi() {
     if (!controlAuthorized()) return;
+    if (portalWeb.arg("training")=="1") fitnessReadDefaults();
     const auto live=webLiveStatus();
     auto* server=NimBLEDevice::getServer();
     String body;
@@ -88,6 +89,22 @@ void liveStatusApi() {
     body+=F(",\"riderWeightKg\":"); body+=live.fresh && profile.weightKg ? String(profile.weightKg,1) : "null";
     body+=F(",\"systemMassKg\":"); body+=String(profile.systemMassKg(),1);
     body+=F(",\"fallbackMass\":"); body+=profile.weightKg ? "false" : "true";
+    body+="}";
+    // Profile values are defaults, not a readback of active temporary targets.
+    const bool profileFresh=live.fresh && live.run.person>=1 && live.run.person<=4 &&
+        webPersonDataId()==live.run.person && webPersonDataMask()==63;
+    const auto* personBytes=webPersonData();
+    const int cardio=profileFresh && personBytes[6]>=daum::minPulseLimit && personBytes[6]<=daum::maxPulseBpm ? personBytes[6] : -1;
+    const int cadence=profileFresh && personBytes[7]>0 && personBytes[7]<=daum::maxRpm ? personBytes[7] : -1;
+    body+=F(",\"training\":{\"profileCardioBpm\":"); body+=cardio>=0 ? String(cardio) : "null";
+    body+=F(",\"profileRpm\":"); body+=cadence>=0 ? String(cadence) : "null";
+    const int pw=fitnessDefaultWatts(), pp=fitnessDefaultPulse(), pa=webLastPulseAck(), wa=webConfirmedTrainingWatts();
+    body+=F(",\"profileLimitW\":"); body+=pw>=0 ? String(pw) : "null";
+    body+=F(",\"profileLimitBpm\":"); body+=pp>=0 ? String(pp) : "null";
+    body+=F(",\"pulseState\":"); body+=jsonString(webTrainingPulseState());
+    body+=F(",\"lastPulseAck\":"); body+=pa>=0 ? String(pa) : "null";
+    body+=F(",\"confirmedW\":"); body+=wa>=0 ? String(wa) : "null";
+    body+=F(",\"stationary\":"); body+=live.fresh && daum::stationary(live.run) ? "true" : "false";
     body+="}";
     body+=F(",\"invalidFields\":"); body+=live.fresh ? String(live.run.invalidFields) : "null";
     const auto control=webControlStatus();

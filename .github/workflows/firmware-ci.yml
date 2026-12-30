@@ -35,6 +35,7 @@ jobs:
             "$binary"
           done
           node tests/test_training_chart.cjs
+          node tests/test_training_ui.cjs
           node tests/test_update_flow.cjs
           node tests/test_fitness_feedback.cjs
           node tests/test_person_layout.cjs

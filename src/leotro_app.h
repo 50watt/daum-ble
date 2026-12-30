@@ -205,11 +205,21 @@ const char* webNativeReply() { return nativeReply; }
 int expectedGear=-1;
 uint8_t gearProgram=0, pulsePerson=0, pulseProgram=0;
 bool pulseRunRequested=false;
+int lastPulseAck=-1; // read-only UI reference, cleared on context changes
 const char* personControlState="";
 uint32_t gearConfirmAt=0;
 
 bool freshRunData() {
     return active && lastData && uint32_t(millis()-lastData)<3000;
+}
+const char* webTrainingPulseState() {
+    return freshRunData() && latest.program==pulseProgram && latest.person==pulsePerson ? personControlState : "";
+}
+int webLastPulseAck() {
+    return freshRunData() && latest.program==pulseProgram && latest.person==pulsePerson ? lastPulseAck : -1;
+}
+int webConfirmedTrainingWatts() {
+    return freshRunData() && latest.program==0 && webFitnessActive() ? fitnessConfirmed : -1;
 }
 bool writeCapable() {
     return identityValid && daum::cockpit(cockpitType).modernTrs &&
@@ -314,7 +324,7 @@ bool canSetPersonControl() {
 }
 bool queuePersonPulse(unsigned slot,unsigned pulse) {
     if (!canSetPersonControl() || slot!=latest.person || pulse<daum::minPulseLimit || pulse>daum::maxPulseBpm) return false;
-    pulsePerson=latest.person; pulseProgram=latest.program; pulseRunRequested=false;
+    pulsePerson=latest.person; pulseProgram=latest.program; pulseRunRequested=false; lastPulseAck=-1;
     settingFrames[0][0]=0x52; settingFrames[0][1]=address; settingFrames[0][2]=uint8_t(pulse);
     settingSizes[0]=3; settingIndex=0; settingCount=1;
     personControlState=settingState="Pulswert vorgemerkt";
@@ -451,6 +461,7 @@ void printHex(const uint8_t* bytes, size_t count) {
 }
 
 void stopSession() {
+    lastPulseAck=-1; personControlState="";
     recovering=true; recoveryAt=millis();
     if (fitnessStartBusy()) {
         fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab="";

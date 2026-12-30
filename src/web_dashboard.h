@@ -78,7 +78,16 @@ summary{cursor:pointer;font-weight:700;min-height:44px;display:list-item;padding
 .secret{overflow-wrap:anywhere;border-radius:10px;background:var(--soft);padding:10px 12px}
 progress{width:100%;height:12px;accent-color:var(--accent);margin-top:8px}progress[hidden]{display:none}
 footer{color:var(--muted);font-size:.8rem;margin-top:22px;text-align:center}footer a{color:inherit;text-decoration:underline}
-@media(max-width:680px){.shell{padding:12px 12px 32px}.hero{padding:20px;border-radius:17px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:16px}.metric{padding:13px}}
+[hidden]{display:none!important}
+.trainingHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.trainingHead .personName{font-size:clamp(1.35rem,4vw,2rem);font-weight:750;line-height:1.2}.trainingHead .badge{margin-left:auto}
+.programCard{margin-bottom:12px}.programHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.programHead h2{font-size:clamp(1.35rem,4vw,1.9rem)}
+.programOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}.programOptions>div{background:var(--bg);border-radius:11px;padding:10px}.programOptions strong{font-size:1.35rem;display:block;font-variant-numeric:tabular-nums}
+.programCard details{margin-top:12px;border-top:1px solid var(--line)}.programCard form{margin-top:4px}
+.trainingMetrics{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}.trainingMetrics .value{font-size:clamp(1.25rem,4.3vw,2.4rem);font-variant-numeric:tabular-nums;line-height:1.15}.trainingMetrics .value small{font-size:.77rem;white-space:nowrap;color:var(--muted)}
+.trainingMetrics .metric[data-focus=true]{border:2px solid var(--accent);padding:14px 15px}.trainingMetrics #metricPulse .value{color:var(--pulse-line)}.trainingMetrics #metricRpm .value{color:var(--green)}.trainingMetrics #metricWatts .value{color:var(--accent)}
+.trainingSecondary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.trainingSecondary .metric{padding:10px}.trainingMore{margin-top:12px}
+@media(max-width:680px){.shell{padding:12px 12px 32px}.hero{padding:20px;border-radius:17px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:16px}.metric{padding:13px}.trainingMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}.trainingMetrics .metric{padding:10px}.trainingMetrics .metric[data-focus=true]{padding:9px}.trainingSecondary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111a26;--card:#1c2938;--ink:#e7eef7;--muted:#afbed0;--line:#344559;--accent:#79b2ff;--soft:#253c59;--green:#82e0bc;--pulse-line:#ff8297;--green-bg:#193d35;--shadow:none}button:not(.secondary),.button{background:#2469bd;color:#fff}}
 )CSS";
 const String& dashboardStyleVersion() {
@@ -89,18 +98,67 @@ String dashboardStyleUrl() { return assetUrl("dashboard.css",dashboardStyleVersi
 void dashboardStyleAsset() {
     sendWebAsset("text/css; charset=utf-8",dashboardStyle,sizeof(dashboardStyle)-1,dashboardStyleVersion());
 }
+// Compact common header; updated by each page's existing status response.
+void connectionHeaderStyle(String& page) {
+    page+=F(R"HTML(<style>
+.connHeader{position:relative;flex:none;margin:0!important;padding:0!important;background:transparent!important;color:inherit;z-index:2}
+.connHeader summary{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 2px;list-style:none;cursor:pointer}
+.connHeader summary::-webkit-details-marker{display:none}
+.connIcon{display:inline-flex;align-items:center;gap:3px;color:#8998aa;font-size:.75rem;font-weight:700;white-space:nowrap}
+.connIcon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.connIcon[data-state=good]{color:#73d9ad}.connIcon[data-state=blue]{color:#83bdff}.connIcon[data-state=bad]{color:#ff9797}
+.connIcon[data-state=wait]{color:#ffcf80}.connIcon .slash{display:none}.connIcon[data-state=off] .slash{display:block}
+.connBars{display:flex;align-items:flex-end;gap:3px;height:19px;color:#8998aa}.connBars i{width:5px;height:5px;background:currentColor;border-radius:1px;opacity:.38}.connBars i:nth-child(2){height:9px}.connBars i:nth-child(3){height:14px}.connBars i:nth-child(4){height:19px}.connBars i.on{color:#73d9ad;opacity:1}
+.connDetails{position:absolute;right:0;top:100%;width:min(270px,75vw);padding:10px 12px;border:1px solid #53657b;border-radius:12px;background:#1c2938;color:#e7eef7;font:14px/1.5 system-ui;box-shadow:0 6px 20px #0005}.connDetails div+div{margin-top:5px}
+.hero .brand{flex-wrap:wrap}.hero .connHeader{margin-left:auto!important}.connHeader summary:focus-visible{outline:2px solid #83bdff;border-radius:5px}
+</style>)HTML");
+}
+void connectionHeader(String& page) {
+    page+=F(R"HTML(<details class="connHeader" id="connHeader"><summary aria-label="Verbindungsstatus, Details anzeigen">
+<span class="connIcon" id="connDaum" data-state="unknown" aria-label="Daum unbekannt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v5m10-5v5M5 8h14v3a7 7 0 0 1-7 7v3"/><path class="slash" d="M3 3l18 18"/></svg></span>
+<span class="connIcon" id="connBle" data-state="unknown" aria-label="Bluetooth unbekannt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18l6-5-12-10m6-3 6 5-12 10"/><path class="slash" d="M3 3l18 18"/></svg><span id="connCount">—</span></span>
+<span class="connIcon" id="connWifi" data-state="unknown" aria-label="WLAN unbekannt"><span class="connBars" id="connBars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span>
+</summary><div class="connDetails"><div id="connDaumText">Daum: unbekannt</div><div id="connBleText">Bluetooth: unbekannt</div><div id="connWifiText">WLAN: unbekannt</div></div></details>
+<script>
+(()=>{let expiry=0,timer;
+ const el=id=>document.getElementById(id);
+ function set(id,state,label){const n=el(id);n.dataset.state=state;n.setAttribute('aria-label',label);el(id+'Text').textContent=label;}
+ window.renderConnections=d=>{
+  clearTimeout(timer);
+  if(!d?.fresh)window.setTrainingReferences?.(null);
+  const known=typeof d?.fresh==='boolean', ble=d?.ble, rssi=d?.wifiRssiDbm;
+  set('connDaum',!known?'unknown':d.fresh?'good':d.serial?.active?'wait':'bad',
+      !known?'Daum: unbekannt':d.fresh?'Daum: verbunden':d.serial?.active?'Daum: wartet auf Daten':'Daum: getrennt');
+  const count=Number.isInteger(ble?.connected)&&ble.connected>=0?ble.connected:null;
+  const capacity=Number.isInteger(ble?.capacity)?ble.capacity:2;
+  el('connCount').textContent=count===null?'—':count;
+  set('connBle',count===null?'unknown':count?'blue':ble.advertising?'idle':'off',
+      count===null?'Bluetooth: unbekannt':count?'Bluetooth: '+count+' von '+capacity+' verbunden':ble.advertising?'Bluetooth: bereit, kein Gerät verbunden':'Bluetooth: nicht verfügbar');
+  const level=!Number.isFinite(rssi)?0:rssi>=-55?4:rssi>=-67?3:rssi>=-75?2:1;
+  Array.from(el('connBars').children).forEach((b,i)=>b.classList.toggle('on',i<level));
+  set('connWifi',level?'good':'unknown',level?'WLAN: '+rssi+' dBm':known?'WLAN: keine Signalangabe':'WLAN: unbekannt');
+  expiry=d?Date.now()+6500:0;
+  if(d)timer=setTimeout(()=>window.renderConnections(null),6500);
+ };
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()>=expiry)window.renderConnections(null);});
+})();
+</script>)HTML");
+}
 String dashboardStart(bool control) {
     String page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Daum Connect</title>
  )HTML");
     page+="<link rel='stylesheet' href='"+dashboardStyleUrl()+"'>";
+    connectionHeaderStyle(page);
     page+=F(R"HTML(</head><body><main class="shell">
 <header class="hero"><div class="brand"><div class="mark" aria-hidden="true">
 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l3-7 4 13 3-6h4"/></svg></div>
 <div><div class="eyebrow">Daum Connect</div><h1>)HTML");
     page+=control ? "Konfiguration" : "Training";
-    page+=F("</h1></div></div><p>8008 TRS · LEOTRO ESP32-C3</p></header><nav aria-label='Navigation'>");
+    page+=F("</h1></div>");
+    connectionHeader(page);
+    page+=F("</div><p>8008 TRS · LEOTRO ESP32-C3</p></header><nav aria-label='Navigation'>");
     page+=control ? F("<a href='/'>Training</a><a href='/config' aria-current='page'>Konfiguration</a>") :
                     F("<a href='/' aria-current='page'>Training</a><a href='/config'>Konfiguration</a>");
     page+=F("<a href='/fitness'>Fitness+</a><form method='post' action='/logout'><input type='hidden' name='token' value='");
