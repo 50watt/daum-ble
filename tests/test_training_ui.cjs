@@ -37,6 +37,10 @@ select.value='49';select.change();render(ack);assert.equal(select.value,'49');as
 render(state(9));assert.equal(node('previewFacts').textContent,'23 Min. · max. 180 W');
 assert.match(node('programDescription').textContent,/steile Belastungsanstiege/);
 assert.equal(node('previewGraph').hidden,false);
+assert.match(node('previewGraphNote').textContent,/Originaldiagramm.*digitalisiert/);
+assert.equal(vm.runInContext('digitizedProgramProfiles[9].duration',context),23);
+assert.equal(vm.runInContext('Math.max(...digitizedProgramProfiles[9].points.map(p=>p[1]))',context),180);
+assert.equal(vm.runInContext('digitizedProgramProfiles[9].points.find(p=>p[0]===8)[1]',context),50);
 assert.equal(node('trainingLimitsForm/watts').value,200);
 const limited=state(9);limited.ftmsLimits.temporaryLimitW=180;limited.training.temporaryPulseLimit=140;
 render(limited);assert.equal(node('trainingLimitsForm/watts').value,180);
@@ -55,6 +59,11 @@ const manual=state(0);manual.training.confirmedW=105;render(manual);assert.equal
 render({...state(47,2),canSetPersonControl:false});assert.equal(node('trainingPulseSet').disabled,true);
 render(null);assert.equal(node('programSwitch').disabled,true);assert.equal(node('livePerson').textContent,'—');assert.equal(w.refs,null);assert.equal(node('trainingLimitsForm/watts').value,'');assert.equal(node('trainingLimitsSet').disabled,true);
 const head=fs.readFileSync('src/web_dashboard.h','utf8');
+assert.match(head,/\.hero\{position:relative;overflow:visible;z-index:2/);
+assert.match(head,/\.headerTools\{position:relative/);
+assert.match(head,/class='configLink' href='\/config' aria-label='Konfiguration'/);
+assert.match(head,/M9 3v5m6-5v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4/);
+assert.doesNotMatch(head,/<a href='\/config'[^>]*>Konfiguration<\/a>/);
 const js=head.split('<script>\n(()=>{let expiry=')[1].split('</script>')[0];
 node('connBars').children=Array.from({length:4},()=>mk());
 let timer;const h=vm.createContext({document:{getElementById:node,addEventListener(){}},window:w,setTimeout:f=>(timer=f,1),clearTimeout(){}});

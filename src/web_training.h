@@ -179,7 +179,6 @@ const programProfiles={
  1:Array.from({length:16},(_,i)=>[[i*2,(i+1)*25],[(i+1)*2,(i+1)*25]]).flat(),
  7:[[0,50],[8,90],[18,150],[20,175],[22,100],[24,150],[40,90],[43,90]],
  8:[[0,50],[10,100],[16,200],[18,200],[22,180],[25,200],[40,90],[45,90]],
- 9:[[0,50],[5,100],[10,150],[18,170],[22,100],[23,100]],
  10:[[0,100],[3,80],[7,150],[10,270],[11,150],[12,270],[15,170],[25,170],[29,100],[30,100]],
  11:[[0,100],[8,175],[17,250],[22,300],[26,250],[29,125],[39,125],[40,125]],
  12:[[0,30],[10,90],[20,90],[24,50],[25,50]],
@@ -194,24 +193,31 @@ const programProfiles={
  43:[[0,50],[3,100],[8,75],[12,0],[15,0]],
  44:[[0,50],[5,150],[10,100],[20,0]]
 };
+// Digitized from the original 8008 TRS manual graph, program 9 (user-provided image).
+// Time axis in minutes, power rounded to 5 W; documented duration 23 min.
+// The plotted curve ends near minute 22, so do not extrapolate its final segment.
+const digitizedProgramProfiles={
+ 9:{duration:23,points:[[0,50],[1,50],[2,70],[3,70],[4,120],[6,120],[7,180],[8,50],[10,150],[13,150],[14,170],[15,170],[16,100],[17,140],[18,140],[19,160],[20,160],[21,100],[22,100]]}
+};
 function detailsFor(n) {
  if(programDetails[n])return programDetails[n];
  if(n>=52&&n<=72)return ['Tour de France 1997 · Etappe '+(n-51),'Wettkampfprofil','Streckenabhängige Last, kein festes Watt-Zeit-Profil.',n===52?43:n<=62?44:45];
  return ['','','',25];
 }
 function drawProgramPreview(n) {
- const points=programProfiles[n],canvas=el('programProfileChart');
+ const digitized=digitizedProgramProfiles[n],points=digitized?.points||programProfiles[n],canvas=el('programProfileChart');
  el('previewGraph').hidden=!points;
- el('previewGraphNote').textContent=n===1?'Stufenprofil gemäß Herstelleranleitung.':'Grobe Vorschau nach dem TRS-Pro-Herstellerdiagramm, keine exakten Cockpit-Sollwerte.';
+ el('previewGraphNote').textContent=n===1?'Stufenprofil gemäß Herstelleranleitung.':digitized?'Originaldiagramm 8008 TRS digitalisiert (Näherung auf 5 W, keine exakten Cockpit-Sollwerte).':'Grobe Vorschau nach dem TRS-Pro-Herstellerdiagramm, keine exakten Cockpit-Sollwerte.';
  if(!points||!canvas.getContext)return;
  const ctx=canvas.getContext('2d');if(!ctx)return;
  const w=canvas.width,h=canvas.height,left=38,right=w-12,top=12,bottom=h-23;
  const max=Math.ceil(Math.max(...points.map(p=>p[1]))/100)*100;
- const end=points.at(-1)[0],x=v=>left+v/end*(right-left),y=v=>bottom-v/max*(bottom-top);
+ const end=digitized?.duration||points.at(-1)[0],x=v=>left+v/end*(right-left),y=v=>bottom-v/max*(bottom-top);
  const style=getComputedStyle(canvas),color=k=>style.getPropertyValue(k).trim();
  ctx.clearRect(0,0,w,h);ctx.font='11px system-ui';ctx.fillStyle=color('--muted');ctx.strokeStyle=color('--line');
  ctx.textAlign='right';for(const val of [0,max/2,max]){ctx.beginPath();ctx.moveTo(left,y(val));ctx.lineTo(right,y(val));ctx.stroke();ctx.fillText(String(val),left-5,y(val)+4);}
  ctx.textAlign='left';ctx.fillText('W',3,10);ctx.fillText('0',left,h-5);
+ if(digitized){ctx.textAlign='center';for(let t=5;t<=end-5;t+=5){ctx.beginPath();ctx.moveTo(x(t),top);ctx.lineTo(x(t),bottom);ctx.stroke();ctx.fillText(String(t),x(t),h-5);}}
  ctx.textAlign='right';ctx.fillText(end+' min',right,h-5);
  ctx.beginPath();points.forEach(([t,v],i)=>i?ctx.lineTo(x(t),y(v)):ctx.moveTo(x(t),y(v)));
  ctx.strokeStyle=color('--accent');ctx.lineWidth=2;ctx.stroke();
