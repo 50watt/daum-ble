@@ -9,43 +9,116 @@ void configPage() {
     const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     String page=dashboardStart(true);
     page.reserve(24000);
-    page+=F(R"HTML(<h2 class="section">Live-Daten</h2>
-<div class="metrics">
-<div class="card metric"><div class="label">Leistung</div><div class="value" id="cfgWatts">—</div></div>
-<div class="card metric"><div class="label">Trittfrequenz</div><div class="value" id="cfgRpm">—</div></div>
-<div class="card metric"><div class="label">Puls</div><div class="value" id="cfgPulse">—</div></div>
-<div class="card metric"><div class="label">Geschwindigkeit</div><div class="value" id="cfgSpeed">—</div></div>
-</div><p class="hint" id="serialState">RS232-Status wird geladen …</p>
-<details class="card"><summary>RS232-Diagnose</summary><p id="serialError">—</p><pre id="serialFrame">—</pre>
-<form method="post" action="/control/action" id="serialRetryForm">
-)HTML");
+    page+=F(R"HTML(<style>
+.configSection{margin-top:24px}.configSection>.section{margin-bottom:10px}
+.configSection>details.card{margin-top:10px}.configSection>details.card>summary{padding:5px 0;min-height:44px}
+.configSection details[open]>summary{margin-bottom:8px}.configSection h3{margin:18px 0 8px;font-size:1rem}
+#diagnosticsPanel .metrics{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+#diagnosticsPanel .metric .value{font-size:1rem}
+#diagnosticsPanel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
+#deviceUptime{font-variant-numeric:tabular-nums}
+</style><p class="card" id="nativeWarning" role="status" hidden>FTMS-Steuerung gesperrt. <button class="secondary" type="button" id="openNative">Cockpit prüfen und FTMS freigeben</button></p><section class="configSection">)HTML");
+    appendDeviceSettings(page,tokenField);
+    page+=F("</section><section class='configSection'><h2 class='section'>Verbindungen und Zugang</h2>");
+    page+=F("<details class='card settings' id='wifiChange'><summary>WLAN · <span id='wifiCurrent'>—</span></summary>"
+            "<form id='wifiChangeForm' method='post' action='/control/wifi/save' autocomplete='off'>");
     page+=tokenField;
-    page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
-<h2 class="section">Verbindungen</h2><section class="card"><p id="connectionSummary" role="status">◌ Daum · ◌ Bluetooth · ◌ WLAN</p><p class="hint" id="webTiming"></p><p class="hint" id="resourceDiagnostics"></p></section><h2 class="section">Bluetooth</h2>
-<section class="card"><span class="badge" id="bleBadge">Status wird geladen</span>
-<p><span id="deviceName">—</span> · <span id="bleClients">—</span> Verbindungen</p>
-<p class="hint">Dienste 1818 (Cycling Power), 1826 (FTMS) und 180D (Herzfrequenz)</p>
-<p>ESP32-Chiptemperatur · <strong id="chipTemp">—</strong></p>
-<p class="hint">Interner Sensor, kein Raumthermometer.</p>
-<p id="bleControl">Steuerstatus wird geladen …</p><p class="hint" id="ftmsLimits">Leistungsbereich wird gelesen …</p>
-<div id="blePeers"></div>
+    page+=F(R"HTML(<label>WLAN auswählen<select id="wifiNetwork" required><option value="">Wird gesucht …</option></select></label>
+<button type="button" class="secondary" id="wifiRescan">WLANs erneut suchen</button>
+<label id="wifiManualLabel" hidden>WLAN-Name<input id="wifiManual" maxlength="32" autocomplete="off" disabled></label>
+<div id="wifiPasswordFields"></div>
+<button id="wifiChangeSubmit" disabled>Verbinden</button></form>
+<p class="hint" id="wifiChangeState" role="status">Die bisherige Verbindung bleibt bei fehlgeschlagenem Wechsel erhalten.</p></details>
+)HTML");
+    page+=F(R"HTML(<details class="card settings"><summary>Bluetooth · <span id="bleClients">—</span></summary>
+<p><strong id="deviceName">—</strong> · <span id="bleBadge" class="badge">Status wird geladen</span></p>
+<p id="bleControl">Steuerstatus wird geladen …</p><div id="blePeers"></div>
 <input type="hidden" id="bleToken" value=")HTML");
     page+=controlToken;
     page+=F(R"HTML(">
 <p class="hint">Getrennte Geräte können sich erneut verbinden. Die aktuelle Last bleibt am Cockpit unverändert.</p>
-<p class="hint" id="bleHistory">Verbindungsstatus wird geladen …</p>
-<details><summary>Letzte Bluetooth-Trennungen</summary><ul id="bleEvents"><li>—</li></ul></details></section>
+</details>)HTML");
+    page+=F("<details class='card settings' id='webPasswordChange'><summary>Web-Passwort ändern</summary>"
+            "<form method='post' action='/control/password'>");
+    page+=tokenField;
+    page+=F("<div id='webPasswordFields'></div>"
+            "<button id='webPasswordSubmit' disabled>Passwort ändern</button></form></details>" );
+    page+=F("</section><section class='configSection'><h2 class='section'>Wartung</h2>");
+    page+=F("<details class='card settings' id='updateSection'><summary>Firmware-Update · <span id='installedFirmwareVersion'>");
+    page+=kFirmwareVersion;
+    page+=F(R"HTML(</span></summary>
+<h3>Online-Update</h3>
+<button type="button" id="updateCheck">Auf Update prüfen</button>
+<progress id="onlineProgress" max="100" aria-label="Online-Update Fortschritt" hidden></progress>
+<p id="updateState" class="hint" role="status"></p>
+<button type="button" id="updateInstall" hidden disabled>Update installieren</button>
+<p id="updateReady" class="hint" role="status" hidden></p>
+<details id="manualUpdateSection"><summary>Manuelles Update (Datei)</summary>
+<p class="muted">Nur firmware.bin für den LEOTRO C3 auswählen.</p>
+<form id="firmwareForm"><label>Firmware-Datei<input type="file" id="firmwareFile" accept=".bin" required></label>
 )HTML");
-    page+=F("<h2 class='section'>Wartung</h2><section class='card'>"
+    page+=tokenField;
+    page+=F(R"HTML(<button id="uploadButton" disabled>Firmware installieren</button>
+<progress id="uploadProgress" max="100" aria-label="Datei-Upload Fortschritt" hidden></progress>
+<p id="uploadState" class="hint" role="status"></p></form>
+<p id="manualUpdateReady" class="hint" role="status"></p></details>
+<details id="rollbackSection"><summary>Ältere Firmware installieren</summary>
+<p class="muted">Nur freigegebene ältere Versionen. Neuere Einstellungen können möglicherweise nicht gelesen werden.</p>
+<button type="button" id="rollbackCheck">Verfügbare Versionen suchen</button>
+<label>Firmware-Version<select id="rollbackVersion" disabled><option value="">Bitte Versionen suchen</option></select></label>
+<button type="button" id="rollbackInstall" disabled>Ältere Version installieren</button>
+<progress id="rollbackProgress" max="100" aria-label="Downgrade Fortschritt" hidden></progress>
+<p id="rollbackState" class="hint" role="status"></p></details>
+
+<p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
+)HTML");
+    page+=F("<details class='card settings'><summary>Geräte neu starten</summary>"
             "<form id='restartForm' method='post' action='/control/action'>");
     page+=tokenField;
     page+=F("<button type='button' class='secondary' id='cockpitReset' disabled>Daum-Cockpit neu starten</button>"
             "<p class='hint' id='cockpitResetReason'></p><p class='hint' id='cockpitResetState' role='status'></p>"
             "<button type='button' class='secondary' id='dongleRestart' disabled>Dongle neu starten</button>"
             "<p class='hint' id='dongleRestartReason'>Neustart ohne Löschen der Einstellungen.</p><p class='hint' id='dongleRestartState' role='status'></p>"
-            "</form></section>");
-    appendDeviceSettings(page,tokenField);
-    page+=F("<h2 class='section'>Cockpit-Diagnose</h2><section class='card'>"
+            "</form></details>");
+    page+=F(R"HTML(<details class="card settings"><summary>Setup-Hotspot (Wiederherstellung)</summary>)HTML");
+    if (portalActive) {
+        page+="<p class='secret'>Setup-Hotspot: "+portalName+"<br>Passwort: "+portalPassword+"</p>";
+        page+=F("<p class='muted'>Mit dem Hotspot verbinden und http://192.168.4.1/ öffnen.</p>"
+                "<form method='post' action='/control/action'>");
+        page+=tokenField;
+        page+=F("<button class='secondary' name='action' value='wifi-close'>Hotspot schließen</button></form>");
+    } else {
+        page+=F("<p class='muted'>Öffnet den Setup-Hotspot für höchstens zehn Minuten.</p>"
+                "<form method='post' action='/control/action'>");
+        page+=tokenField;
+        page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
+    }
+    page+=F("</details>");
+    page+=F(R"HTML(</section><section class="configSection"><details class="card" id="diagnosticsPanel"><summary>Diagnose und Support</summary>
+<p class="hint">Nur bei Störungen benötigt. Werte gelten seit dem letzten Neustart.</p>
+<button type="button" class="secondary" id="downloadDiagnostics" disabled>Diagnosebericht herunterladen</button>
+<p class="hint">JSON ohne WLAN-Namen, Geräteadressen, Personendaten, Zugangsdaten oder Rohtelegramme.</p>
+<p class="hint" id="diagnosticReportState" role="status"></p>)HTML");
+    page+=F(R"HTML(<h3>RS232 und Messwerte</h3>
+<div class="metrics">
+<div class="card metric"><div class="label">Leistung</div><div class="value" id="cfgWatts">—</div></div>
+<div class="card metric"><div class="label">Trittfrequenz</div><div class="value" id="cfgRpm">—</div></div>
+<div class="card metric"><div class="label">Puls</div><div class="value" id="cfgPulse">—</div></div>
+<div class="card metric"><div class="label">Geschwindigkeit</div><div class="value" id="cfgSpeed">—</div></div>
+</div><p class="hint" id="serialState">RS232-Status wird geladen …</p>
+<details><summary>RS232-Rohdaten</summary><p id="serialError">—</p><pre id="serialFrame">—</pre>
+<form method="post" action="/control/action" id="serialRetryForm">
+)HTML");
+    page+=tokenField;
+    page+=F(R"HTML(<button name="action" value="serial-retry">RS232 neu verbinden</button></form></details>
+<h3>Systemzustand</h3><p id="connectionSummary" role="status">Daum · Bluetooth · WLAN</p><p class="hint" id="webTiming"></p><p class="hint" id="resourceDiagnostics"></p>
+<p class="hint">ESP32-Chiptemperatur: <strong id="chipTemp">—</strong> · interner Sensor, kein Raumthermometer.</p>
+<p class="hint">Betriebszeit: <span id="deviceUptime">—</span></p>
+<p class="hint" id="bleHistory">Verbindungsstatus wird geladen …</p>
+<details><summary>Bluetooth-Trennungen</summary><ul id="bleEvents"><li>—</li></ul></details>
+<p class="hint" id="ftmsLimits">Leistungsbereich wird gelesen …</p>
+)HTML");
+    page+=F("<details id='cockpitDiagnostics'><summary>Cockpit-Diagnose und erweiterte Funktionen</summary>"
             "<p class='muted'>Zusatzdaten werden im Stillstand ohne aktive Laststeuerung abgefragt.</p>"
             "<form method='post' action='/control/action'>");
     page+=tokenField;
@@ -96,63 +169,8 @@ void configPage() {
             "<option value='117'>Gewichts- und Fettverlauf</option></select></label>"
             "<label>Blocknummer<input type='number' name='block' min='0' max='15' value='0' required></label>"
             "<button name='action' value='person-block'>Block lesen</button></form>"
-            "<pre id='personRaw'>—</pre></details></section>");
-    page+=F("<h2 class='section'>Einstellungen</h2><details class='card' id='webPasswordChange'><summary>Web-Passwort ändern</summary>"
-            "<form method='post' action='/control/password'>");
-    page+=tokenField;
-    page+=F("<div id='webPasswordFields'></div>"
-            "<button id='webPasswordSubmit' disabled>Passwort ändern</button></form></details>"
-            "<details class='card settings' id='wifiChange'><summary>WLAN ändern</summary>"
-            "<p class='hint'>Aktuelles WLAN: <strong id='wifiCurrent'>—</strong></p>"
-            "<form id='wifiChangeForm' method='post' action='/control/wifi/save' autocomplete='off'>");
-    page+=tokenField;
-    page+=F(R"HTML(<label>WLAN auswählen<select id="wifiNetwork" required><option value="">Wird gesucht …</option></select></label>
-<button type="button" class="secondary" id="wifiRescan">WLANs erneut suchen</button>
-<label id="wifiManualLabel" hidden>WLAN-Name<input id="wifiManual" maxlength="32" autocomplete="off" disabled></label>
-<div id="wifiPasswordFields"></div>
-<button id="wifiChangeSubmit" disabled>Verbinden</button></form>
-<p class="hint" id="wifiChangeState" role="status">Die bisherige Verbindung bleibt bei fehlgeschlagenem Wechsel erhalten.</p></details>
-<details class="card settings"><summary>Setup-Hotspot (Wiederherstellung)</summary>)HTML");
-    if (portalActive) {
-        page+="<p class='secret'>Setup-Hotspot: "+portalName+"<br>Passwort: "+portalPassword+"</p>";
-        page+=F("<p class='muted'>Mit dem Hotspot verbinden und http://192.168.4.1/ öffnen.</p>"
-                "<form method='post' action='/control/action'>");
-        page+=tokenField;
-        page+=F("<button class='secondary' name='action' value='wifi-close'>Hotspot schließen</button></form>");
-    } else {
-        page+=F("<p class='muted'>Öffnet den Setup-Hotspot für höchstens zehn Minuten.</p>"
-                "<form method='post' action='/control/action'>");
-        page+=tokenField;
-        page+=F("<button name='action' value='wifi-setup'>WLAN-Setup öffnen</button></form>");
-    }
-    page+=F("</details><details class='card settings' id='updateSection'><summary>Firmware-Update</summary>"
-            "<p>Installierte Version: <strong id='installedFirmwareVersion'>");
-    page+=kFirmwareVersion;
-    page+=F(R"HTML(</strong></p>
-<h3>Online-Update</h3>
-<button type="button" id="updateCheck">Auf Update prüfen</button>
-<progress id="onlineProgress" max="100" aria-label="Online-Update Fortschritt" hidden></progress>
-<p id="updateState" class="hint" role="status"></p>
-<button type="button" id="updateInstall" hidden disabled>Update installieren</button>
-<p id="updateReady" class="hint" role="status" hidden></p>
-<details id="manualUpdateSection"><summary>Manuelles Update (Datei)</summary>
-<p class="muted">Nur firmware.bin für den LEOTRO C3 auswählen.</p>
-<form id="firmwareForm"><label>Firmware-Datei<input type="file" id="firmwareFile" accept=".bin" required></label>
-)HTML");
-    page+=tokenField;
-    page+=F(R"HTML(<button id="uploadButton" disabled>Firmware installieren</button>
-<progress id="uploadProgress" max="100" aria-label="Datei-Upload Fortschritt" hidden></progress>
-<p id="uploadState" class="hint" role="status"></p></form>
-<p id="manualUpdateReady" class="hint" role="status"></p></details>
-<details id="rollbackSection"><summary>Ältere Firmware installieren</summary>
-<p class="muted">Nur freigegebene ältere Versionen. Neuere Einstellungen können möglicherweise nicht gelesen werden.</p>
-<button type="button" id="rollbackCheck">Verfügbare Versionen suchen</button>
-<label>Firmware-Version<select id="rollbackVersion" disabled><option value="">Bitte Versionen suchen</option></select></label>
-<button type="button" id="rollbackInstall" disabled>Ältere Version installieren</button>
-<progress id="rollbackProgress" max="100" aria-label="Downgrade Fortschritt" hidden></progress>
-<p id="rollbackState" class="hint" role="status"></p></details>
-
-<p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
+            "<pre id='personRaw'>—</pre></details></details>");
+    page+=F(R"HTML(</details></section>
 <dialog id="helpDialog"><h2 id="helpTitle"></h2><p id="helpText"></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=14" target="_blank" rel="noopener">8008 TRS Bedienungsanleitung</a></p>
 <p><a href="https://daum-electronic.de/wp-content/uploads/2022/02/interface_2003_offiz191203.pdf#page=7" target="_blank" rel="noopener">RS232-Schnittstellenbeschreibung</a></p>
@@ -169,6 +187,7 @@ static const char configScript[] PROGMEM=R"JS(
 const el=id=>document.getElementById(id);
 let uploading=false, checkingUpdate=false, lastPeerList="", updateInfo=null;
 let restartingDongle=false, requestingReset=false;
+let statusSnapshot=null,statusObservedAt=null,diagnosticObservedAt=null;
 let availableUpdateVersion=null,updateReloading=false,updateUncertain=false;
 // The authenticated station dialog does not require opening the setup AP.
 let wifiNetworks=[], wifiScanning=false, wifiChanging=false, wifiAccepted=false;
@@ -266,12 +285,38 @@ function renderUpdate(d){
  el('rollbackInstall').disabled=uploading||checkingUpdate||updateUncertain||!d||!d.canPrepare||!el('rollbackVersion').value;
 }
 
+// Support export: explicit user action, only an allowlist of technical status.
+function makeDiagnosticReport(data,diagnostic,observedAt,diagAt,now=new Date().toISOString()){
+ const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj?.[k]??null]));
+ const nav=globalThis.performance?.getEntriesByType('navigation')[0];
+ const timing=nav?{htmlMs:Math.round(nav.responseEnd-nav.startTime),ttfbMs:Math.round(nav.responseStart-nav.startTime),serverMs:nav.serverTiming?.find(t=>t.name==='build')?.duration??null}:null;
+ return {schema:1,createdAt:now,statusObservedAt:observedAt,cockpitObservedAt:diagAt,
+  firmware:pick(data?.firmware,['version','build']),
+  system:pick(data,['uptimeSeconds','heapFree','heapMin','heapLargest','historySamples','historyCapacity','historyBytes','assetCssRequests','assetJsRequests','assetPayloadBytes','httpIdleConnectionsDropped','chipTemp']),
+  wifi:pick(data,['wifiRssiDbm','wifiPowerSave','wifiSetupState']),
+  daum:{fresh:data?.fresh??null,...pick(data?.serial,['enabled','active','discovered','runAgeMs','errorAgeMs','errors']),invalidFields:data?.invalidFields??null},
+  bluetooth:{...pick(data?.ble,['advertising','connected','capacity','connects','disconnects','dropped','controlled','webControlled']),events:(data?.ble?.history||[]).map(e=>pick(e,['epoch','uptimeSeconds','reason']))},
+  cockpit:diagnostic?pick(diagnostic,['cockpitTypeRaw','runLength','writesSupported','version','nativeSlopeBlocked','nativeZeroAnswered','busy']):null,
+  timing};
+}
+el('openNative').addEventListener('click',()=>{el('diagnosticsPanel').open=true;el('cockpitDiagnostics').open=true;el('nativeSettings').open=true;el('nativeSettings').scrollIntoView({block:'start'});});
+el('downloadDiagnostics').addEventListener('click',()=>{
+ if(!statusSnapshot)return;
+ const report=makeDiagnosticReport(statusSnapshot,lastDiagnostic,statusObservedAt,diagnosticObservedAt);
+ const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='daum-diagnose-'+report.createdAt.slice(0,10)+'.json';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ el('diagnosticReportState').textContent='Diagnosebericht erstellt. Vor Weitergabe prüfen.';
+});
 async function refreshBle(){
  try{
   const response=await fetch('/api/status',{cache:'no-store'});
   if(response.status===401){location.assign('/login'); return;}
   if(!response.ok) throw Error();
   const data=await response.json(), ble=data.ble;
+  statusSnapshot=data;statusObservedAt=new Date().toISOString();
+  el('downloadDiagnostics').disabled=false;
+  el('deviceUptime').textContent=Number.isFinite(data.uptimeSeconds)?Math.floor(data.uptimeSeconds/3600)+' h '+Math.floor(data.uptimeSeconds%3600/60)+' min':'—';
   window.renderConnections(data);
   const kib=n=>Math.round(n/1024)+' KiB';
   el('resourceDiagnostics').textContent='Heap: '+kib(data.heapFree)+' frei · Minimum '+kib(data.heapMin)+' · größter Block '+kib(data.heapLargest)+' · Verlauf '+data.historySamples+'/'+data.historyCapacity+' ('+kib(data.historyBytes)+') · Asset-Antworten seit Start: CSS '+data.assetCssRequests+', JS '+data.assetJsRequests+' ('+kib(data.assetPayloadBytes)+')';
@@ -291,9 +336,9 @@ async function refreshBle(){
   el('cockpitResetReason').textContent=data.cockpitResetReason || '';
   el('dongleRestartReason').textContent=data.dongleRestartReason || 'Neustart ohne Löschen der Einstellungen.';
   if(el('chipTemp')) el('chipTemp').textContent=data.chipTemp===null?'—':data.chipTemp.toFixed(1)+' °C';
-  el('bleBadge').textContent=ble.advertising?'Advertising aktiv':'Advertising aus';
+  el('bleBadge').textContent=ble.advertising?'Verbindungsbereit':'Nicht sichtbar';
   el('bleBadge').classList.toggle('good',ble.advertising);
-  el('bleClients').textContent=ble.connected+' / '+ble.capacity;
+  el('bleClients').textContent=ble.connected+' von '+ble.capacity+' verbunden';
   el('bleControl').textContent=ble.webControlled?'Fitness+-Steuerung aktiv':ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   const limits=data.ftmsLimits;
   el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
@@ -353,12 +398,14 @@ async function refreshBle(){
  }catch(e){
   window.renderConnections(null);
   console.error('Statusabfrage',e);
+  statusSnapshot=null;statusObservedAt=null;el('downloadDiagnostics').disabled=true;
   el('cockpitReset').disabled=true; el('dongleRestart').disabled=true;
   renderUpdate(null);
   el('bleBadge').textContent='Status unbekannt'; el('bleBadge').classList.remove('good');
-  el('bleClients').textContent='—'; el('bleHistory').textContent='Keine aktuellen Diagnosedaten';
+  el('bleClients').textContent='Status unbekannt'; el('bleHistory').textContent='Keine aktuellen Diagnosedaten';
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
   for(const id of ['cfgWatts','cfgRpm','cfgPulse','cfgSpeed']) el(id).textContent='—';
+  el('resourceDiagnostics').textContent='Keine aktuellen Systemwerte';el('deviceUptime').textContent='—';el('chipTemp').textContent='—';
   el('serialState').textContent='Statusabfrage fehlgeschlagen: '+(e.message||'Keine gültige Antwort');
   el('connectionSummary').textContent='⚪ Daum unbekannt · ⚪ Bluetooth unbekannt · ⚪ WLAN-Status unbekannt (Webverbindung unterbrochen)';
  }
@@ -527,7 +574,7 @@ async function refreshDiagnostics(){
   if(!response.ok) throw Error();
   const d=await response.json();
   const wasNativeBlocked=lastDiagnostic?.nativeSlopeBlocked;
-  lastDiagnostic=d;
+  lastDiagnostic=d;diagnosticObservedAt=new Date().toISOString();
   el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits mit gültigen Steuerdaten');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
   el('gearSet').disabled=!d.gearAvailable;
@@ -538,6 +585,7 @@ async function refreshDiagnostics(){
   el('nativeLock').textContent=d.nativeSlopeBlocked?'FTMS-Steuerung gesperrt. 0 % übertragen und Freigabe bestätigen.':'Keine native Steigungssperre.';
   el('nativeUnlock').disabled=!d.nativeAvailable || !d.nativeSlopeBlocked || !d.nativeZeroAnswered;
   el('nativeReset').disabled=!d.nativeAvailable || !d.nativeSlopeBlocked;
+  el('nativeWarning').hidden=!d.nativeSlopeBlocked;
   if(d.nativeSlopeBlocked && !wasNativeBlocked) el('nativeSettings').open=true;
   if(d.time && d.date && clockSource!==d.date+' '+d.time){
    clockSource=d.date+' '+d.time;
@@ -579,7 +627,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<15?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
+ }catch(e){lastDiagnostic=null;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
  finally{diagnosticsInFlight=false;}
 }
 async function tickDiagnostics(){if(!document.hidden && !uploading && !el('wifiChange').open && !wifiChanging) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}

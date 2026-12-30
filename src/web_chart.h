@@ -36,9 +36,11 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
  if(!ctx) return;
  const width=canvas.clientWidth,height=canvas.clientHeight;
  if(width<100 || height<100) return;
- const dpr=Math.min(2,window.devicePixelRatio||1);
- canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
- ctx.setTransform(dpr,0,0,dpr,0,0);
+ const dpr=Math.min(3,window.devicePixelRatio||1);
+ const bw=Math.round(width*dpr),bh=Math.round(height*dpr);
+ if(canvas.width!==bw)canvas.width=bw;if(canvas.height!==bh)canvas.height=bh;
+ ctx.setTransform(bw/width,0,0,bh/height,0,0);
+ ctx.clearRect(0,0,width,height);
  const style=getComputedStyle(canvas), color=k=>style.getPropertyValue(k).trim();
  const left=40,right=width-40,top=22,bottom=height-28;
  if(right<=left) return;
@@ -121,6 +123,7 @@ async function refresh(){
 }
 for(const c of curves) el(c.toggle).addEventListener('change',()=>drawChart());
 window.addEventListener('resize',()=>drawChart());
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>drawChart()).observe(el('trainingChart'));
 document.addEventListener('visibilitychange',()=>{if(visible()){drawChart();schedule(0);}else clearTimeout(timer);});
 window.addEventListener('pageshow',()=>schedule(0));
 if(details) details.addEventListener('toggle',()=>{if(visible()){drawChart();schedule(0);}else clearTimeout(timer);});

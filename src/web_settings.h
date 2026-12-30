@@ -7,8 +7,30 @@ void appendDeviceSettings(String& page, const String& tokenField) {
         ".compactRow button{width:auto}.editDialog{width:min(92vw,480px);max-height:85vh;overflow:auto;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:16px;padding:20px}"
         ".editDialog::backdrop{background:#15263d70}.editDialog input,.editDialog select{box-sizing:border-box;max-width:100%}"
         ".editDialog label{display:block;margin:.6rem 0}.editDialog button{margin:.3rem 0}"
-        "</style><h2 class='section'>Cockpit-Uhr</h2><section class='card compactRow'>"
-        "<div><strong id='cockpitClock'>—</strong><p class='hint' id='cockpitDate'>Datum wird gelesen</p></div>"
+        "</style>");
+    page+=F("<h2 class='section'>Personen und Cockpit</h2><section class='card'>"
+            "<div class='compactRow'><div><strong id='activePerson'>Person wird gelesen</strong>"
+            "<p class='hint' id='personReadState' role='status'>Warte auf Cockpit.</p></div>"
+            "<button type='button' class='secondary' id='readPerson'>Neu lesen</button></div>"
+            "<form id='readPersonForm' hidden>");
+    page+=tokenField;
+    page+=F("</form><details><summary>Personendaten vom Cockpit</summary><div class='metrics' id='personDetails'></div>"
+            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Watt- und Pulsgrenzen befinden sich unter Training und Fitness+.</p>"
+            "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
+            "<details><summary>Letztes Training und Gesamtwerte</summary><p class='hint' id='personUnitState'></p><div class='metrics' id='personHistory'></div></details>"
+            "<details><summary>Technische Rohdaten</summary><div class='metrics' id='personTechnical'></div><pre id='personBytes'>—</pre></details>"
+            "</details><details class='settings'><summary>Personennamen verwalten</summary>"
+            "<p class='hint'>Andere Personen am Cockpit auswählen. Die Namen bleiben lokal.</p>");
+    for (unsigned slot=1;slot<=4;++slot) {
+        const String label=personNames[slot-1].length() ? htmlEscape(personNames[slot-1]) : "Person "+String(slot);
+        page+="<form method='post' action='/control/action'>"+tokenField;
+        page+="<input type='hidden' name='slot' value='"+String(slot)+"'>";
+        page+="<label><span data-person-label='"+String(slot)+"'>"+label+"</span> · Platz "+String(slot)+"<input name='name' maxlength='32' value='"+htmlEscape(personNames[slot-1])+"' placeholder='Person "+String(slot)+"'></label>";
+        page+=F("<button class='secondary' name='action' value='profile-name'>Namen speichern</button></form>");
+    }
+    page+=F("</details></section>");
+    page+=F("<section class='card compactRow settings'>"
+        "<div><div class='label'>Cockpit-Uhr</div><strong id='cockpitClock'>—</strong><p class='hint' id='cockpitDate'>Datum wird gelesen</p></div>"
         "<button type='button' class='secondary' id='editClock' aria-label='Cockpit-Uhr bearbeiten'>✎ Uhr ändern</button></section>"
         "<dialog class='editDialog' id='clockDialog'><h2>Cockpit-Uhr</h2>"
         "<p class='muted'>Datum und Uhrzeit im Stillstand setzen.</p>"
@@ -21,27 +43,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             "<button name='action' value='clock-ntp' class='secondary' formnovalidate>Dongle-Zeit übertragen</button> "
             "<button type='button' class='secondary' data-close>Schließen</button>"
             "</form></dialog><p class='hint' id='settingState' role='status'></p>");
-    page+=F("<h2 class='section'>Personen</h2><section class='card'>"
-            "<div class='compactRow'><div><strong id='activePerson'>Person wird gelesen</strong>"
-            "<p class='hint' id='personReadState' role='status'>Warte auf Cockpit.</p></div>"
-            "<button type='button' class='secondary' id='readPerson'>Neu lesen</button></div>"
-            "<form id='readPersonForm' hidden>");
-    page+=tokenField;
-    page+=F("</form><div class='metrics' id='personDetails'></div>"
-            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Watt- und Pulsgrenzen befinden sich unter Training und Fitness+.</p>"
-            "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
-            "<details><summary>Letztes Training und Gesamtwerte</summary><p class='hint' id='personUnitState'></p><div class='metrics' id='personHistory'></div></details>"
-            "<details><summary>Technische Rohdaten</summary><div class='metrics' id='personTechnical'></div><pre id='personBytes'>—</pre></details>"
-            "<details class='settings'><summary>Personenplätze und Namen auf dem Dongle</summary>"
-            "<p class='hint'>Andere Personen am Cockpit auswählen. Die Namen bleiben lokal.</p>");
-    for (unsigned slot=1;slot<=4;++slot) {
-        const String label=personNames[slot-1].length() ? htmlEscape(personNames[slot-1]) : "Person "+String(slot);
-        page+="<form method='post' action='/control/action'>"+tokenField;
-        page+="<input type='hidden' name='slot' value='"+String(slot)+"'>";
-        page+="<label><span data-person-label='"+String(slot)+"'>"+label+"</span> · Platz "+String(slot)+"<input name='name' maxlength='32' value='"+htmlEscape(personNames[slot-1])+"' placeholder='Person "+String(slot)+"'></label>";
-        page+=F("<button class='secondary' name='action' value='profile-name'>Namen speichern</button></form>");
-    }
-    page+=F("</details></section>");
+
 }
 bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
                       unsigned& hour,unsigned& minute,unsigned& second) {

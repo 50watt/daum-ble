@@ -71,6 +71,7 @@ void liveStatusApi() {
     body+=F(",\"canRestartDongle\":"); body+=canRestartDongle() ? "true" : "false";
     body+=F(",\"cockpitResetReason\":"); body+=jsonString(cockpitResetReason());
     body+=F(",\"dongleRestartReason\":"); body+=jsonString(dongleRestartReason());
+    body+=F(",\"uptimeSeconds\":"); body+=String(uint32_t(esp_timer_get_time()/1000000));
     body+=F(",\"heapFree\":"); body+=String(ESP.getFreeHeap());
     body+=F(",\"heapLargest\":"); body+=String(ESP.getMaxAllocHeap());
     body+=F(",\"heapMin\":"); body+=String(ESP.getMinFreeHeap());

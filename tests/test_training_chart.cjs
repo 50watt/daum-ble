@@ -27,6 +27,8 @@ assert.equal(run('chartDomain(70*60000).start'),10*60000);
 run("mergeHistory({boot:'a',generation:1,start:1,next:2,points:[[30,100,120,80]]})");
 assert.equal(run('samples.length'),2);
 run('drawChart()');
+assert.equal(canvas.width,640);assert.equal(canvas.height,360);
+sandbox.window.devicePixelRatio=3;run('drawChart()');assert.equal(canvas.width,960);assert.equal(canvas.height,540);
 assert.ok(run('chartTickStep(30*minute,180,60)')>run('chartTickStep(30*minute,600,60)'));
 assert.equal(run('referenceLines(null).length'),0);
 assert.equal(run('referenceLines({watts:105,pulse:135}).length'),2);

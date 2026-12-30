@@ -33,7 +33,7 @@ Im USB-Setup kann mit **„WLAN überspringen“** direkt zur Inbetriebnahme am 
 3. „WLAN-Einstellungen speichern und testen“ wählen. Falls nötig den LEOTRO-USB-Port freigeben. Der Flasher speichert die Zugangsdaten lokal per Web Serial und prüft dann die Verbindung.
 4. Auf die Bestätigung der WLAN-Verbindung warten. Der Flasher zeigt die IP-Adresse als anklickbaren Link an. Zur Anmeldung das eigene Web-Passwort eingeben. Bei Fehler WLAN-Name und Passwort prüfen oder die Hotspot-Alternative nutzen.
 
-**WLAN später ändern:** Im verbundenen Webinterface unter Konfiguration → WLAN ändern erscheint beim Öffnen die Suche nach erreichbaren 2,4-GHz-Netzen. Netz auswählen (oder SSID manuell eingeben), WLAN-Passwort eingeben und Verbinden wählen. Nur bei beendetem Training und freigegebener Steuerung. Sollte sich die IP-Adresse ändern, die neue Adresse im Router nachsehen. Bei fehlgeschlagener Verbindung versucht der Dongle nach etwa 40 Sekunden das bisherige WLAN wiederherzustellen. Ein Setup-Hotspot ist dafür nicht nötig und bleibt separat als Wiederherstellungsoption verfügbar. Zugangsdaten werden wie die übrige lokale Bedienung über HTTP übertragen, daher nur im vertrauenswürdigen Heimnetz verwenden.
+**WLAN später ändern:** Im verbundenen Webinterface unter Konfiguration → Verbindungen und Zugang → WLAN erscheint beim Öffnen die Suche nach erreichbaren 2,4-GHz-Netzen. Netz auswählen (oder SSID manuell eingeben), WLAN-Passwort eingeben und Verbinden wählen. Nur bei beendetem Training und freigegebener Steuerung. Sollte sich die IP-Adresse ändern, die neue Adresse im Router nachsehen. Bei fehlgeschlagener Verbindung versucht der Dongle nach etwa 40 Sekunden das bisherige WLAN wiederherzustellen. Ein Setup-Hotspot ist dafür nicht nötig und bleibt separat als Wiederherstellungsoption verfügbar. Zugangsdaten werden wie die übrige lokale Bedienung über HTTP übertragen, daher nur im vertrauenswürdigen Heimnetz verwenden.
 
 Die USB-Seite sendet keine Zugangsdaten an einen Webserver. Der Dongle speichert sie lokal. Der Flasher meldet Erfolg erst nach einer bestätigten WLAN-Verbindung mit IP-Adresse.
 
@@ -64,7 +64,7 @@ Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unt
 
 ### Training im Webinterface
 
-Im Kopf stehen die aktive Cockpit-Person und die Verbindungen. Die Verbindungssymbole öffnen bei Bedarf die Verbindungsdetails. Das Zahnrad öffnet die Konfiguration. Unter dem aktuellen Programm erscheinen die dazu passenden Messwerte und verfügbaren Optionen. Beim Cardio-Programm wird der gespeicherte Zielpuls vom zuletzt quittierten Zielpuls unterschieden. Das Programm lässt sich im Stillstand über die nach Kategorien filterbare Auswahl wechseln. Die Vorschau zeigt dokumentierte Dauer, maximale Last, Zielgruppe und Trainingscharakter sowie nach Möglichkeit eine Leistungsgrafik. Digitalisierte Originaldiagramme (zunächst Programm 9) und schematische Kurven sind als Näherungen gekennzeichnet. Die Originaldiagramme sind in der verlinkten Herstelleranleitung zu finden.
+Im Kopf stehen die aktive Cockpit-Person und die Verbindungen. Die Verbindungssymbole öffnen bei Bedarf die Verbindungsdetails. Das Zahnrad öffnet die Konfiguration. Unter dem aktuellen Programm erscheinen die dazu passenden Messwerte und verfügbaren Optionen. Beim Cardio-Programm wird der gespeicherte Zielpuls vom zuletzt quittierten Zielpuls unterschieden. Das Programm lässt sich im Stillstand über die nach Kategorien filterbare Auswahl wechseln. Die Vorschau zeigt dokumentierte Dauer, maximale Last, Zielgruppe und Trainingscharakter sowie nach Möglichkeit eine Leistungsgrafik. Die Vorschau enthält digitalisierte Originaldiagramme für Programme 1–46 und die 21 Tour-Etappen. Je nach Programm sind es Watt, Zielpuls oder Höhenmeter. Die grafisch abgelesenen Werte können von den gedruckten Eckdaten abweichen. Die Originaldiagramme sind in der verlinkten Herstelleranleitung zu finden.
 
 Watt- und Pulsgrenze direkt in den Feldern einstellen und „Temporäre Limits übertragen“ wählen. Die Profilwerte dienen als Vorgabe, 0 bedeutet kein Limit. Die Übertragung ist nur im Stillstand für Person 1–4 ohne aktive Steuerung möglich. Eine Quittierung bestätigt den Empfang, nicht die tatsächliche Wirkung oder dauerhafte Speicherung. Nicht verfügbare oder veraltete Cockpit-Daten werden nicht als gültige Messwerte angezeigt.
 
@@ -150,7 +150,7 @@ Incyclist unterstützt außerdem WiFi-Direct-Connect-Trainer. Das ist jedoch ein
 
 ## Firmware aktualisieren und wiederherstellen
 
-In Konfiguration → Firmware-Update gibt es drei Wege:
+In Konfiguration → Wartung → Firmware-Update gibt es drei Wege:
 
 - **Online-Update:** „Auf Update prüfen“, anschließend bei Bedarf „Update installieren“. Die Suche unterbricht das Training nicht. Browser und Dongle benötigen Internetzugang für Suche bzw. Download.
 - **Manuelles Update (Datei):** die passende [LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin) herunterladen und als Datei hochladen.
@@ -159,6 +159,12 @@ In Konfiguration → Firmware-Update gibt es drei Wege:
 Vor der Installation Training beenden und aufhören zu treten. Bluetooth wird erst bei ausdrücklicher Installation vorübergehend getrennt. Das Webinterface zeigt Fortschritt an und prüft nach dem Neustart Version und Erreichbarkeit. Eine erneute Anmeldung kann notwendig sein. Ein Training auf Apple Watch oder in einer externen App wird nicht automatisch beendet.
 
 Falls der Dongle nicht mehr erreichbar ist, bleibt der [USB-Web-Flasher](https://50watt.github.io/daum-ble/) die Wiederherstellungsoption. Einstellungen nicht löschen, sofern kein Werksreset gewünscht ist. Nach einem Versionswechsel WLAN, Bluetooth und Training prüfen. [Releases und Prüfsummen](https://github.com/50watt/daum-ble/releases) · [Technische Details zum Update](technik.md#firmware-update-und-rollback).
+
+## Konfiguration und Diagnose
+
+Über das Zahnrad sind Personen und Cockpit-Uhr, WLAN, Bluetooth und Web-Passwort, Firmware-Update und Neustarts erreichbar.
+
+Bei einer Störung zuerst die Verbindungssymbole prüfen. „Diagnose und Support“ enthält die technische Ansicht und einen lokalen JSON-Download. Der Bericht enthält Firmware, Betriebszeit, Speicher, WLAN-Signal, RS232- und Bluetooth-Zähler, Trennungsgründe und Web-Latenz. Persönliche Daten, WLAN-Name, Adressen, Passwörter und Rohtelegramme werden nicht exportiert. Vor einer Weitergabe prüfen. Der Bericht wird nicht automatisch übertragen.
 
 ## Bei Problemen
 
