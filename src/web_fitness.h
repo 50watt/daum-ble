@@ -31,8 +31,13 @@ void fitnessAction() {
     else if (action=="stage") {
         unsigned n=0;
         ok=parseUnsignedArg("stage",n,3) && fitnessTarget(tab,int(n),0);
-    } else if (action=="minus" || action=="plus") {
-        ok=fitnessTarget(tab,-1,action=="minus" ? -5 : 5);
+    } else if (action=="minus" || action=="plus" || action=="minus15" || action=="plus15") {
+        unsigned base=0;
+        const auto st=webFitnessStatus(tab);
+        const int adjustment=action=="minus" ? -5 : action=="plus" ? 5 : action=="minus15" ? -15 : 15;
+        ok=st.owns && st.adjustmentBase>=0 &&
+            parseUnsignedArg("base",base,daum::maxPowerW) && int(base)==st.adjustmentBase &&
+            fitnessTarget(tab,-1,adjustment);
     } else if (action=="calculate" || action=="save") {
         const auto st=webFitnessStatus(tab);
         unsigned person=0, ftp=0;
@@ -77,6 +82,8 @@ void fitnessAction() {
     body+=F(",\"name\":"); body+=jsonString(label);
     body+=F(",\"actual\":"); body+=String(st.actual);
     body+=F(",\"rpm\":"); body+=String(st.rpm);
+    body+=F(",\"pulse\":"); body+=String(st.pulse);
+    body+=F(",\"adjustmentBase\":"); body+=String(st.adjustmentBase);
     body+=F(",\"confirmed\":"); body+=String(st.confirmed);
     body+=F(",\"requested\":"); body+=String(st.requested);
     body+=F(",\"maximum\":"); body+=String(st.maximum);
@@ -143,7 +150,12 @@ button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disab
 details{margin-top:12px;background:#243244;padding:12px;border-radius:12px}summary{cursor:pointer;font-weight:650}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}label{display:block;font-size:.85rem;margin-top:8px}
 input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;border:1px solid #53657b}
-#status{min-height:2.5em}
+#status:empty,#powerFeedback:empty{display:none}
+.adjustments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.adjustments button{padding:8px 2px;font-size:.95rem;white-space:nowrap}
+#release{background:transparent;color:var(--muted);font-weight:500;font-size:.85rem;padding:8px 4px;margin-top:8px;text-decoration:underline;text-underline-offset:3px}
+#release[hidden]{display:none}
+.metric.pulse strong{color:var(--pulse-line)}
 #trainingSetup [hidden],#trainingSetup[hidden]{display:none!important}
 #chartDetails label{display:inline-flex;align-items:center;gap:4px;margin-right:8px}#chartDetails input{display:inline-block;width:16px;min-height:16px;margin:0;padding:0}
 @media(max-width:280px){.metrics{grid-template-columns:1fr 1fr}.stage{min-height:70px}}
@@ -155,8 +167,8 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
     connectionHeader(page);
     page+=F(R"HTML(</header>
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
-<div class="metric"><span class="muted">Soll</span><strong id="target">—</strong><small id="targetState">W</small></div>
-<div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div></div>
+<div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div>
+<div class="metric pulse"><span class="muted">Puls</span><strong id="pulse">—</strong><small>bpm</small></div></div>
 <div class="row" id="manualRow" hidden><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 <section id="trainingSetup">
@@ -172,8 +184,8 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong><small></small></button>
 <button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong><small></small></button>
 <button id="s3" class="stage" disabled><span>All Out</span><strong>—</strong><small></small></button></div>
-<div class="row"><button id="minus" disabled>−5 W</button><button id="plus" disabled>+5 W</button></div>
-<div class="row"><button id="release" disabled>Freigeben</button></div>
+<div class="adjustments"><button id="minus15" disabled>−15 W</button><button id="minus" disabled>−5 W</button><button id="plus" disabled>+5 W</button><button id="plus15" disabled>+15 W</button></div>
+<p id="powerFeedback" class="muted" role="status"></p>
 <p id="status" role="status" class="muted">Lade Cockpit-Daten …</p>
 <details id="chartDetails"><summary>Trainingsverlauf</summary>
 <label style="color:var(--accent)"><input id="showWatts" type="checkbox" checked> W</label>
@@ -181,6 +193,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <label style="color:var(--green)"><input id="showRpm" type="checkbox" checked> U/min</label>
 <canvas id="trainingChart" width="360" height="180" style="width:100%;height:180px;display:block" role="img" aria-label="Leistung, Puls und Trittfrequenz"></canvas>
 <p class="muted" id="chartReferences" hidden></p><p class="muted" id="chartRange">Trainingsverlauf wird geladen …</p></details>
+<button id="release" hidden disabled>Steuerung freigeben</button>
 <details id="settings"><summary>Persönliche Leistungsstufen</summary>
 <label>FTP (W, optional)<input id="ftp" type="number" min="0" max="800" step="1" inputmode="numeric" placeholder="Nicht bekannt"></label>
 <p class="muted">55 / 75 / 95 / 115 % der FTP, auf 5 W gerundet. Vorschlag, keine Apple-Vorgabe.</p>
@@ -229,7 +242,7 @@ limitFields.forEach(f=>f.addEventListener('input',()=>{limitDirty=true;if(state)
 function fill(d){el('ftp').value=d.ftp||'';stages.forEach(i=>el('w'+i).value=d.watts[i]||'');}
 fields.forEach(f=>f.addEventListener('input',()=>{dirty=true;el('start').disabled=true;el('discard').disabled=false;}));
 function disabled(){
- for(const id of ['s0','s1','s2','s3','minus','plus','manual','start','release','calculate','save','discard']) el(id).disabled=true;
+ for(const id of ['s0','s1','s2','s3','minus15','minus','plus','plus15','manual','start','release','calculate','save','discard']) el(id).disabled=true;
 }
 // BEGIN fitness power feedback
 function renderPower(d){
@@ -240,8 +253,15 @@ function renderPower(d){
  const target=requested>=0?requested:confirmed;
  el('actual').textContent=valid(actual)?actual:'—';
  el('rpm').textContent=valid(rpm)?rpm:'—';
- el('target').textContent=valid(target)?target:'—';
- el('targetState').textContent=requested>=0?'W · angenommen':confirmed>=0?'W · quittiert':'W';
+ el('pulse').textContent=valid(d?.pulse)&&d.pulse>0?d.pulse:'—';
+ const onStage=valid(target)&&d?.watts?.includes(target);
+ const base=d?.owns&&valid(d.adjustmentBase)?d.adjustmentBase:-1;
+ el('powerFeedback').textContent=valid(target)&&!onStage?
+  (requested>=0?'Soll angenommen: ':'Soll quittiert: ')+target+' W':
+  base>=0&&confirmed<0&&requested<0?'± ab Ist: '+base+' W':
+  d?.owns&&base<0&&requested<0?'± verfügbar bei eindeutiger aktueller Leistung.':'';
+ for(const [id,delta] of [['minus15',-15],['minus',-5],['plus',5],['plus15',15]])
+  el(id).disabled=!d?.owns||d.busy||base<0||base+delta<25||base+delta>d.maximum;
  stages.forEach(i=>{
   const b=el('s'+i),w=d?.watts?.[i];
   const configured=Number.isFinite(w)&&w>0;
@@ -273,6 +293,7 @@ function renderFitnessContext(d){
  const programLabel=!knownProgram?'Keine aktuellen Cockpit-Daten.':
   d.program===0?'Cockpit: Manuelles Programm 0.':'Cockpit: '+d.programName+' (Programm '+d.program+').';
  const programNote=knownProgram&&d.programState&&d.programState!=='Noch kein Wechsel angefordert'?' '+d.programState+'.':'';
+ el('programStatus').hidden=knownProgram&&d.program===0&&!!d.owns;
  el('programStatus').textContent=programLabel+programNote;
 }
 // END fitness context
@@ -289,14 +310,13 @@ function render(d,action){
  renderPower(d);
  renderStart(d);
  el('release').disabled=!d.owns;el('release').hidden=!d.owns;
- el('minus').disabled=!d.owns||d.busy||d.confirmed<30;
- el('plus').disabled=!d.owns||d.busy||d.confirmed<0||d.confirmed+5>d.maximum;
  el('calculate').disabled=!d.canSave;el('save').disabled=!d.canSave;el('discard').disabled=!dirty;
  fields.forEach(f=>f.disabled=!d.canSave);
  el('status').textContent=!d.ok?d.message:action==='calculate'?'Vorschlag berechnet – bei Bedarf anpassen und speichern.':
   action==='save'?'Leistungsstufen gespeichert.':action==='manual'?d.message:d.startBusy?d.startResult:d.owns?d.message:d.occupied?'Eine andere Steuerung ist aktiv.':
   d.person<0?'Keine aktuellen Cockpit-Daten.':!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
   dirty?'Änderungen zuerst speichern oder verwerfen.':d.available?d.message+' · Bereit zur Übernahme.':d.message+' Manuelles Programm 0 und Freigabe prüfen.';
+ if(d.ok&&d.owns&&d.message==='Zielleistung quittiert')el('status').textContent='';
 }
 async function request(action,extra={}){
  if(busy){
@@ -318,7 +338,10 @@ el('start').onclick=()=>{
  if(person===0)request('start',{person});
  else if(validLimits())request('training-start',{person,limitWatts:el('limitWatts').value,limitPulse:el('limitPulse').value});
 };
-for(const action of ['release','minus','plus'])el(action).onclick=()=>request(action);
+el('release').onclick=()=>request('release');
+for(const action of ['minus15','minus','plus','plus15'])el(action).onclick=()=>{
+ if(state?.owns&&state.adjustmentBase>=0)request(action,{base:state.adjustmentBase});
+};
 el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
 el('calculate').onclick=()=>request('calculate',{person,ftp:el('ftp').value||'0'});
 el('save').onclick=()=>request('save',{person,ftp:el('ftp').value||'0',...Object.fromEntries(stages.map(i=>['w'+i,el('w'+i).value]))});

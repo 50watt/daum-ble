@@ -29,7 +29,7 @@ bool fitnessAcquire(const String& tab) {
         !daum::validFitnessProfile(fitnessProfiles[latest.person])) return false;
     owner=kFitnessOwner;
     fitnessTab=tab; fitnessPerson=latest.person; fitnessSeen=millis();
-    fitnessConfirmed=-1; fitnessQueued=-1;
+    fitnessConfirmed=-1; fitnessQueued=-1; fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage="Aktiv. Intensität wählen.";
     simulation=false; lastSimPower=-1;
     return true;
@@ -39,14 +39,40 @@ bool fitnessRelease(const String& tab) {
     releaseControl();
     return true;
 }
+// Run data has a single Watt field, not a separately verified cockpit setpoint.
+// A sustained difference invalidates the active web reference, never sends a command.
+void observeFitnessPower(const DaumRunData& data) {
+    if (!webFitnessActive() || fitnessConfirmed<0 || data.person!=fitnessPerson ||
+        data.program!=0 || !data.pedalling || !data.rpm ||
+        !data.controlMeasurementsValid() || data.measuredWatts()==unsigned(fitnessConfirmed)) {
+        fitnessMismatchSamples=0; return;
+    }
+    if (++fitnessMismatchSamples>=3) {
+        fitnessConfirmed=-1; fitnessMismatchSamples=0;
+        fitnessMessage="Leistung weicht vom Web-Soll ab. Cockpit prüfen.";
+    }
+}
+// Only use a fresh, valid moving measurement for relative actions. When the
+// last Web acknowledgement disagrees, wait for the discrepancy to settle.
+int fitnessAdjustmentBase() {
+    if (!freshRunData() || !latest.pedalling || !latest.rpm ||
+        !latest.controlMeasurementsValid()) return -1;
+    const int measured=int(latest.measuredWatts());
+    if (!daum::validPowerTarget(measured) ||
+        (fitnessConfirmed>=0 && measured!=fitnessConfirmed)) return -1;
+    return measured;
+}
 bool fitnessTarget(const String& tab,int stage,int adjustment) {
     if (!fitnessOwns(tab) || !fitnessReady() || latest.person!=fitnessPerson ||
         daum::fitnessLeaseExpired(millis(),fitnessSeen) ||
         pending==Request::Control || fitnessQueued>=0) return false;
-    const int watts=stage>=0 && stage<4 ? fitnessProfiles[fitnessPerson].watts[stage] :
-        fitnessConfirmed>=0 && (adjustment==5 || adjustment==-5) ? fitnessConfirmed+adjustment : -1;
+    const bool relative=stage==-1 && (adjustment==5 || adjustment==-5 || adjustment==15 || adjustment==-15);
+    const int base=relative ? fitnessAdjustmentBase() : -1;
+    const int watts=stage>=0 && stage<4 && adjustment==0 ? fitnessProfiles[fitnessPerson].watts[stage] :
+        relative && base>=0 ? base+adjustment : -1;
     if (!daum::validPowerTarget(watts,effectiveTrainingMaxPower())) return false;
     fitnessQueued=watts;
+    fitnessQueuedBase=base;
     fitnessSeen=millis();
     fitnessMessage="Warte auf Watt-Quittierung";
     return true;
@@ -66,8 +92,10 @@ WebFitnessStatus webFitnessStatus(const String& tab) {
             person>=0 && canWriteSettings(),person,
             fresh && latest.valid(InvalidPower) ? int(latest.measuredWatts()) : -1,
             fresh && latest.valid(InvalidRpm) ? int(latest.measuredRpm()) : -1,
+            fresh && latest.valid(InvalidPulse) && latest.pulse ? int(latest.pulse) : -1,
             owns ? fitnessConfirmed : -1,requested,
-            effectiveTrainingMaxPower(),fitnessMessage};
+            effectiveTrainingMaxPower(),owns && fitnessReady() && latest.person==fitnessPerson && !busy ?
+                fitnessAdjustmentBase() : -1,fitnessMessage};
 }
 // The persisted profile is a default only; 0x74 cannot read back temporary limits.
 int fitnessDefaultWatts() {
@@ -181,9 +209,14 @@ void serviceFitness() {
         releaseControl("Wattwert außerhalb des gültigen Bereichs.");
         return;
     }
+    if (fitnessQueuedBase>=0 && fitnessAdjustmentBase()!=fitnessQueuedBase) {
+        fitnessQueued=fitnessQueuedBase=-1;
+        fitnessMessage="Leistung inzwischen geändert. Bitte erneut wählen.";
+        return;
+    }
     job={}; job.fitnessWeb=true; job.op=0x05; job.cmd.power=fitnessQueued;
     job.wire[0]=0x51; job.wire[1]=address;
     job.wire[2]=uint8_t(fitnessQueued/daum::powerStepW); job.size=3;
-    fitnessQueued=-1;
+    fitnessQueued=fitnessQueuedBase=-1;
     sendControlJob();
 }

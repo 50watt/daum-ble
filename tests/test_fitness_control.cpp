@@ -9,7 +9,8 @@
 // transport stub. The shared serial bus and BLE callbacks remain hardware/CI tests.
 using String=std::string;
 constexpr int kFitnessOwner=65536, WL_CONNECTED=3;
-int owner=-1, fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1;
+int owner=-1, fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
+uint8_t fitnessMismatchSamples=0;
 String fitnessTab, controlToken="configured";
 uint32_t fitnessSeen=0, now=100;
 const char* fitnessMessage="";
@@ -48,7 +49,7 @@ struct Job { bool fitnessWeb=false; uint8_t op=0, wire[3]{}; size_t size=0; stru
 uint8_t address=0;
 struct WebFitnessStatus {
     bool available, owns, occupied, busy, canSave;
-    int person, actual, rpm, confirmed, requested, maximum;
+    int person, actual, rpm, pulse, confirmed, requested, maximum, adjustmentBase;
     const char* message;
 };
 void loadFitnessProfiles() {}
@@ -60,7 +61,7 @@ bool canWriteSettings() { return fresh && owner<0; }
 bool webFitnessActive() { return owner==kFitnessOwner; }
 uint32_t millis() { return now; }
 void releaseControl(const char* reason="released") {
-    owner=-1; fitnessTab=""; fitnessQueued=fitnessConfirmed=fitnessPerson=-1; fitnessMessage=reason;
+    owner=-1; fitnessTab=""; fitnessQueued=fitnessConfirmed=fitnessPerson=fitnessQueuedBase=-1; fitnessMismatchSamples=0; fitnessMessage=reason;
 }
 unsigned programRequests=0;
 bool queueProgram(unsigned program) {
@@ -106,8 +107,26 @@ int main() {
     assert(webFitnessStatus("a").requested==105);
     pending=Request::None; fitnessConfirmed=105;
     assert(webFitnessStatus("a").requested==-1 && webFitnessStatus("a").confirmed==105);
+    // Relative actions are based on current valid moving Watt data, never a stale ack.
+    assert(!fitnessTarget("a",-1,5));
+    latest.pedalling=true; latest.rpm=90; latest.watts=105; latest.pulse=130;
+    assert(webFitnessStatus("a").pulse==130 && webFitnessStatus("a").adjustmentBase==105);
+    assert(!fitnessTarget("a",-1,25));
+    assert(fitnessTarget("a",-1,15) && fitnessQueued==120 && fitnessQueuedBase==105);
+    latest.watts=100; serviceFitness(); // changed during the queue: do not send
+    assert(fitnessQueued<0 && sends==1);
+    observeFitnessPower(latest); observeFitnessPower(latest);
+    assert(fitnessConfirmed==105 && !fitnessTarget("a",-1,-15));
+    latest.watts=105; observeFitnessPower(latest);
+    latest.watts=100; observeFitnessPower(latest); observeFitnessPower(latest);
+    assert(fitnessConfirmed==105);
+    observeFitnessPower(latest);
+    assert(fitnessConfirmed==-1 && sends==1 && webFitnessStatus("a").adjustmentBase==100);
+    assert(fitnessTarget("a",-1,-15) && fitnessQueued==85);
+    fitnessQueued=fitnessQueuedBase=-1;
     trainingProfile.personalLimitW=110; trainingProfile.limitKnown=true;
-    assert(!fitnessTarget("a",3,0) && fitnessTarget("a",-1,5));
+    assert(!fitnessTarget("a",3,0) && !fitnessTarget("a",-1,15) && fitnessTarget("a",-1,5));
+    latest.pedalling=false; latest.rpm=0;
     latest.person=2; serviceFitness();
     assert(owner<0 && sends==1 && fitnessQueued<0);
     latest.person=1;

@@ -233,6 +233,7 @@ void finishFrame() {
         if (job.fitnessWeb) {
             if (webFitnessActive()) {
                 fitnessConfirmed=job.cmd.power;
+                fitnessMismatchSamples=0;
                 fitnessMessage="Zielleistung quittiert";
                 const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
                 ftStatus(0x08,w,2);
@@ -307,6 +308,7 @@ void finishFrame() {
         if (temporaryLimitPerson!=data.person || temporaryLimitProgram!=data.program)
             clearTemporaryLimits();
         latest=data;
+        observeFitnessPower(data);
         if (fitnessStartPhase==FitnessStartPhase::Profile && fitnessStartAcked)
             fitnessStartVerified=true; // actual context checked by the start service
 

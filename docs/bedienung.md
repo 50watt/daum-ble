@@ -103,8 +103,8 @@ Dort die Einstellungen zu Leistungsbereichen und FTP prüfen. Die von Apple Watc
 2. Im lokalen WebUI **Fitness+** öffnen. Unter „Persönliche Leistungsstufen“ optional die FTP in Watt angeben und „Stufen berechnen“ wählen.
 3. Die vorgeschlagenen Wattwerte prüfen und bei Bedarf anpassen. Im Stillstand mit der personalisierten Schaltfläche speichern (z. B. „Für Dieter speichern“ bzw. „Für Person 2 speichern“).
 4. Fitness+ auf dem iPad starten. Das Video kann z. B. im Bild-in-Bild-Modus neben der Steuerseite laufen, sofern die iPadOS-Version und App dies erlauben. Alternativ die Steuerseite auf einem zweiten Gerät öffnen.
-5. In Daum Connect die beiden Limits prüfen und bei Bedarf ändern, dann „Starte Training“ wählen. Programm 0 wird automatisch gewählt und die Steuerung erst nach Quittierung übernommen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Plus/Minus verändern das zuletzt vom Cockpit quittierte Ziel um jeweils 5 W.
-6. Nach dem Training „Freigeben“ wählen. Die Last am Cockpit bleibt unverändert.
+5. In Daum Connect die beiden Limits prüfen und bei Bedarf ändern, dann „Starte Training“ wählen. Programm 0 wird automatisch gewählt und die Steuerung erst nach Quittierung übernommen. Während des Trainings mit einem Tippen zwischen Easy, Moderate, Hard und All Out wechseln. Mit ±5 W und ±15 W die Leistung beim Treten anpassen. Die frische Ist-Leistung dient als geprüfter Bezugswert. Bei unklarer Leistung sind die relativen Tasten deaktiviert.
+6. Nach dem Training „Steuerung freigeben“ unterhalb des Diagramms wählen. Die Last am Cockpit bleibt unverändert.
 
 <img src="images/fitness-ipad-diagram.jpg" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, 93 RPM, 105 W Soll und Ist sowie Trainingsverlauf mit Leistung, Herzfrequenz und Kadenz">
 
@@ -121,9 +121,9 @@ Die Berechnung rundet auf 5 W und begrenzt den Vorschlag auf den Gerätebereich 
 
 FTP und die vier Stufen werden auf dem Adapter pro Cockpit-Person gespeichert. Eine FTP-Berechnung oder Profilspeicherung sendet keine Wattbefehle. Es erfolgt kein automatischer FTP-Abgleich mit der Watch.
 
-**Soll angenommen** bedeutet, dass der Dongle die Anforderung erhalten hat. **Soll quittiert** bedeutet, dass das Cockpit den Befehl bestätigt hat. **Ist** ist der gemessene Wattwert. Die Quittierung ist keine unabhängige Messung der tatsächlichen Last.
+**Soll angenommen** bedeutet, dass der Dongle die Anforderung erhalten hat. **Soll quittiert** bedeutet, dass das Cockpit den Befehl bestätigt hat. **Ist** ist der gemessene Wattwert. Die Quittierung ist keine unabhängige Messung der tatsächlichen Last. Bei drei gültigen, aufeinanderfolgenden Laufdaten mit abweichender Leistung wird die Soll-Markierung ausgeblendet. Der Dongle ändert die Last dabei nicht automatisch. Die Puls-Kachel zeigt die vom Daum gemeldete Herzfrequenz, nicht direkt die Apple-Watch-Messung.
 
-Die Watt- und Pulsgrenzen gelten nur für das aktuelle Training. Die Cockpit-Steuerung bleibt verfügbar. Nach dem Training explizit „Freigeben“ wählen; dadurch wird die Last nicht automatisch verändert. [Technische Details](technik.md#fitness-steuerung-und-trainingsverlauf).
+Die Watt- und Pulsgrenzen gelten nur für das aktuelle Training. Die Cockpit-Steuerung bleibt verfügbar. Nach dem Training explizit „Steuerung freigeben“ unterhalb des Diagramms wählen; dadurch wird die Last nicht automatisch verändert. [Technische Details](technik.md#fitness-steuerung-und-trainingsverlauf).
 
 ## 6. Garmin, Polar und andere Fitnessuhren
 

@@ -74,8 +74,8 @@ Für die vier Wattstufen im lokalen Webinterface **Fitness+** öffnen:
 
 1. Persönliche Leistungsstufen einstellen (optional aus der FTP berechnen) und speichern.
 2. Watt- und Pulsgrenze für das aktuelle Training prüfen, „Starte Training“ wählen.
-3. Easy, Moderate, Hard oder All Out antippen. Soll und Ist werden angezeigt.
-4. Nach dem Training „Freigeben“ wählen.
+3. Easy, Moderate, Hard oder All Out antippen. Mit ±5 W bzw. ±15 W die Leistung beim Treten anpassen.
+4. Nach dem Training „Steuerung freigeben“ unterhalb des Diagramms wählen.
 
 Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die Personendaten im Daum werden nicht überschrieben; die temporären Limits gelten für das jeweilige Training.
 

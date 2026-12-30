@@ -73,11 +73,13 @@ int owner=-1;
 constexpr int kFitnessOwner=65536;
 String fitnessTab;
 uint32_t fitnessSeen=0;
-int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1;
+int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
+uint8_t fitnessMismatchSamples=0;
 const char* fitnessMessage="Steuerung nicht aktiv";
 bool webFitnessActive() { return owner==kFitnessOwner; }
 void clearFitness(const char* reason) {
     fitnessTab=""; fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
+    fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage=reason;
 }
 uint32_t lastData=0;
@@ -87,6 +89,7 @@ const char* lastLinkError="Kein Fehler erfasst";
 char lastBadFrame[3*32+1]="";
 unsigned lastSpeed=0;
 DaumRunData latest{};
+void observeFitnessPower(const DaumRunData& data);
 bool simulation=false;
 ftms::Simulation simParams{};
 int lastSimPower=-1;
