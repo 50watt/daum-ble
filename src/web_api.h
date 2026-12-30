@@ -101,6 +101,7 @@ void liveStatusApi() {
     const int pw=fitnessDefaultWatts(), pp=fitnessDefaultPulse(), pa=webLastPulseAck(), wa=webConfirmedTrainingWatts();
     body+=F(",\"profileLimitW\":"); body+=pw>=0 ? String(pw) : "null";
     body+=F(",\"profileLimitBpm\":"); body+=pp>=0 ? String(pp) : "null";
+    body+=F(",\"temporaryPulseLimit\":"); body+=live.fresh && webTemporaryLimitPulse()>=0 ? String(webTemporaryLimitPulse()) : "null";
     body+=F(",\"pulseState\":"); body+=jsonString(webTrainingPulseState());
     body+=F(",\"lastPulseAck\":"); body+=pa>=0 ? String(pa) : "null";
     body+=F(",\"confirmedW\":"); body+=wa>=0 ? String(wa) : "null";

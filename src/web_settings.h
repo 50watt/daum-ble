@@ -28,7 +28,7 @@ void appendDeviceSettings(String& page, const String& tokenField) {
             "<form id='readPersonForm' hidden>");
     page+=tokenField;
     page+=F("</form><div class='metrics' id='personDetails'></div>"
-            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Watt- und Pulsgrenzen befinden sich unter Fitness+.</p>"
+            "<p class='hint'>Personendaten am Cockpit ändern. Temporäre Watt- und Pulsgrenzen befinden sich unter Training und Fitness+.</p>"
             "<button type='button' class='secondary' data-help='profile'>Feldbeschreibungen</button>"
             "<details><summary>Letztes Training und Gesamtwerte</summary><p class='hint' id='personUnitState'></p><div class='metrics' id='personHistory'></div></details>"
             "<details><summary>Technische Rohdaten</summary><div class='metrics' id='personTechnical'></div><pre id='personBytes'>—</pre></details>"
@@ -56,21 +56,6 @@ bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
     hour=t.substring(0,2).toInt(); minute=t.substring(3,5).toInt();
     second=t.length()==8 ? t.substring(6,8).toInt() : 0;
     return daum::validDate(year,month,day) && daum::validTime(hour,minute,second);
-}
-// Preserve the seven read-only bytes from the verified cockpit snapshot.
-bool parseLimitForm(daum::Profile& profile) {
-    memcpy(profile.values,webPersonData()+8,daum::profileFields);
-    for (unsigned i=7;i<daum::profileFields;++i) {
-        const String key="p"+String(i);
-        unsigned value=0;
-        if (!parseUnsignedArg(key.c_str(),value,i==7 ? daum::maxPowerW : 255)) return false;
-        if (i==7) {
-            if (value%daum::powerStepW) return false;
-            value/=daum::powerStepW;
-        }
-        profile.values[i]=uint8_t(value);
-    }
-    return daum::validProfile(profile);
 }
 const char* profileActionError="";
 bool rejectProfile(const char* reason) {
@@ -131,19 +116,16 @@ bool settingsAction(const String& action) {
         }
     }
     if (action=="training-limits") {
-        const auto live=webLiveStatus();
-        daum::Profile profile{};
-        if (!live.fresh || live.run.person!=slot)
-            return rejectProfile("Aktive Person oder Cockpit-Verbindung hat sich geändert.");
-        if (webPersonDataId()!=slot || webPersonDataMask()!=63)
-            return rejectProfile("Personendaten fehlen oder sind abgelaufen. Neu lesen.");
-        if (!portalWeb.hasArg("snapshot") || portalWeb.arg("snapshot")!=diagnosticHex(webPersonData()+8,12))
-            return rejectProfile("Personendaten haben sich seit dem Öffnen geändert. Neu lesen.");
-        if (!parseLimitForm(profile))
-            return rejectProfile("Formularwerte sind ungültig. Eingabebereiche prüfen.");
+        unsigned watts=0,pulse=0;
+        if (!parseUnsignedArg("watts",watts,daum::maxPowerW) ||
+            !parseUnsignedArg("pulse",pulse,daum::maxPulseBpm) ||
+            (watts!=0 && !daum::validPowerTarget(int(watts))) ||
+            (pulse!=0 && pulse<daum::minPulseLimit))
+            return rejectProfile("Ungültige Limits. Watt: 0 oder 25–800 in 5-W-Schritten. Puls: 0 oder 80–199.");
         const char* reason=profileWriteBlockReason();
         if (*reason) return rejectProfile(reason);
-        if (!queuePerson(slot,profile)) return rejectProfile("Trainingslimits konnten nicht vorgemerkt werden.");
+        if (!queueTrainingLimits(slot,watts,pulse))
+            return rejectProfile("Trainingslimits konnten nicht vorgemerkt werden.");
         profileActionError="";
         return true;
     }

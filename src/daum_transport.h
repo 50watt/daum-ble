@@ -174,14 +174,15 @@ void finishFrame() {
         }
         if (profileTx.busy()) {
             profileTraceEvent("RX Set_Person",rx,rxLength);
+            const int limitW=int(profileTx.desired.values[7])*daum::powerStepW;
+            const int limitPulse=profileTx.desired.values[8];
+            const uint8_t limitPerson=profileTx.slot, limitProgram=profileTx.program;
             if (!profileTx.onAck(sent,size,rx,rxLength)) {
                 failed("person acknowledgement differs"); return;
             }
-            if (fitnessStartPhase==FitnessStartPhase::Profile) {
-                fitnessStartAcked=true;
-                temporaryPowerLimit=int(fitnessStartWatts);
-                temporaryLimitPerson=fitnessStartPerson;
-            }
+            temporaryPowerLimit=limitW; temporaryPulseLimit=limitPulse;
+            temporaryLimitPerson=limitPerson; temporaryLimitProgram=limitProgram;
+            if (fitnessStartPhase==FitnessStartPhase::Profile) fitnessStartAcked=true;
             settingCount=0; settingIndex=0;
             memset(settingFrames,0,sizeof(settingFrames));
             profileWriteState=settingState="Trainingslimits quittiert. Wirkung am Cockpit prüfen, nicht dauerhaft gespeichert.";
@@ -303,9 +304,8 @@ void finishFrame() {
             }
             trainingProfileCandidate={}; trainingProfileAwaitRun=false;
         }
-        if (temporaryLimitPerson!=data.person || data.program!=0) {
-            temporaryPowerLimit=-1; temporaryLimitPerson=255;
-        }
+        if (temporaryLimitPerson!=data.person || temporaryLimitProgram!=data.program)
+            clearTemporaryLimits();
         latest=data;
         if (fitnessStartPhase==FitnessStartPhase::Profile && fitnessStartAcked)
             fitnessStartVerified=true; // actual context checked by the start service

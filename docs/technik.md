@@ -43,6 +43,12 @@ Bluetooth-Name und DHCP-Hostname: `daum-xxxxxx`. Bis zu zwei gleichzeitige BLE-V
 
 Der Aufbau und die App-Kompatibilität wurden am Daum 8008 TRS erprobt. Weitere Classic-Cockpits sowie Garmin und Polar sind noch nicht praktisch geprüft. Ein einstündiges Training mit Apple Watch und iPad wurde am 28.12.2026 erfolgreich absolviert (vor Version 0.6.34). Die automatische FTMS-Laststeuerung in MyWhoosh ist separat zu verifizieren. Ein erfolgreicher Build ersetzt keine Hardware-Abnahme.
 
+## Programmvorschau und temporäre Grenzen
+
+Die Programmdetails nutzen die [8008 TRS-Anleitung, S. 25 und 32–47](https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf). Die Kurve für Programm 1 folgt dem beschriebenen 25-W-Stufenschema. Weitere Vorschauen sind grobe Stützpunkte aus den beschriebenen Diagrammen der [8008 TRS Pro-Anleitung](https://daum-electronic.de/wp-content/uploads/2022/02/8008TRS-pro-bike.pdf), keine aus dem Cockpit ausgelesenen Sollwerte. Fehlen belastbare Verlaufsdaten, gibt es nur die Originalquelle. Die Vorschau hat keinerlei Einfluss auf die Steuerung.
+
+Die Training-Seite verwendet für Watt-/Pulsgrenzen denselben 0x24-Transaktionspfad mit frischen 0x74-Profilblöcken wie der Fitness+-Start. Nur die beiden Limitbytes werden verändert. Person, Programm, Stillstand, exklusiver Steuerungsbesitz und gültige Quittierung werden geprüft. Die zuletzt quittierten Werte werden nur flüchtig für die aktuelle Person und das Programm geführt, bei Personen-/Programmwechsel oder Ende der RS232-Sitzung verworfen. Keine Rücklesung temporärer Limits möglich.
+
 ## Fitness-Steuerung und Trainingsverlauf
 
 FTP und alle vier Stufen werden ausschließlich auf dem Adapter pro Cockpit-Person (einschließlich Gast) gespeichert. Eine FTP-Berechnung oder Profilspeicherung sendet keine Wattbefehle. Es erfolgt kein automatischer FTP-Abgleich mit der Watch. Eine Stufe wird nur nach ausdrücklicher Bedienung übertragen, ausschließlich bei frischen gültigen Daten und im manuellen Programm. Die jeweils angeforderte Sollleistung wird sofort nach Annahme durch den Dongle mit einem gestrichelten Rahmen und „Soll angenommen“ markiert. Nach gültiger RS232-Quittierung erhält die Stufe den durchgezogenen Rahmen und „Soll quittiert“. „Ist“ bezeichnet die tatsächliche gemessene Leistung und erscheint auf der passenden Stufe, wenn die Messung exakt dem Stufenwert entspricht. Bei Zwischenwerten (z. B. nach +5 W oder −5 W) werden Soll und Ist weiterhin oben in Watt angezeigt. Eine RS232-Quittierung ist keine unabhängige Messung der tatsächlichen Last.

@@ -148,6 +148,7 @@ const char* fitnessStartReason();
 const char* fitnessStartResult();
 int effectiveTrainingMaxPower();
 int webTemporaryLimitW();
+int webTemporaryLimitPulse();
 bool fitnessCanSelectManualProgram();
 bool fitnessSelectManualProgram();
 bool fitnessRelease(const String& tab);
@@ -155,7 +156,7 @@ bool fitnessTarget(const String& tab,int stage,int adjustment);
 void fitnessHeartbeat(const String& tab);
 
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
-bool queuePerson(unsigned slot,const daum::Profile& profile);
+bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse);
 bool queueGear(unsigned gear);
 bool canSetPersonControl();
 bool queuePersonPulse(unsigned slot,unsigned pulse);

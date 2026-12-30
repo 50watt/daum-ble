@@ -75,6 +75,18 @@ int main() {
     std::memcpy(ack,sent,15);
     assert(tx.onAck(sent,15,ack,16) && !tx.busy());
     assert(tx.beginLimits(1,0,0,0)); tx.clear();
+    data.program=9;
+    assert(tx.beginLimits(1,9,180,135) && tx.onRun(data));
+    blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    for(unsigned i=0;i<daum::profileFields;++i)
+        assert(tx.desired.values[i]==(i==7?36:i==8?135:old.values[i]));
+    data.program=10; assert(!tx.onRun(data)); data.program=9;
+    data.person=2; assert(!tx.onRun(data)); data.person=1;
+    assert(tx.onRun(data));
+    assert(daum::personCommand(sent,0,1,tx.desired)==15);
+    std::memcpy(ack,sent,15);
+    assert(tx.onAck(sent,15,ack,16) && !tx.busy());
 
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);

@@ -19,15 +19,24 @@ void controlPage() {
 <div id="pulseOption" hidden><span class="hint" id="pulseOptionLabel">Cardio (Profil)</span><strong id="pulseOptionValue">—</strong><span class="hint" id="pulseOptionNote"></span></div>
 <div id="rpmOption" hidden><span class="hint">Drehzahl (Profil)</span><strong id="rpmOptionValue">—</strong></div>
 <div id="wattOption" hidden><span class="hint">Sollleistung quittiert</span><strong id="wattOptionValue">—</strong></div>
-<div><span class="hint" id="wattLimitLabel">Wattgrenze (Profil)</span><strong id="wattLimitValue">—</strong></div>
-<div><span class="hint">Pulsgrenze (Profil)</span><strong id="pulseLimitValue">—</strong></div>
 </div>
-<p class="hint" id="programOptionHint">Programm wird gelesen …</p><p class="hint" id="manualFitnessLink" hidden><a href="/fitness">Leistung und Trainingslimits in Fitness+ einstellen</a></p>
+<form id="trainingLimitsForm" method="post" action="/control/action">
+)HTML");
+    const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
+    page+=tokenField;
+    page+=F(R"HTML(<input type="hidden" name="slot"><input type="hidden" name="activeProgram">
+<div class="programOptions limitOptions">
+<label>Wattgrenze (W)<input name="watts" id="wattLimitValue" type="number" min="0" max="800" step="5" inputmode="numeric" placeholder="—" required disabled><span class="hint" id="wattLimitLabel">Profil wird gelesen</span></label>
+<label>Pulsgrenze (bpm)<input name="pulse" id="pulseLimitValue" type="number" min="0" max="199" inputmode="numeric" placeholder="—" required disabled><span class="hint" id="pulseLimitLabel">Profil wird gelesen</span></label>
+</div>
+<button name="action" value="training-limits" id="trainingLimitsSet" disabled>Temporäre Limits übertragen</button>
+<p class="hint" id="trainingLimitsState" role="status">0 = kein Limit · nur im Stillstand</p>
+</form>
+<p class="hint" id="programOptionHint">Programm wird gelesen …</p><p class="hint" id="manualFitnessLink" hidden><a href="/fitness">Leistung in Fitness+ einstellen</a></p>
 <p class="hint" id="controlSource"></p>
 <details id="pulseSettings" hidden><summary>Zielpuls einstellen</summary>
 <form method="post" action="/control/action" id="trainingPulseForm">
 )HTML");
-    const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     page+=tokenField;
     page+=F(R"HTML(<input type="hidden" name="slot"><input type="hidden" name="activeProgram">
 <label>Zielpuls (bpm)<input type="number" name="pulse" min="80" max="199" inputmode="numeric" required></label>
@@ -53,10 +62,15 @@ void controlPage() {
         }
         page+=F("</optgroup>");
     }
-    page+=F(R"HTML(</select></label><p class="hint" id="programDescription"></p>
+    page+=F(R"HTML(</select></label>
+<div class="programPreview">
+<strong id="previewName"></strong><p id="previewFacts"></p><p class="hint" id="previewAudience"></p><p id="programDescription"></p>
+<div id="previewGraph" hidden><canvas id="programProfileChart" width="320" height="135" style="width:100%;height:auto;max-width:480px;display:block" role="img" aria-label="Schematische Leistungsvorschau in Watt über Minuten"></canvas><p class="hint"><span id="previewGraphNote">Grobe Vorschau aus dem TRS-Pro-Herstellerdiagramm, keine exakten Cockpit-Sollwerte.</span></p></div>
+<a id="previewSource" href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=24" target="_blank" rel="noopener">Programm und Originaldiagramm in der Anleitung</a>
+</div>
 <button name="action" value="program" id="programSwitch" disabled>Programm übernehmen</button>
 <p class="hint" id="programChangeHint">Wechsel nur im Stillstand. Eine bestehende FTMS-Steuerung wird dabei freigegeben.</p>
-<p class="hint"><a href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=24" target="_blank" rel="noopener">Programmübersicht in der Daum-Anleitung</a></p></form></details>
+</form></details>
 <p class="hint" id="programState" role="status"></p>
 </section>
 <div class="metrics trainingMetrics" aria-live="off" id="trainingMetrics">
@@ -96,14 +110,121 @@ void controlPage() {
 
 static const char trainingScript[] PROGMEM=R"JS(
 const el=id=>document.getElementById(id);
-const select=el('programSelect'),group=el('programGroup'),pf=el('trainingPulseForm');
+const select=el('programSelect'),group=el('programGroup'),pf=el('trainingPulseForm'),lf=el('trainingLimitsForm');
 const field=(form,name)=>form.elements.namedItem(name);
 const groups=Array.from(select.children).map(n=>n.cloneNode(true));
 const catalogue=new Map(groups.flatMap(g=>Array.from(g.children).map(o=>[Number(o.value),o])));
-let trainingContext=null, latestStatus=null, selecting=false;
+let trainingContext=null, latestStatus=null, selecting=false, limitDirty=false, limitPosting=false, limitAttempt=null, limitError='';
+const limitW=field(lf,'watts'),limitP=field(lf,'pulse');
+// Facts from TRS 8008 manual pp. 32–47. Short independent summaries.
+// [facts, target audience, character, printed manual page]
+const programDetails={
+ 0:['25–800 W, frei einstellbar','','Last manuell wählen.',25],
+ 1:['32 Min. · max. 400 W','','WHO-Stufenprüfung: Beginn bei 25 W, alle zwei Minuten +25 W.',32],
+ 2:['24 Min. · max. 400 W','Trainierte Personen','Stufenprüfung nach BAL, in 50-W-Schritten.',32],
+ 3:['33 Min. · max. 110 W','Wenig Trainingserfahrung','Niedrige Intervalle mit Erholungsphasen und Ausrollen.',32],
+ 4:['35 Min. · max. 160 W','Wenig Trainingserfahrung','Mittlere, wiederkehrende Belastungen mit Erholungsabschnitten.',32],
+ 5:['38 Min. · max. 210 W','Gute Trainingserfahrung','Intensive Belastungswechsel, anschließend Ausrollen.',32],
+ 6:['19 Min. · max. 115 W','Untrainierte Erwachsene bis 35 Jahre','Ansteigende Last, kurze Entlastung und abschließender Rückgang.',33],
+ 7:['43 Min. · max. 175 W','Trainierte Personen','Pyramidenförmige Belastungsphasen mit Erholung.',33],
+ 8:['45 Min. · max. 225 W','Trainierte Personen','Höhere Pyramiden mit längeren steigenden Lastphasen.',33],
+ 9:['23 Min. · max. 180 W','Trainierte Personen','Wiederholte steile Belastungsanstiege und rasche Entlastungen. Zum Schluss geht die Leistung in eine flachere Passage über.',33],
+ 10:['30 Min. · max. 270 W','Trainierte Personen','Wechsel aus steilen Berganstiegen und Abstiegen, zum Ende geringere Last.',33],
+ 11:['40 Min. · max. 300 W','Trainierte Personen','Längere Bergsimulation mit ausgeprägten Lastspitzen und ruhigerem Schlussabschnitt.',33],
+ 12:['25 Min. · max. 110 W','Hersteller: untrainierte Frauen bis 40 Jahre','Langsame Steigerung mit kurzen Entlastungen.',34],
+ 13:['22 Min. · max. 90 W','Hersteller: untrainierte Frauen bis 60 Jahre','Leicht ansteigendes, eher gleichmäßiges Profil.',34],
+ 14:['18 Min. · max. 125 W','Hersteller: Jugendliche bis 14 Jahre','Kurze wechselnde Belastung zur Einführung ins Ergometertraining.',34],
+ 15:['23 Min. · max. 130 W','Hersteller: untrainierte Männer bis 70 Jahre','Moderater Anstieg mit anschließenden Belastungs- und Erholungsphasen.',34],
+ 16:['34 Min. · max. 125 W','Hersteller: trainierte Frauen bis 30 Jahre','Moderate, länger anhaltende Belastung.',35],
+ 17:['53 Min. · max. 100 W','Hersteller: trainierte Frauen bis 50 Jahre','Langes, überwiegend gleichmäßiges Wattprofil.',35],
+ 18:['20 Min. · max. 100 W','Kurze Trainingseinheit','Kompakte Einheit mit niedrigen Lastwechseln.',35],
+ 19:['30 Min. · max. 180 W','Trainierte Personen','Kurzes Profil mit mehreren intensiveren Belastungsphasen.',35],
+ 20:['70 Min. · max. 400 W','Leistungssport','Fahrtspiel mit raschen Lastwechseln, auch im Sekundenraster.',40],
+ 21:['84 Min. · max. 500 W','Hochleistungssport','Wettkampfnahes Fahrtspiel mit häufigen Belastungsspitzen.',40],
+ 22:['100 Min. · max. 600 W','Hochleistungssport','Sehr anspruchsvolles Fahrtspiel mit extremen Lastwechseln.',40],
+ 23:['134 Min. · max. 360 W','Leistungssport','Simulation eines Mannschaftszeitfahrens, geringste Last der drei Varianten.',40],
+ 24:['134 Min. · max. 420 W','Leistungssport','Mannschaftszeitfahren mit mittlerer Last.',40],
+ 25:['134 Min. · max. 500 W','Leistungssport','Mannschaftszeitfahren mit höchster Last.',40],
+ 26:['80 Min. · max. 450 W','Leistungssport','Ausdauerprüfung mit hohen kurzen Belastungsspitzen.',41],
+ 27:['80 Min. · max. 500 W','Leistungssport','Mittlere Variante des wettkampfnahen Ausdauertests.',41],
+ 28:['80 Min. · max. 550 W','Leistungssport','Schwerste Variante des wettkampfnahen Ausdauertests.',41],
+ 29:['20 Min. · max. 130 bpm','Wenig Trainingserfahrung','Kurzes pulsgeführtes Ausdauerprogramm.',36],
+ 30:['30 Min. · max. 130 bpm','Wenig Trainingserfahrung','Pulsgeführtes Training mit überwiegend gleichmäßiger Belastung.',36],
+ 31:['60 Min. · max. 140 bpm','Trainingserfahrung','Längere Grundlagenausdauer auf niedrigem Herzfrequenzniveau.',36],
+ 32:['50 Min. · max. 160 bpm','Trainingserfahrung','Grundlagenausdauer mit höheren Pulsspitzen.',36],
+ 33:['35 Min. · max. 140 bpm','Wenig Trainingserfahrung','Grundlagenintervalle mit überwacht vorgegebenem Puls.',36],
+ 34:['60 Min. · max. 160 bpm','Trainingserfahrung','Pulsintervalle im mittleren Belastungsbereich.',37],
+ 35:['70 Min. · max. 170 bpm','Erfahrene Sportler','Intensives, wettkampfnahes Pulsintervall.',37],
+ 36:['60 Min. · max. 150 bpm','','Puls-Stufentest mit 10 Minuten je Belastungsstufe.',37],
+ 37:['25 Min. · max. 120 bpm','Senioren (Hersteller)','Pulsgeführte Grundlagenausdauer auf niedrigerem Niveau.',37],
+ 38:['40 Min. · max. 130 bpm','Senioren (Hersteller)','Längere pulsgeführte Ausdauerbelastung.',37],
+ 39:['180 km · 0–1500 m Höhenprofil','','Simulierte Ironman-Strecke. Last abhängig vom Streckenprofil und Gang.',42],
+ 40:['180 km · 350–570 m Höhenprofil','','Abwechslungsreiche Triathlonstrecke.',42],
+ 41:['180 km · 20–580 m Höhenprofil','','Anspruchsvolle Triathlonstrecke mit wechselnden Steigungen.',42],
+ 42:['10 Min. · max. 100 W','Nach leichter Belastung','Kurzes Ausrollen.',39],
+ 43:['15 Min. · max. 100 W','Nach mittlerer bis hoher Belastung','Mittellanges Ausrollen.',39],
+ 44:['20 Min. · max. 150 W','Erfahrene Sportler','Längeres Ausrollen nach hoher Belastung.',39],
+ 45:['60–400 W · +20 W je Stufe','Weniger erfahrene Sportler (Hersteller)','Conconi-Test zur Einschätzung der Leistungsfähigkeit. Maximale Belastung vermeiden ohne sportärztliche Abklärung.',46],
+ 46:['120–700 W · +20 W je Stufe','Leistungsfähige Sportler','Höhere Startlast beim Conconi-Test. Sportärztliche Abklärung vor Maximaltest.',46],
+ 47:['Zielpuls einstellbar','','Das Cockpit beginnt mit 25 W, steigert um 5 W je 15 Sekunden bis zum Zielpuls und regelt danach die Last.',25],
+ 48:['Solldrehzahl am Cockpit','','Drehzahlgeführtes Training.',25],
+ 49:['Steigung am Cockpit','','Drehzahlabhängige Last.',25],
+ 77:['Individuelles Wattprofil','','Verlauf wird am Cockpit gespeichert; nicht über RS232 ausgelesen.',25],
+ 78:['Individuelles Pulsprofil','','Verlauf wird am Cockpit gespeichert; nicht über RS232 ausgelesen.',25],
+ 79:['Individuelles Geschwindigkeitsprofil','','Verlauf wird am Cockpit gespeichert; nicht über RS232 ausgelesen.',25]
+};
+// Approximate anchor points from the corresponding 8008 TRS Pro diagrams (manual pp. 10–12).
+// Only used for visual orientation; never sent to transport or presented as exact steps.
+const programProfiles={
+ 1:Array.from({length:16},(_,i)=>[[i*2,(i+1)*25],[(i+1)*2,(i+1)*25]]).flat(),
+ 7:[[0,50],[8,90],[18,150],[20,175],[22,100],[24,150],[40,90],[43,90]],
+ 8:[[0,50],[10,100],[16,200],[18,200],[22,180],[25,200],[40,90],[45,90]],
+ 9:[[0,50],[5,100],[10,150],[18,170],[22,100],[23,100]],
+ 10:[[0,100],[3,80],[7,150],[10,270],[11,150],[12,270],[15,170],[25,170],[29,100],[30,100]],
+ 11:[[0,100],[8,175],[17,250],[22,300],[26,250],[29,125],[39,125],[40,125]],
+ 12:[[0,30],[10,90],[20,90],[24,50],[25,50]],
+ 13:[[0,30],[10,80],[20,80],[22,80]],
+ 14:[[0,50],[5,90],[8,110],[12,120],[17,70],[18,70]],
+ 15:[[0,30],[5,100],[9,100],[11,120],[20,95],[23,60]],
+ 16:[[0,50],[10,120],[14,120],[20,100],[28,120],[34,60]],
+ 26:[[0,0],[10,250],[40,250],[45,450],[50,250],[80,250]],
+ 27:[[0,0],[10,300],[40,300],[45,500],[50,300],[80,300]],
+ 28:[[0,0],[10,350],[40,350],[45,550],[50,350],[80,350]],
+ 42:[[0,50],[2,100],[9,20],[10,20]],
+ 43:[[0,50],[3,100],[8,75],[12,0],[15,0]],
+ 44:[[0,50],[5,150],[10,100],[20,0]]
+};
+function detailsFor(n) {
+ if(programDetails[n])return programDetails[n];
+ if(n>=52&&n<=72)return ['Tour de France 1997 · Etappe '+(n-51),'Wettkampfprofil','Streckenabhängige Last, kein festes Watt-Zeit-Profil.',n===52?43:n<=62?44:45];
+ return ['','','',25];
+}
+function drawProgramPreview(n) {
+ const points=programProfiles[n],canvas=el('programProfileChart');
+ el('previewGraph').hidden=!points;
+ el('previewGraphNote').textContent=n===1?'Stufenprofil gemäß Herstelleranleitung.':'Grobe Vorschau nach dem TRS-Pro-Herstellerdiagramm, keine exakten Cockpit-Sollwerte.';
+ if(!points||!canvas.getContext)return;
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const w=canvas.width,h=canvas.height,left=38,right=w-12,top=12,bottom=h-23;
+ const max=Math.ceil(Math.max(...points.map(p=>p[1]))/100)*100;
+ const end=points.at(-1)[0],x=v=>left+v/end*(right-left),y=v=>bottom-v/max*(bottom-top);
+ const style=getComputedStyle(canvas),color=k=>style.getPropertyValue(k).trim();
+ ctx.clearRect(0,0,w,h);ctx.font='11px system-ui';ctx.fillStyle=color('--muted');ctx.strokeStyle=color('--line');
+ ctx.textAlign='right';for(const val of [0,max/2,max]){ctx.beginPath();ctx.moveTo(left,y(val));ctx.lineTo(right,y(val));ctx.stroke();ctx.fillText(String(val),left-5,y(val)+4);}
+ ctx.textAlign='left';ctx.fillText('W',3,10);ctx.fillText('0',left,h-5);
+ ctx.textAlign='right';ctx.fillText(end+' min',right,h-5);
+ ctx.beginPath();points.forEach(([t,v],i)=>i?ctx.lineTo(x(t),y(v)):ctx.moveTo(x(t),y(v)));
+ ctx.strokeStyle=color('--accent');ctx.lineWidth=2;ctx.stroke();
+}
 function describeProgram(){
  const o=select.selectedOptions[0];
- el('programDescription').textContent=o?.dataset.description||'';
+ const n=Number(o?.value),d=detailsFor(n);
+ el('previewName').textContent=o?.textContent||'';
+ el('previewFacts').textContent=o?d[0]:'';
+ el('previewAudience').textContent=o?d[1]:'';
+ el('programDescription').textContent=o?(d[2]||o.dataset.description):'';
+ el('previewSource').href='https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page='+(d[3]+3);
+ if(el('previewGraph').dataset.program!==String(n)){el('previewGraph').dataset.program=String(n);drawProgramPreview(n);}
  el('programSwitch').disabled=!latestStatus?.canSelectProgram||!o||Number(o.value)===latestStatus.run?.program;
 }
 function filterPrograms(value,preferred){
@@ -115,17 +236,65 @@ group.addEventListener('change',()=>{selecting=true;filterPrograms(group.value,l
 select.addEventListener('change',()=>{selecting=true;describeProgram();});
 function valueWithUnit(n,unit){return Number.isFinite(n)?n+' '+unit:'—';}
 function limitValue(n,unit){return n===0?'Kein Limit':valueWithUnit(n,unit);}
+function validLimitFields(){
+ const w=Number(limitW.value),p=Number(limitP.value);
+ return limitW.value!==''&&limitP.value!==''&&Number.isInteger(w)&&Number.isInteger(p)&&
+  (w===0||(w>=25&&w<=800&&w%5===0))&&(p===0||(p>=80&&p<=199));
+}
+function renderLimits(data,run,t={}){
+ const w=data?.ftmsLimits?.temporaryLimitW,p=t.temporaryPulseLimit;
+ const knownW=Number.isInteger(w),knownP=Number.isInteger(p);
+ const waiting=limitAttempt!==null&&data?.profileAttempt===limitAttempt&&data?.profileWriteBusy;
+ if(limitAttempt!==null&&Number.isInteger(data?.profileAttempt)&&data.profileAttempt>limitAttempt){
+  limitError='Ein neuerer Cockpit-Vorgang wurde gestartet. Werte am Cockpit prüfen.';limitAttempt=null;
+ }
+ if(limitAttempt!==null&&data?.profileAttempt===limitAttempt&&!data?.profileWriteBusy&&!limitPosting){
+  limitError=data.profileWriteState||'Cockpit prüfen.';
+  if(knownW&&knownP&&limitError.startsWith('Trainingslimits quittiert'))limitDirty=false;
+  limitAttempt=null;
+ }
+ if(!limitDirty&&!limitPosting&&limitAttempt===null){
+  limitW.value=run?(knownW?w:t.profileLimitW??''):'';
+  limitP.value=run?(knownP?p:t.profileLimitBpm??''):'';
+ }
+ el('wattLimitLabel').textContent=knownW?'Zuletzt quittiert: '+limitValue(w,'W'):'Profil: '+limitValue(t.profileLimitW,'W');
+ el('pulseLimitLabel').textContent=knownP?'Zuletzt quittiert: '+limitValue(p,'bpm'):'Profil: '+limitValue(t.profileLimitBpm,'bpm');
+ const allowed=!!run&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy&&!limitPosting&&limitAttempt===null;
+ limitW.disabled=limitP.disabled=!allowed;
+ el('trainingLimitsSet').disabled=!allowed||!validLimitFields();
+ el('trainingLimitsState').textContent=limitPosting||waiting||limitAttempt!==null?'Limits werden übertragen …':limitError||(!run?'Keine aktuellen Cockpit-Daten.':!allowed?'Nur im Stillstand ohne aktive Steuerung.':'0 = kein Limit · nur temporär, Wirkung am Cockpit prüfen.');
+}
+for(const input of [limitW,limitP])input.addEventListener('input',()=>{limitDirty=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);});
+lf.addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(el('trainingLimitsSet').disabled||!validLimitFields())return;
+ const context=trainingContext;
+ const params=new URLSearchParams(new FormData(lf));params.set('action','training-limits');
+ limitPosting=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);
+ try{
+  const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok)throw Error(await response.text());
+  if(context!==trainingContext)return;
+  const id=response.headers.get('X-Profile-Attempt');
+  if(id===null||!Number.isInteger(Number(id)))throw Error('Keine Vorgangsnummer erhalten. Cockpit prüfen.');
+  limitAttempt=Number(id);
+ }catch(e){if(context===trainingContext)limitError=e.message||'Keine Antwort. Cockpit prüfen.';}
+ finally{limitPosting=false;renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);}
+});
 function renderProgram(data){
  const run=data?.fresh?data.run:null,t=data?.training||{},n=run?.program,o=catalogue.get(n);
  const context=run?run.person+':'+n:null;
  if(context!==trainingContext){
   trainingContext=context;selecting=false;group.value='all';filterPrograms('all',n);
   pf.reset();field(pf,'slot').value=run?.person??'';field(pf,'activeProgram').value=n??'';
+  limitDirty=false;limitAttempt=null;limitError='';lf.reset();field(lf,'slot').value=run?.person??'';field(lf,'activeProgram').value=n??'';
   el('pulseSettings').open=false;
  }
  if(!selecting&&run&&catalogue.has(n))select.value=String(n);
  latestStatus=data;describeProgram();
- el('programGroup').disabled=!data?.canSelectProgram;select.disabled=!data?.canSelectProgram;
+ // Browsing is read-only and available while riding; only Apply is gated.
+ el('programGroup').disabled=false;select.disabled=false;
  el('programChangeHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':!t.stationary?'Zum Programmwechsel zuerst aufhören zu treten.':!data.canSelectProgram?'Cockpit-Vorgang läuft oder Schreibzugriff nicht verfügbar.':'Wechsel im Stillstand. Eine bestehende FTMS-Steuerung wird dabei freigegeben.';
  el('currentMark').textContent=run&&data.programMark?'· '+data.programMark:'';
  el('currentProgram').textContent=run?(data.programName||'Programm '+n):'—';
@@ -139,20 +308,16 @@ function renderProgram(data){
  el('pulseOptionNote').textContent=pulseAck?'Aktuellen Wert am Cockpit prüfen.':'Profilwert, kein aktiver Sollwert bestätigt.';
  el('rpmOptionValue').textContent=valueWithUnit(t.profileRpm,'U/min');
  el('wattOptionValue').textContent=valueWithUnit(t.confirmedW,'W');
- const temp=data?.ftmsLimits?.temporaryLimitW;
- const tempKnown=manual&&Number.isFinite(temp);
- el('wattLimitLabel').textContent=tempKnown?'Watt-Limit quittiert':'Wattgrenze (Profil)';
- el('wattLimitValue').textContent=limitValue(tempKnown?temp:t.profileLimitW,'W');
- el('pulseLimitValue').textContent=limitValue(t.profileLimitBpm,'bpm');
+ renderLimits(data,run,t);
  el('pulseSettings').hidden=!cardio;
  el('trainingPulseSet').disabled=!cardio||!run||run.person<1||!data?.canSetPersonControl;
  el('trainingPulseState').textContent=cardio?(t.pulseState||''):'';
  const input=field(pf,'pulse');
  if(!input.value&&cardio&&Number.isFinite(pulseAck?t.lastPulseAck:t.profileCardioBpm)) input.value=pulseAck?t.lastPulseAck:t.profileCardioBpm;
  el('programOptionHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':
-  cardio?'Zielpuls im Stillstand änderbar. Grenzwerte sind Profilwerte, keine Rücklesung temporärer Limits.':
-  manual?'Leistung über Cockpit, kompatible App oder Fitness+ einstellen. Temporäre Limits über Fitness+.':
-  rpm?'Drehzahl am Cockpit einstellen. Profilwert nur lesbar.':'Programmeinstellungen am Cockpit bedienen. Profilgrenzen sind gespeicherte Vorgaben.';
+  cardio?'Zielpuls und temporäre Grenzen im Stillstand einstellbar.':
+  manual?'Leistung über Cockpit, kompatible App oder Fitness+ einstellen.':
+  rpm?'Drehzahl am Cockpit einstellen. Profilwert nur lesbar.':'Weitere Programmeinstellungen am Cockpit bedienen.';
  const focus=run?o?.dataset.focus:'';
  const primary=el('trainingMetrics'),secondary=el('trainingSecondary'),speed=el('metricSpeed'),gear=el('metricGear');
  if(focus==='speed'){

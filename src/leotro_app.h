@@ -44,7 +44,11 @@ uint32_t fitnessStartAt=0;
 const char* fitnessStartState="";
 bool fitnessStartBusy() { return fitnessStartPhase!=FitnessStartPhase::Idle; }
 int temporaryPowerLimit=-1; // RAM only, -1 = no acknowledged temporary limit
-uint8_t temporaryLimitPerson=255;
+int temporaryPulseLimit=-1;
+uint8_t temporaryLimitPerson=255, temporaryLimitProgram=255;
+void clearTemporaryLimits() {
+    temporaryPowerLimit=temporaryPulseLimit=-1; temporaryLimitPerson=temporaryLimitProgram=255;
+}
 
 daum::TrainingProfile trainingProfile{}, trainingProfileCandidate{};
 bool trainingProfileAttempted=false, trainingProfileAwaitRun=false;
@@ -57,6 +61,7 @@ void clearTrainingProfile() {
 }
 
 int webTemporaryLimitW() { return temporaryPowerLimit; }
+int webTemporaryLimitPulse() { return temporaryPulseLimit; }
 int effectiveTrainingMaxPower() {
     return temporaryPowerLimit>=0 ? (temporaryPowerLimit ? temporaryPowerLimit : daum::maxPowerW) :
         trainingProfile.effectiveMaxPower();
@@ -422,16 +427,11 @@ const char* profileWriteBlockReason() {
     if (!canWriteSettings()) return "Eine andere Cockpit-Abfrage oder Einstellung läuft.";
     return "";
 }
-bool queuePerson(unsigned slot, const daum::Profile& profile) {
-    if (*profileWriteBlockReason() || slot!=latest.person || slot!=personDataId ||
-        personDataMask!=63 || uint32_t(millis()-personDataAt)>daum::profileRefreshMs) return false;
-    daum::Profile expected{};
-    memcpy(expected.values,personData+8,daum::profileFields);
-    if (!profileTx.begin(slot,latest.program,expected,profile)) return false;
-    clearTrainingProfile();
+bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse) {
+    if (*profileWriteBlockReason() || slot!=latest.person ||
+        !profileTx.beginLimits(slot,latest.program,watts,pulse)) return false;
     settingCount=1; settingIndex=0;
-    personDataMask=0; personDataAt=0;
-    profileTraceEvent("Warteschlange: Profil und Snapshot akzeptiert");
+    profileTraceEvent("Warteschlange: temporäre Limits mit frischem Profil");
     profileWriteState=settingState="Cockpit-Daten werden vor der Limitübertragung geprüft";
     return true;
 }
@@ -467,7 +467,7 @@ void stopSession() {
         fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab="";
         fitnessStartState="Trainingsstart abgebrochen, Cockpit prüfen.";
     }
-    temporaryPowerLimit=-1; temporaryLimitPerson=255;
+    clearTemporaryLimits();
     if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
         programState="Abgebrochen, Cockpit pruefen";
     queuedProgram=-1; requestedProgram=-1;

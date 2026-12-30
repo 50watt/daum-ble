@@ -64,7 +64,9 @@ Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unt
 
 ### Training im Webinterface
 
-Im Kopf stehen die aktive Cockpit-Person und die Verbindungen. Die Symbole öffnen bei Bedarf die Verbindungsdetails. Unter dem aktuellen Programm erscheinen die dazu passenden Messwerte und verfügbaren Optionen. Beim Cardio-Programm wird der gespeicherte Zielpuls vom zuletzt quittierten Zielpuls unterschieden. Das Programm lässt sich im Stillstand über die nach Kategorien filterbare Auswahl wechseln. Nicht verfügbare oder veraltete Cockpit-Daten werden nicht als gültige Messwerte angezeigt.
+Im Kopf stehen die aktive Cockpit-Person und die Verbindungen. Die Symbole öffnen bei Bedarf die Verbindungsdetails. Unter dem aktuellen Programm erscheinen die dazu passenden Messwerte und verfügbaren Optionen. Beim Cardio-Programm wird der gespeicherte Zielpuls vom zuletzt quittierten Zielpuls unterschieden. Das Programm lässt sich im Stillstand über die nach Kategorien filterbare Auswahl wechseln. Die Vorschau zeigt dokumentierte Dauer, maximale Last, Zielgruppe und Trainingscharakter sowie nach Möglichkeit eine Leistungsgrafik. Schematische Kurven sind als Näherungen gekennzeichnet. Die Originaldiagramme sind in der verlinkten Herstelleranleitung zu finden.
+
+Watt- und Pulsgrenze direkt in den Feldern einstellen und „Temporäre Limits übertragen“ wählen. Die Profilwerte dienen als Vorgabe, 0 bedeutet kein Limit. Die Übertragung ist nur im Stillstand für Person 1–4 ohne aktive Steuerung möglich. Eine Quittierung bestätigt den Empfang, nicht die tatsächliche Wirkung oder dauerhafte Speicherung. Nicht verfügbare oder veraltete Cockpit-Daten werden nicht als gültige Messwerte angezeigt.
 
 ## 5. Apple Watch und Apple Fitness+
 
