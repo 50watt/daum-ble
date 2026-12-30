@@ -114,25 +114,39 @@ startCtx.renderStart({...startData,startBusy:true,startReason:'Trainingsstart lÃ
 assert.equal(el('start').disabled,true); assert.equal(limits[0].disabled,true);
 console.log('Fitness+ training start UI: OK');
 
-// Reload session storage is per browsing context and scoped to the current
-// firmware CSRF token. Normal navigation never reuses a copied credential.
+// Browser session survives navigation, reload and history traversal. Another
+// normal tab, even with copied sessionStorage, has a different context marker.
 const reloadScript=header.split('// BEGIN fitness reload session')[1].split('// END fitness reload session')[0];
 vm.runInContext(reloadScript,ctx);
 const memory=new Map();
 const storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
-const one='a'.repeat(32),two='b'.repeat(32),three='c'.repeat(32);
-let session=ctx.fitnessBrowserSession(storage,'token1',one,'navigate');
+const one='a'.repeat(32),two='b'.repeat(32),three='c'.repeat(32),marker='d'.repeat(32),other='e'.repeat(32);
+let session=ctx.fitnessBrowserSession(storage,'token1',one,'',marker);
 assert.equal(session.key,one); assert.equal(session.resume,false);
-session=ctx.fitnessBrowserSession(storage,'token1',two,'reload');
-assert.equal(session.key,one); assert.equal(session.resume,true);
-session=ctx.fitnessBrowserSession(storage,'token1',two,'back_forward');
-assert.equal(session.key,one); assert.equal(session.resume,true);
-session=ctx.fitnessBrowserSession(storage,'token1',three,'navigate');
-assert.equal(session.key,three); assert.equal(session.resume,false);
-session=ctx.fitnessBrowserSession(storage,'token2',two,'reload');
+const context=session.context;
+assert.equal(context,'daumFitness:'+marker);
+// Training -> Fitness+ in same tab, reload and repeated navigation.
+for(const fresh of [two,three,two]){
+ session=ctx.fitnessBrowserSession(storage,'token1',fresh,context,other);
+ assert.equal(session.key,one); assert.equal(session.resume,true);
+ assert.equal(session.context,context);
+}
+assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),true);
+assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token2',one,context),false);
+assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',two,context),false);
+// Simulate sessionStorage copied by an opener into a separate window.
+const copied=new Map(memory);
+const otherStorage={getItem:k=>copied.get(k),setItem:(k,v)=>copied.set(k,v)};
+session=ctx.fitnessBrowserSession(otherStorage,'token1',two,'',other);
 assert.equal(session.key,two); assert.equal(session.resume,false);
-session=ctx.fitnessBrowserSession(null,'token2',one,'reload');
+assert.notEqual(session.context,context);
+assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),true);
+session=ctx.fitnessBrowserSession(storage,'token2',three,context,other);
+assert.equal(session.key,three); assert.equal(session.resume,false);
+assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),false);
+session=ctx.fitnessBrowserSession(null,'token2',one,'',marker);
 assert.equal(session.key,one); assert.equal(session.resume,false);
 assert.match(header,/if\(action==='status'&&resumePending\)action='resume'/);
 assert.match(header,/URLSearchParams\(\{token,tab,resumeKey,action/);
-console.log('Fitness+ reload session: OK');
+assert.match(header,/event.persisted&&window.name===browserSession.context/);
+console.log('Fitness+ navigation and reload session: OK');

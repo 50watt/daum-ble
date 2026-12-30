@@ -131,7 +131,7 @@ void fitnessPage() {
     if (!controlAuthorized()) return;
     const uint32_t pageStarted=millis();
     if (!controlToken.length()) controlToken=randomHex(16);
-    const String tab=randomHex(16), newResumeKey=randomHex(16);
+    const String tab=randomHex(16), newResumeKey=randomHex(16), newContextKey=randomHex(16);
     String page;
     page.reserve(18000);
     page=F(R"HTML(<!doctype html><html lang="de"><head><meta charset="utf-8">
@@ -218,32 +218,36 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
 <script>
 )HTML");
-    page+="const token='"+controlToken+"',tab='"+tab+"',newResumeKey='"+newResumeKey+"';";
+    page+="const token='"+controlToken+"',tab='"+tab+"',newResumeKey='"+newResumeKey+"',newContextKey='"+newContextKey+"';";
     page+=F(R"HTML(
 // BEGIN fitness reload session
-function fitnessBrowserSession(storage, token, freshKey, navigationType) {
- let key=freshKey, resume=false;
+function fitnessBrowserSession(storage, token, freshKey, windowContext, freshContext) {
+ let key=freshKey, resume=false, context='daumFitness:'+freshContext;
  try {
   const prior=JSON.parse(storage.getItem('daumFitnessSession')||'null');
-  // A normal new tab/navigation never inherits another page's authority.
-  // Some browsers clone sessionStorage when duplicating a tab; the server
-  // rotates the document ID so even that case cannot produce two writers.
-  if((navigationType==='reload'||navigationType==='back_forward')&&
-     prior?.token===token&&typeof prior.key==='string'&&/^[a-f0-9]{32}$/.test(prior.key)){
-   key=prior.key; resume=true;
+  // sessionStorage survives same-origin navigation in a tab. An independent
+  // window.name marker avoids adopting storage copied into an ordinary new tab.
+  // Never put either the resume key or the document ID into window.name.
+  if(prior?.token===token&&prior.context===windowContext&&
+     /^daumFitness:[a-f0-9]{32}$/.test(windowContext)&&
+     typeof prior.key==='string'&&/^[a-f0-9]{32}$/.test(prior.key)){
+   key=prior.key; context=prior.context; resume=true;
   }
-  storage.setItem('daumFitnessSession',JSON.stringify({token,key}));
+  storage.setItem('daumFitnessSession',JSON.stringify({token,key,context}));
  }catch(_){}
- return {key,resume};
+ return {key,resume,context};
+}
+function fitnessBrowserSessionCurrent(storage, token, key, context) {
+ try{
+  const prior=JSON.parse(storage.getItem('daumFitnessSession')||'null');
+  return prior?.token===token&&prior.key===key&&prior.context===context;
+ }catch(_){return false;}
 }
 // END fitness reload session
-let storage=null, navigationType='navigate';
-try{
- storage=window.sessionStorage;
- navigationType=performance.getEntriesByType?.('navigation')?.[0]?.type||
-  (performance.navigation?.type===1?'reload':performance.navigation?.type===2?'back_forward':'navigate');
-}catch(_){}
-const browserSession=fitnessBrowserSession(storage,token,newResumeKey,navigationType);
+let storage=null, windowContext='';
+try{storage=window.sessionStorage;windowContext=window.name;}catch(_){}
+const browserSession=fitnessBrowserSession(storage,token,newResumeKey,windowContext,newContextKey);
+try{window.name=browserSession.context;}catch(_){}
 let resumePending=browserSession.resume;
 const resumeKey=browserSession.key;
 const el=id=>document.getElementById(id);
@@ -386,7 +390,13 @@ el('save').onclick=()=>request('save',{person,ftp:el('ftp').value||'0',...Object
 function refreshOnReturn(){if(!document.hidden)request('status');}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)queued=null;else refreshOnReturn();});
 window.addEventListener('focus',refreshOnReturn);
-window.addEventListener('pageshow',refreshOnReturn);
+window.addEventListener('pageshow',event=>{
+ // Safari can restore an older document from its back-forward cache. It
+ // must rotate its document ID again if the browser context still matches.
+ if(event.persisted&&window.name===browserSession.context&&
+    fitnessBrowserSessionCurrent(storage,token,resumeKey,browserSession.context))resumePending=true;
+ refreshOnReturn();
+});
 async function tick(){await request('status');setTimeout(tick,2000);}tick();
 </script>)HTML");
     page+="<script src='"+chartScriptUrl()+"'></script></body></html>";
