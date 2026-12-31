@@ -341,7 +341,7 @@ function renderLimits(data,run,t={}){
  const allowed=!!run&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy&&!limitPosting&&limitAttempt===null;
  limitW.disabled=limitP.disabled=!allowed;
  el('trainingLimitsSet').disabled=!allowed||!validLimitFields();
- el('trainingLimitsState').textContent=limitPosting||waiting||limitAttempt!==null?'Limits werden übertragen …':limitError||(!run?'Keine aktuellen Cockpit-Daten.':!allowed?'Nur im Stillstand ohne aktive Steuerung.':'0 = kein Limit · nur temporär, Wirkung am Cockpit prüfen.');
+ el('trainingLimitsState').textContent=limitPosting||waiting||limitAttempt!==null?'Limits werden übertragen …':limitError||(!run?'Keine aktuellen Cockpit-Daten.':!allowed?'Nur im Stillstand bei freiem Cockpit-Schreibpfad.':'0 = kein Limit · nur temporär, Wirkung am Cockpit prüfen.');
 }
 for(const input of [limitW,limitP])input.addEventListener('input',()=>{limitDirty=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);});
 lf.addEventListener('submit',async e=>{
@@ -435,7 +435,7 @@ function renderLive(data){
  el('personSlot').textContent=run&&run.person>0?'Person '+run.person:'';
  el('trainingState').textContent=!run?'Status unbekannt':t?.stationary===true?'Stillstand':(data.invalidFields&2)?'Bewegungsstatus unklar':'Nicht im Stillstand';
  el('trainingState').classList.toggle('good',!!run);
- el('controlSource').textContent=!run?'Steuerstatus unbekannt':data.ble.webControlled?'Fitness+-Steuerung aktiv':data.ble.controlled?'Via App gesteuert':'Cockpit-Steuerung';
+ el('controlSource').textContent=!run?'Steuerstatus unbekannt':data.ble.controlled?'FTMS-App verbunden · Webbedienung möglich':'Cockpit und Webbedienung';
  for(const [id,key] of [['liveWatts','watts'],['liveRpm','rpm'],['livePulse','pulse'],['liveSpeed','speed']])el(id).textContent=run?(data[key]??'—'):'—';
  el('liveGear').textContent=el('liveGearMore').textContent=run?(run.gear??'—'):'—';
  el('liveDistance').textContent=run?(run.distance/10).toFixed(1)+' km':'—';

@@ -290,7 +290,7 @@ function makeDiagnosticReport(data,diagnostic,observedAt,diagAt,now=new Date().t
   system:pick(data,['uptimeSeconds','heapFree','heapMin','heapLargest','historySamples','historyCapacity','historyBytes','assetCssRequests','assetJsRequests','assetPayloadBytes','httpIdleConnectionsDropped','chipTemp']),
   wifi:pick(data,['wifiRssiDbm','wifiPowerSave','wifiSetupState']),
   daum:{fresh:data?.fresh??null,...pick(data?.serial,['enabled','active','discovered','runAgeMs','errorAgeMs','errors']),invalidFields:data?.invalidFields??null},
-  bluetooth:{...pick(data?.ble,['advertising','connected','capacity','connects','disconnects','dropped','controlled','webControlled']),events:(data?.ble?.history||[]).map(e=>pick(e,['epoch','uptimeSeconds','reason']))},
+  bluetooth:{...pick(data?.ble,['advertising','connected','capacity','connects','disconnects','dropped','controlled']),events:(data?.ble?.history||[]).map(e=>pick(e,['epoch','uptimeSeconds','reason']))},
   cockpit:diagnostic?pick(diagnostic,['cockpitTypeRaw','runLength','writesSupported','version','nativeSlopeBlocked','nativeZeroAnswered','busy']):null,
   timing};
 }
@@ -334,7 +334,7 @@ async function refreshBle(){
   el('bleBadge').textContent=ble.advertising?'Verbindungsbereit':'Nicht sichtbar';
   el('bleBadge').classList.toggle('good',ble.advertising);
   el('bleClients').textContent=ble.connected+' von '+ble.capacity+' verbunden';
-  el('bleControl').textContent=ble.webControlled?'Fitness+-Steuerung aktiv':ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
+  el('bleControl').textContent=ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
   const limits=data.ftmsLimits;
   el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
    'FTMS-Maximum '+limits.effectiveMaxW+' W · '+(limits.profileLimitW===null?(limits.retainedLimitW===null?'Personenlimit unbekannt':'letztes bestätigtes Limit '+limits.retainedLimitW+' W (Lesefehler)'):limits.profileLimitW===0?'Kein Personenlimit':'Personenlimit '+limits.profileLimitW+' W')+
@@ -360,7 +360,7 @@ async function refreshBle(){
    const complete=nav.domContentLoadedEventEnd>0?' · Anzeige geladen: '+Math.round(nav.domContentLoadedEventEnd-nav.startTime)+' ms':'';
    el('webTiming').textContent='HTML-Abruf: '+Math.round(nav.responseEnd-nav.startTime)+' ms · bis erste Antwort: '+Math.round(nav.responseStart-nav.startTime)+' ms · Server: '+(nav.serverTiming?.find(t=>t.name==='build')?.duration??'—')+' ms'+complete+' · Cache: '+hits+'/'+assets.length+' · WLAN-Powersave: '+(data.wifiPowerSave===0?'aus':data.wifiPowerSave==null?'—':'an');
   }
-  el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled || ble.webControlled;
+  el('serialRetryForm').querySelector('button').disabled=data.fresh || ble.controlled;
   el('serialState').textContent=data.fresh?(data.invalidFields?'Einzelne Messwerte ungültig':'Cockpit-Daten aktuell'):
    !serial.enabled?'RS232-Abfrage gestoppt':!serial.active?'RS232 wartet auf erneuten Verbindungsversuch':
    !serial.discovered?'Cockpit-Adresse noch nicht erkannt':'Keine frischen RS232-Daten';

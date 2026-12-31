@@ -73,9 +73,10 @@ Auf der Apple Watch unter **Einstellungen → Bluetooth → Gesundheitsgeräte**
 Für die vier Wattstufen im lokalen Webinterface **Fitness+** öffnen:
 
 1. Persönliche Leistungsstufen einstellen (optional aus der FTP berechnen) und speichern.
-2. Watt- und Pulsgrenze für das aktuelle Training prüfen, „Starte Training“ wählen.
+2. Optional unter „Training vorbereiten · temporäre Limits“ Watt- und Pulsgrenze prüfen, „Starte Training“ wählen. Im manuellen Programm 0 sind die Leistungsstufen direkt bedienbar.
 3. Easy, Moderate, Hard oder All Out antippen. Mit ±5 W bzw. ±15 W die Leistung beim Treten anpassen.
-4. Nach dem Training „Steuerung freigeben“ unterhalb des Diagramms wählen.
+
+Alle angemeldeten Browser können gleichzeitig bedienen. Das Cockpit und FTMS-Apps bleiben unabhängig bedienbar. Eine automatisch regelnde FTMS-App kann manuelle Leistungsänderungen überschreiben. Keine Übernahme oder Freigabe notwendig.
 
 Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die Personendaten im Daum werden nicht überschrieben; die temporären Limits gelten für das jeweilige Training.
 

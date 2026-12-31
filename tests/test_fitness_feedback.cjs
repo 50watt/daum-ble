@@ -14,7 +14,7 @@ const el=id=>{
 };
 const ctx=vm.createContext({el,stages:[0,1,2,3]});
 vm.runInContext(script,ctx);
-const state={owns:true,actual:105,rpm:91,pulse:132,adjustmentBase:105,confirmed:105,requested:-1,watts:[75,105,135,160],maximum:200,busy:false};
+const state={available:true,actual:105,rpm:91,pulse:132,adjustmentBase:105,confirmed:105,requested:-1,watts:[75,105,135,160],maximum:200,busy:false};
 const label=i=>el('s'+i).querySelector('small').textContent;
 ctx.renderPower(state);
 assert.equal(label(1),'Soll quittiert · Ist');
@@ -38,7 +38,7 @@ assert.equal(el('s2').dataset.requested,'false');
 ctx.renderPower({...state,confirmed:135,requested:140});
 assert.equal(el('powerFeedback').textContent,'Soll angenommen: 140 W');
 assert.equal(el('s2').dataset.requested,'false');
-ctx.renderPower({...state,owns:false,requested:135});
+ctx.renderPower({...state,available:false,requested:-1,confirmed:-1,adjustmentBase:-1});
 assert.equal(el('powerFeedback').textContent,'');
 assert.equal(label(1),'Ist');
 assert.equal(label(2),'');
@@ -58,7 +58,7 @@ ctx.renderPower({...state,adjustmentBase:-1});
 assert.equal(el('plus').disabled,true);
 assert.equal(el('minus15').disabled,true);
 assert.doesNotMatch(header,/id="target"/);
-assert.ok(header.indexOf('id="release"')>header.indexOf('id="chartDetails"'));
+assert.doesNotMatch(header,/id="release"/);
 ctx.renderPower(null);
 assert.equal(el('actual').textContent,'—');
 assert.equal(el('powerFeedback').textContent,'');
@@ -101,7 +101,7 @@ const startNode=id=>el(id);
 const startCtx=vm.createContext({el:startNode,limitFields:limits,limitDirty:false,dirty:false});
 vm.runInContext(startScript,startCtx);
 assert.equal(startCtx.validLimits(),false);
-const startData={person:1,defaultWatts:200,defaultPulse:150,startBusy:false,owns:false,occupied:false,startReason:'',startResult:'',ok:true};
+const startData={person:1,defaultWatts:200,defaultPulse:150,startBusy:false,available:true,startReason:'',startResult:'',ok:true};
 startCtx.renderStart(startData);
 assert.equal(limits[0].value,200);
 assert.equal(limits[1].value,150);
@@ -114,39 +114,12 @@ startCtx.renderStart({...startData,startBusy:true,startReason:'Trainingsstart l�
 assert.equal(el('start').disabled,true); assert.equal(limits[0].disabled,true);
 console.log('Fitness+ training start UI: OK');
 
-// Browser session survives navigation, reload and history traversal. Another
-// normal tab, even with copied sessionStorage, has a different context marker.
-const reloadScript=header.split('// BEGIN fitness reload session')[1].split('// END fitness reload session')[0];
-vm.runInContext(reloadScript,ctx);
-const memory=new Map();
-const storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
-const one='a'.repeat(32),two='b'.repeat(32),three='c'.repeat(32),marker='d'.repeat(32),other='e'.repeat(32);
-let session=ctx.fitnessBrowserSession(storage,'token1',one,'',marker);
-assert.equal(session.key,one); assert.equal(session.resume,false);
-const context=session.context;
-assert.equal(context,'daumFitness:'+marker);
-// Training -> Fitness+ in same tab, reload and repeated navigation.
-for(const fresh of [two,three,two]){
- session=ctx.fitnessBrowserSession(storage,'token1',fresh,context,other);
- assert.equal(session.key,one); assert.equal(session.resume,true);
- assert.equal(session.context,context);
-}
-assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),true);
-assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token2',one,context),false);
-assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',two,context),false);
-// Simulate sessionStorage copied by an opener into a separate window.
-const copied=new Map(memory);
-const otherStorage={getItem:k=>copied.get(k),setItem:(k,v)=>copied.set(k,v)};
-session=ctx.fitnessBrowserSession(otherStorage,'token1',two,'',other);
-assert.equal(session.key,two); assert.equal(session.resume,false);
-assert.notEqual(session.context,context);
-assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),true);
-session=ctx.fitnessBrowserSession(storage,'token2',three,context,other);
-assert.equal(session.key,three); assert.equal(session.resume,false);
-assert.equal(ctx.fitnessBrowserSessionCurrent(storage,'token1',one,context),false);
-session=ctx.fitnessBrowserSession(null,'token2',one,'',marker);
-assert.equal(session.key,one); assert.equal(session.resume,false);
-assert.match(header,/if\(action==='status'&&resumePending\)action='resume'/);
-assert.match(header,/URLSearchParams\(\{token,tab,resumeKey,action/);
-assert.match(header,/event.persisted&&window.name===browserSession.context/);
-console.log('Fitness+ navigation and reload session: OK');
+// Opening / returning to any browser page is a status-only operation.
+assert.doesNotMatch(header,/resumeKey|sessionStorage|fitnessHeartbeat|fitnessOwns|Eine andere Steuerung ist aktiv/);
+assert.match(header,/URLSearchParams\(\{token,action/);
+assert.match(header,/request\('stage',\{stage:i,person\}\)/);
+assert.match(header,/window.addEventListener\('pageshow',refreshOnReturn\)/);
+assert.match(header,/if \(action=="status"\) \{ fitnessReadDefaults\(\); ok=true; \}/);
+assert.match(header,/if \(!controlAuthorized\(\)\) return;/);
+assert.match(header,/portalWeb.arg\("token"\)!=controlToken/);
+console.log('Fitness+ shared status and navigation: OK');

@@ -92,12 +92,14 @@ void failed(const char* reason) {
     if (linkFailure) {
         lastData=0; personDataMask=0; personDataAt=0;
         if (owner>=0 || controlEnabled) releaseControl();
+        clearFitness("RS232 unterbrochen. Last am Cockpit prüfen.");
     }
     if (pending == Request::Control) {
         if (!job.internal && !job.fitnessWeb) ftReply(job.handle, job.op, ftms::Failed);
         const bool web=job.fitnessWeb;
         job={};
-        releaseControl(web ? "Keine gültige Watt-Quittierung. Last am Cockpit prüfen." : "Steuerung beendet. Last am Cockpit prüfen.");
+        clearFitness("Keine gültige Quittierung. Last am Cockpit prüfen.");
+        if (!web) releaseControl();
     }
     if (linkFailure) invalidatePower();
     Serial.print("RX error: ");
@@ -230,14 +232,17 @@ void finishFrame() {
             failed("invalid control acknowledgement");
             return;
         }
+        // A valid physical Watt acknowledgement is shared, independent of the
+        // origin or whether the BLE peer disconnected while the frame was in flight.
+        if (job.wire[0]==0x51) {
+            fitnessPerson=latest.person;
+            fitnessConfirmed=job.cmd.power;
+            fitnessMismatchSamples=0;
+            fitnessMessage="Zielleistung quittiert";
+        }
         if (job.fitnessWeb) {
-            if (webFitnessActive()) {
-                fitnessConfirmed=job.cmd.power;
-                fitnessMismatchSamples=0;
-                fitnessMessage="Zielleistung quittiert";
-                const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
-                ftStatus(0x08,w,2);
-            }
+            const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
+            ftStatus(0x08,w,2);
             job={};
             pending=Request::None;
             rxLength=0;
@@ -383,7 +388,7 @@ void sendControlJob() {
 void servicePeerDisconnects() {
     uint16_t handle;
     const bool overflowed=ftDisconnectOverflow.exchange(false);
-    bool resetAll=overflowed && !webFitnessActive();
+    bool resetAll=overflowed;
     while (xQueueReceive(ftDisconnectQueue,&handle,0)==pdTRUE) {
         if (owner==handle) resetAll=true;
         // Discard pending writes from this peer, retaining other clients' writes.

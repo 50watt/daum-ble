@@ -132,16 +132,13 @@ uint8_t webPersonBlockNumber();
 uint8_t webPersonBlockId();
 String controlToken;
 struct WebFitnessStatus {
-    bool available, owns, occupied, busy, canSave;
+    bool available, busy, canSave;
     int person, actual, rpm, pulse, confirmed, requested, maximum, adjustmentBase;
     const char* message;
 };
-WebFitnessStatus webFitnessStatus(const String& tab);
-bool webFitnessActive();
-bool fitnessAcquire(const String& tab,const String& resumeKey);
-bool fitnessResume(const String& tab,const String& resumeKey);
+WebFitnessStatus webFitnessStatus();
 bool fitnessStartBusy();
-bool fitnessStartTraining(const String& tab,const String& resumeKey,unsigned person,unsigned watts,unsigned pulse);
+bool fitnessStartTraining(unsigned person,unsigned watts,unsigned pulse);
 void fitnessReadDefaults();
 int fitnessDefaultWatts();
 int fitnessDefaultPulse();
@@ -152,9 +149,7 @@ int webTemporaryLimitW();
 int webTemporaryLimitPulse();
 bool fitnessCanSelectManualProgram();
 bool fitnessSelectManualProgram();
-bool fitnessRelease(const String& tab);
-bool fitnessTarget(const String& tab,int stage,int adjustment);
-void fitnessHeartbeat(const String& tab);
+bool fitnessTarget(unsigned person,int stage,int adjustment);
 
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse);
@@ -400,7 +395,7 @@ bool lanWifiAuthorized() {
 void lanWifiScan() {
     if (!lanWifiAuthorized()) return;
     if (portalActive || !lanWifiIdle()) {
-        portalWeb.send(409,"text/plain; charset=utf-8","Training beenden, Steuerung freigeben und einen offenen Setup-Hotspot schließen."); return;
+        portalWeb.send(409,"text/plain; charset=utf-8","Training und aktive FTMS-App beenden, einen offenen Setup-Hotspot schließen."); return;
     }
     sendWifiScan();
 }

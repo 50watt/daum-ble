@@ -36,7 +36,6 @@ uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
-String fitnessStartTab, fitnessStartResumeKey;
 uint8_t fitnessStartPerson=255;
 unsigned fitnessStartWatts=0, fitnessStartPulse=0;
 bool fitnessStartAcked=false, fitnessStartVerified=false;
@@ -69,16 +68,11 @@ int effectiveTrainingMaxPower() {
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
 int owner=-1;
-// BLE handles are uint16_t. This sentinel cannot match a BLE client.
-constexpr int kFitnessOwner=65536;
-String fitnessTab, fitnessResumeKey;
-uint32_t fitnessSeen=0;
 int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
 uint8_t fitnessMismatchSamples=0;
-const char* fitnessMessage="Steuerung nicht aktiv";
-bool webFitnessActive() { return owner==kFitnessOwner; }
+const char* fitnessMessage="Intensität wählen.";
 void clearFitness(const char* reason) {
-    fitnessTab=""; fitnessResumeKey=""; fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
+    fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
     fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage=reason;
 }
@@ -227,7 +221,7 @@ int webLastPulseAck() {
     return freshRunData() && latest.program==pulseProgram && latest.person==pulsePerson ? lastPulseAck : -1;
 }
 int webConfirmedTrainingWatts() {
-    return freshRunData() && latest.program==0 && webFitnessActive() ? fitnessConfirmed : -1;
+    return freshRunData() && latest.program==0 && latest.person==fitnessPerson ? fitnessConfirmed : -1;
 }
 bool writeCapable() {
     return identityValid && daum::cockpit(cockpitType).modernTrs &&
@@ -247,8 +241,7 @@ unsigned webEstimatedSpeed() {
     if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<daum::minGear || latest.gear>daum::maxGear) return 0;
     return latest.pedalling ? daum::estimatedSpeedDeciKmh(latest.rpm,latest.gear) : 0;
 }
-void releaseControl(const char* fitnessReason="Steuerung beendet. Last am Cockpit unverändert.") {
-    if (webFitnessActive()) clearFitness(fitnessReason);
+void releaseControl() {
     // Drop queued requests from the lost ownership epoch. Never send these
     // after a fresh control request or after RS232 recovery.
     if (ftQueue) {
@@ -283,7 +276,7 @@ const char* diagnosticBlockReason() {
     if (queuedProgram>=0 || requestedProgram>=0 || settingBusy())
         return "Eine Cockpit-Einstellung läuft bereits.";
     if (diagnosticBusy) return "Eine Cockpit-Diagnose läuft bereits.";
-    if (webFitnessActive()) return "Fitness+-Steuerung ist aktiv.";
+    if (fitnessQueued>=0 || pending==Request::Control) return "Cockpit-Schreibvorgang läuft.";
     return "";
 }
 bool setControlEnabled(bool enable) {
@@ -306,7 +299,7 @@ WebControlStatus webControlStatus() {
             owner>=0, latest.program, programState};
 }
 bool queueProgram(unsigned program) {
-    const bool busy=fitnessStartBusy() || pending==Request::Control || pending==Request::Program ||
+    const bool busy=fitnessStartBusy() || pending==Request::Control || fitnessQueued>=0 || pending==Request::Program ||
                     queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
     if (!writeCapable() || !selectableDaumProgram(program) ||
         !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
@@ -320,9 +313,9 @@ bool queueProgram(unsigned program) {
     return true;
 }
 
-// Writes require a fresh stopped cockpit and no active FTMS owner.
+// Writes require a fresh stopped cockpit and a free serial write path.
 bool canWriteSettings() {
-    return !fitnessStartBusy() && writeCapable() && freshRunData() && daum::stationary(latest) && owner<0 && !diagnosticBusy &&
+    return !fitnessStartBusy() && writeCapable() && freshRunData() && daum::stationary(latest) && fitnessQueued<0 && !diagnosticBusy &&
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
@@ -343,7 +336,6 @@ const char* cockpitResetReason() {
     if (!freshRunData()) return "Keine aktuellen RS232-Daten vom Cockpit.";
     if (!writeCapable()) return "Cockpit ist nicht schreibbereit.";
     if (!daum::stationary(latest)) return "Bitte zuerst das Treten beenden.";
-    if (owner>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
     if (!canWriteSettings()) return "Cockpit-Vorgang läuft. Bitte kurz warten.";
     return "";
 }
@@ -360,10 +352,11 @@ const char* dongleRestartReason() {
     if (dongleRestartPending) return "Neustart bereits angefordert.";
     if (otaUpdating || webUpdatePrepared()) return "Firmware-Update läuft.";
     const auto st=webControlStatus();
-    if (st.owner || fitnessQueued>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
+    if (!st.fresh && st.owner) return "Aktuellen Cockpit-Zustand prüfen.";
+    if (fitnessQueued>=0) return "Cockpit-Schreibvorgang läuft. Bitte kurz warten.";
     if (st.fresh && st.pedalling) return "Bitte zuerst das Treten beenden.";
     // An explicit reboot may interrupt a read-only diagnostic, including
-    // one awaiting a lost reply. Never interrupt a write or active control.
+    // one awaiting a lost reply. Never interrupt a write or restart during detected movement.
     if (fitnessStartBusy() || settingBusy() || queuedProgram>=0 || requestedProgram>=0 ||
         pending==Request::Program || pending==Request::Control || pending==Request::Setting)
         return "Cockpit-Schreibvorgang läuft. Bitte kurz warten.";
@@ -426,7 +419,6 @@ const char* profileWriteBlockReason() {
     if (!freshRunData()) return "Keine aktuellen Cockpit-Daten.";
     if (!writeCapable()) return "Cockpit ist nicht schreibbereit.";
     if (!daum::stationary(latest)) return "Bitte aufhören zu treten.";
-    if (owner>=0) return "Fitness+- oder FTMS-Steuerung freigeben.";
     if (!canWriteSettings()) return "Eine andere Cockpit-Abfrage oder Einstellung läuft.";
     return "";
 }
@@ -467,7 +459,7 @@ void stopSession() {
     lastPulseAck=-1; personControlState="";
     recovering=true; recoveryAt=millis();
     if (fitnessStartBusy()) {
-        fitnessStartPhase=FitnessStartPhase::Idle; fitnessStartTab=""; fitnessStartResumeKey="";
+        fitnessStartPhase=FitnessStartPhase::Idle;
         fitnessStartState="Trainingsstart abgebrochen, Cockpit prüfen.";
     }
     clearTemporaryLimits();
@@ -492,7 +484,7 @@ void stopSession() {
     lastData=0;
     simulation=false;
     lastSimPower=-1;
-    if (webFitnessActive()) clearFitness("RS232 beendet. Last am Cockpit prüfen.");
+    clearFitness("RS232 beendet. Last am Cockpit prüfen.");
     owner=-1;
     controlEnabled=false;
     active = false;
@@ -533,7 +525,8 @@ bool prepareWebUpdate() {
     bleUpdateLock.store(true);
     NimBLEDevice::getAdvertising()->stop();
     updatePrepActive=true; updatePrepHadFresh=gate.fresh; updatePrepStarted=updatePrepDisconnectAt=millis();
-    if (gate.owner) releaseControl("Für Firmware-Update freigegeben. Last am Cockpit unverändert.");
+    if (gate.owner) releaseControl();
+    clearFitness("Firmware-Update vorbereitet.");
     if (ftQueue) xQueueReset(ftQueue);
     auto* server=NimBLEDevice::getServer();
     for (const auto peer:server->getPeerDevices()) server->disconnect(peer);

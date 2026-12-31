@@ -6,14 +6,14 @@
 - Änderungen klein halten und mit `pio run` prüfen.
 - RS232 erst nach verifizierter Belegung und Protokollanalyse ergänzen.
 - Hardwaretests und Build-Ergebnisse getrennt dokumentieren. Keine Zugangsdaten einchecken.
-- Elektrische Beschaltung vor Anschluss prüfen. Schreibbefehle nur nach expliziter Bedienung, mit gültigen Cockpit-Daten und im Stillstand senden. Ausnahme: explizite Leistungswahl (0x51) durch den exklusiven FTMS- oder Fitness+-Controller im manuellen Programm 0 darf während des Tretens erfolgen.
+- Elektrische Beschaltung vor Anschluss prüfen. Schreibbefehle nur nach expliziter Bedienung, mit gültigen Cockpit-Daten und im Stillstand senden. Ausnahme: explizite Leistungswahl (0x51) über einen autorisierten FTMS-Client oder ein angemeldetes Webinterface im manuellen Programm 0 darf während des Tretens erfolgen.
 - LEOTRO: nur gültige Run-Daten per BLE veröffentlichen. Keine veralteten Messwerte wiederholen.
 - Kurbelereignisse sind aus der Drehzahl geschätzt. Tests für Zeitüberlauf und Unterbrechungen erhalten.
-- FTMS ist im manuellen Programm freigegeben. Nur ein Client darf steuern. Hardwaretests für Schreibbefehle separat dokumentieren.
+- FTMS ist im manuellen Programm freigegeben. Nur ein BLE-Client darf das FTMS-Control-Point besitzen. Webzugriff bleibt unabhängig. Hardwaretests für Schreibbefehle separat dokumentieren.
 - Nur tatsächlich implementierte FTMS-Funktionen bewerben.
-- BLE unterstützt zwei Clients. FTMS-Steuerung bleibt exklusiv.
+- BLE unterstützt zwei Clients. FTMS-Steuerung bleibt zwischen BLE-Clients exklusiv, nicht gegenüber Webbrowsern.
 - Zugangsdaten lokal per USB, über den zeitlich begrenzten Setup-Hotspot oder im authentifizierten bestehenden WLAN mit CSRF-Schutz provisionieren.
 - Setup-Hotspot zeitlich begrenzen und Zugangsdaten ausschließlich lokal speichern.
 - Web-Steuerung und Passwortänderung nur am lokalen WLAN mit separater Authentifizierung und CSRF-Schutz.
-- Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Vor Uhr-/Personenänderungen darf kein FTMS-Client steuern. Keine automatische Startsequenz.
+- Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Cockpit-Schreibvorgänge einzeln ausführen; laufende Einstellungen haben Vorrang vor FTMS-Leistungsbefehlen. Keine automatische Startsequenz.
 

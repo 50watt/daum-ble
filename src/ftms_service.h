@@ -1,12 +1,14 @@
 #pragma once
 // Internal module included within the application namespace.
 void serviceFtms() {
-    if (bleUpdateLock.load() || otaUpdating || !serialReady()) return;
+    if (bleUpdateLock.load() || otaUpdating || dongleRestartPending || !serialReady()) return;
     FtEvent e{};
     if (xQueueReceive(ftQueue,&e,0)==pdTRUE) {
         const uint8_t op=e.length ? e.bytes[0] : 0;
         ftms::Command cmd{};
         const auto result=ftms::parse(e.bytes,e.length,cmd,effectiveTrainingMaxPower());
+        if (fitnessQueued>=0 || fitnessStartBusy() || settingBusy() ||
+            queuedProgram>=0 || requestedProgram>=0) { ftReply(e.handle,op,ftms::NotPermitted); return; }
         if (result!=ftms::Success) { ftReply(e.handle,op,result); return; }
         if (op==0) {
             if (nativeSlopeBlocked || !controlEnabled || !writeCapable() || !freshRunData() || latest.program!=0 ||
@@ -60,7 +62,8 @@ void serviceFtms() {
         sendControlJob();
         return;
     }
-    if (!nativeSlopeBlocked && writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
+    if (!fitnessStartBusy() && fitnessQueued<0 && !diagnosticBusy && queuedProgram<0 && requestedProgram<0 &&
+        !nativeSlopeBlocked && writeCapable() && controlEnabled && owner>=0 && simulation && freshRunData() &&
         latest.program==0 && latest.pedalling && latest.valid(InvalidSpeed) && trainingPhase!=daum::TrainingPhase::Paused &&
         trainingPhase!=daum::TrainingPhase::Stopped && !settingBusy()) {
         const int watts=ftms::simulatedPower(simParams,lastSpeed,trainingProfile.systemMassKg(),effectiveTrainingMaxPower());
