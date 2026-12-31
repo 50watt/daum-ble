@@ -6,7 +6,15 @@ void appendDeviceSettings(String& page, const String& tokenField) {
         ".compactRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}"
         ".compactRow button{width:auto}.editDialog{width:min(92vw,480px);max-height:85vh;overflow:auto;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:16px;padding:20px}"
         ".editDialog::backdrop{background:#15263d70}.editDialog input,.editDialog select{box-sizing:border-box;max-width:100%}"
-        ".editDialog label{display:block;margin:.6rem 0}.editDialog button{margin:.3rem 0}"
+        ".editDialog label{display:block;margin:.6rem 0}.editDialog button{margin:0;max-width:100%;white-space:normal}"
+        "#clockDialog{width:calc(100% - 24px);max-width:480px;max-height:85vh;background:var(--card);color:var(--ink);border-color:var(--line)}"
+        "#clockDialog form,#clockDialog label{min-width:0;width:100%}#clockDialog label.check{display:flex}"
+        "#clockDialog input[type=date],#clockDialog input[type=time]{display:block;width:100%;min-width:0;max-width:100%;margin:4px 0 0;-webkit-appearance:none;appearance:none}"
+        "#clockDialog input::-webkit-date-and-time-value{min-width:0;text-align:left}"
+        "#clockDialog .clockActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}"
+        "#clockDialog .clockActions button{flex:1 1 auto}"
+        "#clockDialog details{margin-top:16px;border-top:1px solid var(--line)}"
+        "#clockDialog details button{margin-top:8px}"
         "</style>");
     page+=F("<h2 class='section'>Personen und Cockpit</h2><section class='card'>"
             "<div class='compactRow'><div><strong id='activePerson'>Person wird gelesen</strong>"
@@ -31,18 +39,37 @@ void appendDeviceSettings(String& page, const String& tokenField) {
     page+=F("</details></section>");
     page+=F("<section class='card compactRow settings'>"
         "<div><div class='label'>Cockpit-Uhr</div><strong id='cockpitClock'>—</strong><p class='hint' id='cockpitDate'>Datum wird gelesen</p></div>"
-        "<button type='button' class='secondary' id='editClock' aria-label='Cockpit-Uhr bearbeiten'>✎ Uhr ändern</button></section>"
-        "<dialog class='editDialog' id='clockDialog'><h2>Cockpit-Uhr</h2>"
-        "<p class='muted'>Datum und Uhrzeit im Stillstand setzen.</p>"
+        "<button type='button' class='secondary' id='editClock' aria-label='Cockpit-Uhr stellen'>✎ Uhr stellen</button></section>"
+        "<dialog class='editDialog' id='clockDialog' aria-labelledby='clockTitle'><h2 id='clockTitle'>Cockpit-Uhr stellen</h2>"
+        "<p class='muted'>Nur im Stillstand möglich.</p>"
         "<form method='post' action='/control/action' id='clockForm'>");
     page+=tokenField;
     page+=F("<label>Datum<input type='date' id='clockDate' name='date' min='2001-01-01' max='2099-12-31' required></label>"
             "<label>Uhrzeit<input type='time' id='clockTime' name='time' step='1' required></label>"
-            "<button type='button' class='secondary' id='browserTime'>Zeit dieses Geräts einsetzen</button> "
-            "<button name='action' value='clock'>An Daum übertragen</button> "
-            "<button name='action' value='clock-ntp' class='secondary' formnovalidate>Dongle-Zeit übertragen</button> "
-            "<button type='button' class='secondary' data-close>Schließen</button>"
-            "</form></dialog><p class='hint' id='settingState' role='status'></p>");
+            "<button type='button' class='secondary' id='browserTime'>Aktuelle Gerätezeit einsetzen</button>"
+            "<div class='clockActions'><button type='button' class='secondary' data-close>Abbrechen</button>"
+            "<button name='action' value='clock'>Cockpit-Uhr stellen</button></div>"
+            "<details><summary>Internetzeit verwenden</summary>"
+            "<p class='hint'>Alternativ die Internetzeit in der eingestellten Zeitzone direkt ans Cockpit übertragen.</p>"
+            "<button name='action' value='clock-ntp' class='secondary' formnovalidate id='clockNtp' disabled>Internetzeit übertragen</button></details>"
+            "</form><details><summary>Automatische Synchronisierung</summary>"
+            "<form method='post' action='/control/action'>");
+    page+=tokenField;
+    page+=F("<label class='check'><input type='checkbox' name='autoClock' value='1'");
+    if (autoClockEnabled()) page+=F(" checked");
+    page+=F(">Cockpit-Uhr beim Dongle-Start synchronisieren</label>"
+            "<label>Zeitzone<select name='clockZone'>");
+    for (unsigned i=0;i<daum::clockZoneCount;++i) {
+        page+="<option value='"+String(i)+"'";
+        if (clockZone()==i) page+=F(" selected");
+        page+=">"+String(daum::clockZones[i].label)+"</option>";
+    }
+    page+=F("</select></label><p class='hint'>Einmalig beim Start, mit gültiger Internetzeit und nur im Stillstand. Änderungen gelten ab dem nächsten Start für die Automatik.</p>"
+            "<button name='action' value='clock-settings' class='secondary'>Einstellungen speichern</button></form></details>"
+            "</dialog><p class='hint' id='clockSyncState' role='status'></p>"
+            "<p class='card' id='clockBatteryWarning' role='status' hidden><strong>Cockpit-Uhr auffällig</strong><br>"
+            "Beim Start war Datum oder Uhrzeit deutlich falsch. Zeitzone prüfen. Falls die Uhr nach Ausschalten erneut falsch ist, die Stützbatterie des Cockpits prüfen bzw. ersetzen.</p>"
+            "<p class='hint' id='settingState' role='status'></p>");
 
 }
 bool parseClockFields(unsigned& year,unsigned& month,unsigned& day,
@@ -92,10 +119,13 @@ bool settingsAction(const String& action) {
         return parseClockFields(y,m,d,h,mi,s) && queueClock(y,m,d,h,mi,s);
     }
     if (action=="clock-ntp") {
-        const time_t now=time(nullptr);
-        struct tm local{};
-        return now>=1704067200 && localtime_r(&now,&local) &&
-            queueClock(local.tm_year+1900,local.tm_mon+1,local.tm_mday,local.tm_hour,local.tm_min,local.tm_sec);
+        daum::CivilClock c{};
+        return internetClock(c) && queueClock(c.year,c.month,c.day,c.hour,c.minute,c.second);
+    }
+    if (action=="clock-settings") {
+        unsigned zone=0;
+        return parseUnsignedArg("clockZone",zone,daum::clockZoneCount-1) &&
+            saveClockSettings(zone,portalWeb.arg("autoClock")=="1");
     }
     unsigned slot;
     const bool wattOnly=action=="training-limits" && portalWeb.arg("wattOnly")=="1";

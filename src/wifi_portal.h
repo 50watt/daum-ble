@@ -3,6 +3,9 @@
 #include <DNSServer.h>
 #include <esp_system.h>
 #include <esp_timer.h>
+#include <esp_sntp.h>
+#include <atomic>
+#include "cockpit_clock.h"
 #include "web_session.h"
 #include <Update.h>
 #include <HTTPClient.h>
@@ -159,7 +162,51 @@ int webProfileReferencePulse();
 int webProfileReferenceCardio();
 int webDisplayCardioTarget();
 
-bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
+bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second,bool automatic=false);
+void serviceStartupClock();
+bool startupClockWriting();
+const char* startupClockState();
+bool cockpitBatteryHint();
+uint8_t clockSettings=daum::defaultClockSettings;
+bool clockSettingsChanged=false;
+std::atomic<bool> clockNtpSynced{false};
+bool clockNtpStarted=false;
+void clockSynced(struct timeval*) { clockNtpSynced.store(true); }
+bool autoClockEnabled() { return clockSettings&daum::autoClockEnabledBit; }
+unsigned clockZone() { return clockSettings&0x7f; }
+void loadClockSettings() {
+    Preferences prefs;
+    if (prefs.begin("daum-clock",true)) {
+        const uint8_t value=prefs.getUChar("settings",daum::defaultClockSettings);
+        if (daum::validClockSettings(value)) clockSettings=value;
+        prefs.end();
+    }
+}
+bool saveClockSettings(unsigned zone,bool enabled) {
+    if (zone>=daum::clockZoneCount || startupClockWriting()) return false;
+    const uint8_t value=uint8_t(zone|(enabled ? daum::autoClockEnabledBit : 0));
+    if (value==clockSettings) return true;
+    Preferences prefs;
+    if (!prefs.begin("daum-clock",false)) return false;
+    const bool saved=prefs.putUChar("settings",value)==1;
+    prefs.end();
+    if (!saved) return false;
+    clockSettings=value;
+    clockSettingsChanged=true; // automatic write only on next boot
+    if (clockNtpStarted) {
+        setenv("TZ",daum::clockZones[clockZone()].posix,1);
+        tzset();
+    }
+    return true;
+}
+bool internetClock(daum::CivilClock& clock) {
+    const time_t now=time(nullptr);
+    struct tm local{};
+    if (!clockNtpSynced.load() || now<1704067200 || !localtime_r(&now,&local)) return false;
+    clock={unsigned(local.tm_year+1900),unsigned(local.tm_mon+1),unsigned(local.tm_mday),
+           unsigned(local.tm_hour),unsigned(local.tm_min),unsigned(local.tm_sec)};
+    return daum::validCivilClock(clock);
+}
 bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse);
 bool queueTrainingWattLimit(unsigned slot,unsigned watts);
 bool canSetWattLimit();
@@ -643,10 +690,10 @@ void servicePortal() {
     serviceLanWifiChange();
     serviceProvisioning();
     const bool lanAvailable=wifiEnabled && WiFi.status()==WL_CONNECTED;
-    static bool clockStarted=false;
-    if (lanAvailable && !clockStarted) {
-        configTzTime("CET-1CEST,M3.5.0,M10.5.0/3","at.pool.ntp.org","pool.ntp.org");
-        clockStarted=true;
+    if (lanAvailable && !clockNtpStarted) {
+        sntp_set_time_sync_notification_cb(clockSynced);
+        configTzTime(daum::clockZones[clockZone()].posix,"at.pool.ntp.org","pool.ntp.org");
+        clockNtpStarted=true;
     }
     if (!portalActive && !lanAvailable) {
         if (webStarted) { portalWeb.stop(); webStarted=false; }

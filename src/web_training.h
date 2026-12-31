@@ -14,6 +14,7 @@ void controlPage() {
     page.reserve(24000);
     const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     page+=F(R"HTML(<div class="trainingHead"><div><div class="hint">Aktive Person</div><div class="personName" id="livePerson">—</div><div class="hint" id="personSlot"></div></div><span class="badge" id="trainingState">Status unbekannt</span></div>
+<p class="hint" id="clockBatteryNotice" role="status" hidden><a href="/config#clockBatteryWarning">Cockpit-Uhr auffällig – Stützbatterie prüfen</a></p>
 <div class="row"><button type="button" class="secondary" id="readCockpit" disabled>Cockpit-Daten aktualisieren</button><span class="hint" id="readCockpitState" role="status"></span></div>
 <section class="card programCard">
 <div class="programHead"><div><div class="hint">Aktuelles Programm <span id="currentMark"></span></div><h2 id="currentProgram">—</h2><p class="hint" id="currentDescription"></p></div></div>
@@ -495,6 +496,7 @@ el('readCockpit').addEventListener('click',async()=>{
 function renderLive(data){
  const run=data?.fresh?data.run:null;
  window.renderConnections(data);
+ el('clockBatteryNotice').hidden=!data?.clockBatteryHint;
  renderProgram(data);
  const t=data?.training;
  window.setChartPerson?.(run?.person??null);

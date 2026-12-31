@@ -131,6 +131,19 @@ const char* programState="Noch kein Wechsel angefordert";
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
+daum::StartupClockPhase startupClockPhase=daum::StartupClockPhase::Waiting;
+const char* clockStartupMessage="";
+bool clockBatterySuspect=false, clockRunRequested=false;
+uint32_t clockReadStarted=0;
+bool startupClockWriting() { return startupClockPhase==daum::StartupClockPhase::Writing; }
+const char* startupClockState() { return clockStartupMessage; }
+bool cockpitBatteryHint() { return clockBatterySuspect; }
+void finishStartupClock(const char* message) {
+    startupClockPhase=daum::StartupClockPhase::Done;
+    clockStartupMessage=message;
+}
+bool clockSettingQueued() { return settingCount && settingFrames[0][0]==0x64; }
+
 const char* profileWriteState="";
 // Local, bounded trace of the last authenticated write attempt. No NVS,
 // no background collection and no connection credentials are recorded.
@@ -414,14 +427,21 @@ bool acknowledgeNativeReset(bool restarted) {
     return true;
 }
 bool queueClock(unsigned year, unsigned month, unsigned day,
-                unsigned hour, unsigned minute, unsigned second) {
-    if (!canWriteSettings() || !daum::validDate(year,month,day) ||
+                unsigned hour, unsigned minute, unsigned second, bool automatic) {
+    if (otaUpdating || webUpdatePrepared() || dongleRestartPending || !canWriteSettings() || !daum::validDate(year,month,day) ||
         !daum::validTime(hour,minute,second)) return false;
     const uint8_t date[]={0x64,address,uint8_t(day),uint8_t(month),uint8_t(year-2000)};
     const uint8_t clock[]={0x62,address,uint8_t(second),uint8_t(minute),uint8_t(hour)};
     memcpy(settingFrames[0],date,5); settingSizes[0]=5;
     memcpy(settingFrames[1],clock,5); settingSizes[1]=5;
-    settingIndex=0; settingCount=2; settingState="Datum und Uhrzeit vorgemerkt";
+    settingIndex=0; settingCount=2; clockRunRequested=false;
+    settingState="Datum und Uhrzeit vorgemerkt";
+    if (automatic) {
+        startupClockPhase=daum::StartupClockPhase::Writing;
+        clockStartupMessage="Cockpit-Uhr wird synchronisiert …";
+    } else if (startupClockPhase!=daum::StartupClockPhase::Done) {
+        finishStartupClock("Manuelles Uhrstellen angefordert. Automatischer Abgleich für diesen Start beendet.");
+    }
     return true;
 }
 const char* profileWriteBlockReason() {
@@ -464,6 +484,74 @@ uint8_t webPersonBlockId() { return personBlockId; }
 
 #include "daum_diagnostics_service.h"
 
+// At most one startup attempt. No writing when the user has started training,
+// no changes to person or program, no retries after a possibly lost ACK.
+void serviceStartupClock() {
+    using Phase=daum::StartupClockPhase;
+    if (startupClockPhase==Phase::Done || startupClockWriting()) return;
+    daum::CivilClock reference{};
+    const auto gate=daum::startupClockGate(millis(),autoClockEnabled(),clockSettingsChanged,
+        freshRunData() && !daum::stationary(latest),internetClock(reference));
+    switch (gate) {
+        case daum::StartupClockGate::Disabled:
+            finishStartupClock(clockSettingsChanged ? "Uhr-Einstellungen gespeichert. Automatik gilt ab dem nächsten Start." :
+                "Automatischer Uhrabgleich aus."); return;
+        case daum::StartupClockGate::Moving:
+            finishStartupClock("Uhrabgleich ausgelassen: Training bereits aktiv."); return;
+        case daum::StartupClockGate::Expired:
+            finishStartupClock("Kein automatischer Uhrabgleich beim Start. Uhr bei Bedarf manuell stellen."); return;
+        case daum::StartupClockGate::NoTime:
+            clockStartupMessage="Warte auf Internetzeit …"; return;
+        case daum::StartupClockGate::Ready: break;
+    }
+    // Date and time arrive in separate frames. Avoid crossing midnight.
+    if ((reference.hour==23 && reference.minute>=58) ||
+        (reference.hour==0 && reference.minute<2)) return;
+    if (!freshRunData() || !writeCapable()) {
+        clockStartupMessage="Warte auf Cockpit-Verbindung …"; return;
+    }
+    if (recovering || owner>=0 ||
+        simulation || otaUpdating || webUpdatePrepared() || dongleRestartPending ||
+        trainingPhase==daum::TrainingPhase::Running || trainingPhase==daum::TrainingPhase::Paused ||
+        (ftQueue && uxQueueMessagesWaiting(ftQueue))) return;
+    if (startupClockPhase==Phase::Waiting) {
+        if (!canWriteSettings() || pending!=Request::None || !requestDaumDiagnostics()) return;
+        clockReadStarted=millis();
+        startupClockPhase=Phase::Reading;
+        clockStartupMessage="Cockpit-Uhr wird geprüft …";
+        return;
+    }
+    if (diagnosticBusy || pending!=Request::None || !canWriteSettings()) return;
+    const auto& t=diagnostics[4];
+    const auto& d=diagnostics[5];
+    const uint32_t now=millis();
+    if (t.size!=5 || d.size!=5 || uint32_t(t.at-clockReadStarted)>10000 ||
+        uint32_t(d.at-clockReadStarted)>10000 || uint32_t(now-t.at)>10000 ||
+        uint32_t(now-d.at)>10000) {
+        finishStartupClock("Cockpit-Uhr konnte nicht gelesen werden. Uhr bei Bedarf manuell stellen.");
+        return;
+    }
+    // Compare the freshly sampled local clock before overwriting it.
+    const time_t sampled=time(nullptr)-time_t(uint32_t(now-t.at)/1000);
+    struct tm local{};
+    if (!localtime_r(&sampled,&local)) {
+        finishStartupClock("Internetzeit konnte nicht bestimmt werden.");
+        return;
+    }
+    const daum::CivilClock sampledReference{unsigned(local.tm_year+1900),unsigned(local.tm_mon+1),
+        unsigned(local.tm_mday),unsigned(local.tm_hour),unsigned(local.tm_min),unsigned(local.tm_sec)};
+    const daum::CivilClock original{2000u+d.bytes[4],d.bytes[3],d.bytes[2],t.bytes[4],t.bytes[3],t.bytes[2]};
+    const auto check=daum::assessClock(original,sampledReference);
+    clockBatterySuspect=check.batteryHint;
+    if (!check.correct) {
+        finishStartupClock("Cockpit-Uhr ist aktuell.");
+        return;
+    }
+    if (!queueClock(reference.year,reference.month,reference.day,reference.hour,reference.minute,reference.second,true))
+        finishStartupClock("Uhrabgleich nicht möglich. Uhr bei Bedarf manuell stellen.");
+}
+
+
 void printHex(const uint8_t* bytes, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         if (i) Serial.print(' ');
@@ -474,6 +562,8 @@ void printHex(const uint8_t* bytes, size_t count) {
 }
 
 void stopSession() {
+    if (startupClockWriting() || startupClockPhase==daum::StartupClockPhase::Reading)
+        finishStartupClock("Automatischer Uhrabgleich abgebrochen. Cockpit-Uhr prüfen.");
     lastPulseAck=-1; personControlState="";
     recovering=true; recoveryAt=millis();
     if (fitnessStartBusy()) {
@@ -672,6 +762,7 @@ void readConsole() {
 void setup() {
     Serial.begin(115200);
     loadNativeSlopeBlock();
+    loadClockSettings();
     // LEOTRO V1.1 RTS passes through the inverting SP3232 driver.
     // LOW on GPIO0 produces positive RS232 voltage at DB9 pin 7.
     digitalWrite(0, LOW);
@@ -713,6 +804,7 @@ void loop() {
     serviceUsbWifiScan();
     serviceWifiOta();
     servicePortal();
+    serviceStartupClock();
     // Allow the authenticated HTTP acknowledgement to reach the browser.
     // Recheck because a training owner or a firmware upload may have raced.
     if (dongleRestartPending && uint32_t(millis()-dongleRestartAt)>=750) {

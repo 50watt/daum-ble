@@ -530,7 +530,7 @@ function renderClock(){
  if(!clockStamp) return;
  const now=new Date(clockStamp.valueOf()+Date.now()-clockStamp.observedAt);
  el('cockpitClock').textContent=now.toLocaleTimeString('de-AT');
- el('cockpitDate').textContent=now.toLocaleDateString('de-AT')+' · zuletzt gelesene Cockpit-Zeit';
+ el('cockpitDate').textContent=now.toLocaleDateString('de-AT')+' · seit letzter Abfrage fortgeschrieben';
 }
 setInterval(renderClock,1000);
 function renderPerson(d){
@@ -572,6 +572,9 @@ async function refreshDiagnostics(){
   lastDiagnostic=d;diagnosticObservedAt=new Date().toISOString();
   el('cockpitCapabilities').textContent=(d.runLength?d.runLength+' Byte · ':'')+(d.writesSupported?'Classic-Schreibbefehle verfügbar':'Nur Lesemodus bis zur Erkennung eines unterstützten Cockpits mit gültigen Steuerdaten');
   el('gearEstimate').textContent=d.gearSpeedDeci?'Geschwindigkeit aus Gang und Trittfrequenz (Schätzung): '+(d.gearSpeedDeci/10).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h':'';
+  el('clockSyncState').textContent=d.clockSyncState || '';
+  el('clockBatteryWarning').hidden=!d.clockBatteryHint;
+  el('clockNtp').disabled=!d.internetClockReady;
   el('gearSet').disabled=!d.gearAvailable;
   el('nativeSlopeSet').disabled=!d.nativeAvailable;
   el('nativeBikeSet').disabled=!d.nativeAvailable;

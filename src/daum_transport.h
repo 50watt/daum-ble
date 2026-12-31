@@ -55,6 +55,14 @@ void failed(const char* reason) {
         memset(settingFrames,0,sizeof(settingFrames));
         personControlState=settingState="Cockpit-Prüfung fehlgeschlagen, kein Pulsbefehl gesendet.";
     }
+    if (linkFailure && startupClockPhase==daum::StartupClockPhase::Reading)
+        finishStartupClock("Cockpit-Verbindung beim Uhrabgleich unterbrochen.");
+    if (linkFailure && clockSettingQueued()) {
+        if (startupClockWriting()) finishStartupClock("Automatischer Uhrabgleich abgebrochen. Cockpit-Uhr prüfen.");
+        settingCount=0; settingIndex=0;
+        memset(settingFrames,0,sizeof(settingFrames));
+        settingState="Cockpit-Prüfung fehlgeschlagen. Uhr prüfen.";
+    }
     if (linkFailure && nativeSettingQueued()) {
         settingCount=0; settingIndex=0;
         memset(settingFrames,0,sizeof(settingFrames));
@@ -76,6 +84,7 @@ void failed(const char* reason) {
         }
     }
     if (pending==Request::Setting) {
+        if (startupClockWriting()) finishStartupClock("Keine gültige Uhr-Quittierung. Cockpit-Uhr prüfen.");
         if (nativeSettingQueued()) {
             captureNativeReply();
             nativeState="Keine gültige native Antwort, Cockpit prüfen";
@@ -214,6 +223,7 @@ void finishFrame() {
                         "Fahrradtyp-Antwort erhalten, Wert am Cockpit prüfen.";
                 }
             }
+            if (clockSettingQueued()) clockRunRequested=false;
             ++settingIndex;
             if (settingIndex>=settingCount) {
                 const bool clockWritten=settingFrames[0][0]==0x64;
@@ -226,7 +236,10 @@ void finishFrame() {
                 }
                 settingState=pulse ? personControlState : native ? nativeState : gear ? "Gang quittiert, prüfe Cockpit-Daten" :
                     "Quittiert, Datum und Uhrzeit unter Cockpit-Diagnose prüfen";
-                if (clockWritten) requestDaumDiagnostics();
+                if (clockWritten) {
+                    if (startupClockWriting()) finishStartupClock("Automatischer Uhrabgleich quittiert.");
+                    requestDaumDiagnostics();
+                }
             }
         }
     } else if (pending == Request::Control) {

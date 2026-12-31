@@ -100,11 +100,17 @@ void serviceDaum() {
     }
     if (settingCount) {
         const bool pulse=settingFrames[settingIndex][0]==0x52;
+        const bool clock=clockSettingQueued();
         if (!writeCapable() || !freshRunData() || !daum::stationary(latest) ||
-            diagnosticBusy || (pulse && (otaUpdating || webUpdatePrepared() || dongleRestartPending ||
+            diagnosticBusy || (clock && (otaUpdating || webUpdatePrepared() || dongleRestartPending ||
+                settingFrames[settingIndex][1]!=address || (startupClockWriting() &&
+                (owner>=0 || simulation || trainingPhase==daum::TrainingPhase::Running ||
+                 trainingPhase==daum::TrainingPhase::Paused || (ftQueue && uxQueueMessagesWaiting(ftQueue)))))) ||
+            (pulse && (otaUpdating || webUpdatePrepared() || dongleRestartPending ||
                 latest.person!=pulsePerson || latest.program!=pulseProgram || settingFrames[settingIndex][1]!=address)) ||
             (settingFrames[settingIndex][0]==0x53 && latest.program!=gearProgram) ||
             (nativeSettingQueued() && (latest.program!=0 || settingFrames[settingIndex][1]!=address))) {
+            if (startupClockWriting()) finishStartupClock("Automatischer Uhrabgleich abgebrochen. Cockpit-Uhr prüfen.");
             if (pulse) personControlState="Zustand geändert, Pulsübertragung abgebrochen";
             if (cockpitResetQueued()) cockpitResetState="Zustand geändert, Cockpit-Neustart abgebrochen";
             if (nativeSettingQueued()) nativeState="Zustand geändert, Vorgang abgebrochen";
@@ -153,6 +159,27 @@ void serviceDaum() {
         if (pulse && !pulseRunRequested) {
             pulseRunRequested=true;
             sendRequest(Request::Run); return;
+        }
+        if (clock && !clockRunRequested) {
+            // Obtain a new stopped Run reply before each date/time write.
+            clockRunRequested=true;
+            sendRequest(Request::Run); return;
+        }
+        if (clock && startupClockWriting()) {
+            daum::CivilClock c{};
+            if (!internetClock(c) || (c.hour==23 && c.minute>=58) || (c.hour==0 && c.minute<2)) {
+                finishStartupClock("Internetzeit geändert. Automatischer Uhrabgleich abgebrochen.");
+                settingCount=0; settingIndex=0;
+                memset(settingFrames,0,sizeof(settingFrames));
+                settingState="Uhrabgleich abgebrochen."; return;
+            }
+            // Refresh the time at transmission, not at the earlier read.
+            auto* frame=settingFrames[settingIndex];
+            if (frame[0]==0x64) {
+                frame[2]=uint8_t(c.day); frame[3]=uint8_t(c.month); frame[4]=uint8_t(c.year-2000);
+            } else {
+                frame[2]=uint8_t(c.second); frame[3]=uint8_t(c.minute); frame[4]=uint8_t(c.hour);
+            }
         }
         writeSetting(); settingState="Warte auf Cockpit"; return;
     }

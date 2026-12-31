@@ -59,6 +59,7 @@ void liveStatusApi() {
     body+=F(",\"personLabel\":");
     body+=jsonString(live.fresh && live.run.person>=1 && live.run.person<=4 ?
                     personNames[live.run.person-1] : String(""));
+    body+=F(",\"clockBatteryHint\":"); body+=cockpitBatteryHint() ? "true" : "false";
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
     body+=F(",\"profileWriteState\":"); body+=jsonString(profileWriteState);
     body+=F(",\"profileWriteBusy\":"); body+=webProfileBusy() ? "true" : "false";
@@ -318,6 +319,9 @@ void diagnosticsApi() {
     body.reserve(4096);
     body=F("{\"busy\":");
     body+=webDiagnosticsBusy() ? "true" : "false";
+    body+=F(",\"clockSyncState\":"); body+=jsonString(startupClockState());
+    body+=F(",\"clockBatteryHint\":"); body+=cockpitBatteryHint() ? "true" : "false";
+    body+=F(",\"internetClockReady\":"); daum::CivilClock internet{}; body+=internetClock(internet) ? "true" : "false";
     body+=F(",\"cockpitName\":"); body+=jsonString(String(webCockpitName()));
     body+=F(",\"cockpitTypeRaw\":"); body+=String(webCockpitType());
     body+=F(",\"runLength\":"); body+=String(webRunLength());

@@ -56,4 +56,17 @@ assert.match(training,/href="\/fitness"/);
 assert.match(training,/training-pulse/);
 new vm.Script(training.match(/static const char trainingScript\[\] PROGMEM=R"JS\(([\s\S]*?)\)JS";/)[1]);
 assert.equal(fields['Persönliche Drehzahl'],'Nicht gesetzt');
-console.log('Personenlayout: OK');
+// The clock dialog stays within its padding on mobile and uses native form actions.
+const clockDialog=settings.split("id='clockDialog'")[1].split('</dialog>')[0];
+assert.match(settings,/#clockDialog input\[type=date\],#clockDialog input\[type=time\]\{[^}]*width:100%;min-width:0;max-width:100%/);
+assert.match(settings,/#clockDialog input::-webkit-date-and-time-value/);
+assert.match(clockDialog,/type='button' class='secondary' id='browserTime'/);
+assert.match(clockDialog,/type='button' class='secondary' data-close>Abbrechen/);
+assert.match(clockDialog,/name='action' value='clock'>Cockpit-Uhr stellen/);
+assert.match(clockDialog,/<details><summary>Internetzeit verwenden<\/summary>.*?value='clock-ntp' class='secondary' formnovalidate/s);
+assert.match(clockDialog,/<details><summary>Automatische Synchronisierung<\/summary>/);
+assert.match(clockDialog,/name='autoClock'/);
+assert.match(clockDialog,/name='clockZone'/);
+assert.match(clockDialog,/value='clock-settings'/);
+assert.match(settings,/id='clockBatteryWarning'/);
+console.log('Personenlayout und Uhrdialog: OK');
