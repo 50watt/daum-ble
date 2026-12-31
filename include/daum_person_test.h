@@ -44,7 +44,14 @@ struct PersonProbe {
     }
     bool matches(const uint8_t* id) const { return id && std::memcmp(identity,id,sizeof(identity))==0; }
     bool excludes(unsigned target) const { return armed && slot==target; }
-    bool canProbe(unsigned from,const uint8_t* id) const { return armed && !sent && from!=slot && matches(id); }
+    bool canProbe(unsigned from,const uint8_t* id) const {
+        return armed && !sent && from>=1 && from<=maxPerson && matches(id);
+    }
+    bool setHeight(unsigned height) {
+        if (!armed || sent || height<minHeightCm || height>maxHeightCm || height==original.values[2]) return false;
+        modified=original; modified.values[2]=uint8_t(height);
+        return validProfile(modified);
+    }
     bool canRestore(unsigned from,const uint8_t* id) const { return armed && sent && from==slot && matches(id); }
     void record(const Profile& profile,PersonProbeMode mode) {
         if (mode==PersonProbeMode::Probe) { observed=profile; observedValid=true; }

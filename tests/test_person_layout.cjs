@@ -91,16 +91,23 @@ const chooserScript=chooser.split('void appendPersonSwitchPage')[1].split('<scri
 new vm.Script(chooserScript);
 
 // Test-data probe remains separate from normal switching and auto-read.
-assert.match(header,/Personenwechsel mit Testdaten \(experimentell\)/);
-assert.match(header,/id='probeConfirm' type='checkbox'/);
-assert.match(header,/action==='person-probe-send'&&!el\('probeConfirm'\).checked/);
+assert.match(header,/Test: Personenprofil ändern/);
+assert.match(header,/id='probeHeight' min='100' max='220'/);
+assert.match(header,/body.set\('height',height\)/);
 assert.match(header,/window.confirm\('Originalprofil/);
-assert.match(header,/Direkt nach Wechsel gelesen/);
-assert.match(header,/p.observed===p.original/);
-const probeScript=header.split('let probeSubmitting=false;')[1].split('let diagnosticsInFlight=false;')[0];
-new vm.Script(probeScript);
+assert.match(header,/Neu geladene Personendaten/);
+assert.match(header,/probeFields\(raw\)/);
+const probeScript=header.split('let probeSubmitting=false, probeInputKey=')[1].split('let diagnosticsInFlight=false;')[0];
+new vm.Script("let probeSubmitting=false, probeInputKey="+probeScript);
 const actions=fs.readFileSync(path.join(__dirname,'../src/web_actions.h'),'utf8');
 assert.match(actions,/action=="person-probe-backup"[\s\S]*?portalWeb.arg\("confirm"\)=="yes"/);
 const scheduler=fs.readFileSync(path.join(__dirname,'../src/daum_scheduler.h'),'utf8');
 assert.match(scheduler,/personTestTargetValid\(\)/);
 assert.match(scheduler,/personProbe.sent=true;[\s\S]*?writeSetting\(\)/);
+assert.match(scheduler,/personDataMask=0; personDataAt=0;[\s\S]*?personProbe.sent=true;/);
+const probeDecoder=header.split('function probeBytes(raw)')[1].split('function renderPersonProbe')[0];
+vm.runInContext('function probeBytes(raw)'+probeDecoder,context);
+const result=Object.fromEntries(context.probeFields('2A 01 B4 65 23 02 04 28 96 00 00 00'));
+assert.equal(Object.keys(result).length,12);
+assert.equal(result['Körpergröße'],'180 cm');
+assert.equal(result['Leistungsgrenze'],'200 W');

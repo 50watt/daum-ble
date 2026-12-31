@@ -121,7 +121,11 @@ void serviceDaum() {
             const size_t n=daum::personCommand(settingFrames[0],address,personTestTo,personTestPayload());
             if (!n) { cancelPersonTest("Ungültiges Profil, nichts gesendet.",true); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
-            if (personProbeMode==daum::PersonProbeMode::Probe) personProbe.sent=true;
+            if (personProbeMode!=daum::PersonProbeMode::Normal) {
+                // Never display data obtained before an experimental write as its readback.
+                personDataMask=0; personDataAt=0;
+                if (personProbeMode==daum::PersonProbeMode::Probe) personProbe.sent=true;
+            }
             personTestPhase=PersonTestPhase::Ack;
             personTestMessage="Personenwechsel gesendet, warte auf Quittierung.";
             writeSetting();

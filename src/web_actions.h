@@ -40,13 +40,14 @@ void controlAction() {
     }
     if (action=="person-probe-backup" || action=="person-probe-send" ||
         action=="person-probe-restore" || action=="person-probe-discard") {
-        unsigned from=0,target=0;
+        unsigned from=0,target=0,height=0;
         const bool ok=portalWeb.arg("confirm")=="yes" &&
             parseUnsignedArg("person",from,daum::maxPerson) &&
             (action=="person-probe-backup" ? backupPersonProbe(from) :
              action=="person-probe-discard" ? discardPersonProbe() :
              parseUnsignedArg("target",target,daum::maxPerson) &&
-             queuePersonProbe(from,target,action=="person-probe-restore"));
+             (action=="person-probe-restore" || parseUnsignedArg("height",height,daum::maxHeightCm)) &&
+             queuePersonProbe(from,target,action=="person-probe-restore",height));
         portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
             "Diagnoseauftrag angenommen." : "Test nicht verfügbar. Person, Stillstand, Profil und Bestätigung prüfen.");
         return;

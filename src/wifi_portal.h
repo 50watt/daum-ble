@@ -140,7 +140,7 @@ bool personProbeCanSend();
 bool personProbeCanRestore();
 bool backupPersonProbe(unsigned slot);
 bool discardPersonProbe();
-bool queuePersonProbe(unsigned from,unsigned target,bool restore);
+bool queuePersonProbe(unsigned from,unsigned target,bool restore,unsigned height);
 const uint8_t* webPersonData();
 uint8_t webPersonDataMask();
 uint8_t webPersonDataId();

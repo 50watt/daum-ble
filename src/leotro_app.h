@@ -43,13 +43,14 @@ uint8_t personTestFrom=255, personTestTo=255, personTestProgram=255;
 uint32_t personTestAt=0;
 daum::PersonTestLink personTestLink{};
 daum::PersonProbe personProbe{};
+bool personProbeBackupPending=false;
 daum::PersonProbeMode personProbeMode=daum::PersonProbeMode::Normal;
 uint8_t currentCockpitIdentity[11]{};
 const char* personTestMessage="Personenprofile werden im Stillstand eingelesen.";
 bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
 bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback && personTestPhase!=PersonTestPhase::CaptureRead; }
 void cancelPersonTest(const char* message, bool invalidate=false) {
-    if (personTestBusy() || invalidate) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; personProbeMode=daum::PersonProbeMode::Normal; }
+    if (personTestBusy() || invalidate) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; personProbeMode=daum::PersonProbeMode::Normal; personProbeBackupPending=false; }
     if (invalidate) {
         for (auto& snapshot:personTestProfiles) snapshot={};
         personTestLink.clear();
@@ -400,6 +401,12 @@ void finishPersonTestCapture() {
         return;
     }
     personTestLink.bind(currentCockpitIdentity);
+    if (personProbeBackupPending) {
+        const bool ok=personProbe.prepare(slot,currentCockpitIdentity,snapshot);
+        if (ok) personTestProfiles[slot]={};
+        cancelPersonTest(ok ? "Testprofil gelesen und Original gesichert." : "Testprofil konnte nicht gesichert werden.",false);
+        return;
+    }
     personTestProfiles[slot].profile=snapshot;
     personTestProfiles[slot].at=millis();
     personTestProfiles[slot].valid=true;
@@ -442,9 +449,7 @@ bool webPersonProbeCurrent() {
         personDataMask==63 && uint32_t(millis()-personDataAt)<=30000;
 }
 bool personProbeCanBackup() {
-    return personProbeReady() && !personProbe.armed && latest.person>=3 &&
-        personTestSnapshotValid(latest.person) && personTestLink.matches(currentCockpitIdentity) &&
-        uint32_t(millis()-personTestProfiles[latest.person].at)<=30000;
+    return personProbeReady() && !personProbe.armed && latest.person>=3 && personTestCaptureAvailable();
 }
 bool personProbeCanSend() {
     return personProbeReady() && personProbe.canProbe(latest.person,currentCockpitIdentity);
@@ -458,13 +463,14 @@ bool discardPersonProbe() {
 }
 bool backupPersonProbe(unsigned slot) {
     if (!personProbeCanBackup() || latest.person!=slot) return false;
-    if (!personProbe.prepare(slot,currentCockpitIdentity,personTestProfiles[slot].profile)) return false;
-    personTestProfiles[slot]={};
+    if (!capturePersonTest(slot)) return false;
+    personProbeBackupPending=true;
     return true;
 }
-bool queuePersonProbe(unsigned from,unsigned target,bool restore) {
+bool queuePersonProbe(unsigned from,unsigned target,bool restore,unsigned height) {
     if (latest.person!=from || target!=personProbe.slot ||
         !(restore ? personProbeCanRestore() : personProbeCanSend())) return false;
+    if (!restore && !personProbe.setHeight(height)) return false;
     if (restore && webPersonProbeCurrent()) {
         daum::Profile current{}; memcpy(current.values,personData+8,daum::profileFields);
         if (daum::profileSame(current,personProbe.original)) {
@@ -485,7 +491,7 @@ bool personTestTargetValid() {
     return personProbe.armed && personProbe.slot==personTestTo && personProbe.matches(currentCockpitIdentity) &&
         temporaryPowerLimit<0 && temporaryPulseLimit<0 &&
         (personProbeMode==daum::PersonProbeMode::Restore ? personTestFrom==personTestTo :
-            (!personProbe.sent && personTestFrom!=personTestTo));
+            (!personProbe.sent));
 }
 const daum::Profile& personTestPayload() {
     if (personProbeMode==daum::PersonProbeMode::Probe) return personProbe.modified;

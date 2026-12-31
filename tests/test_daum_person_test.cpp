@@ -26,7 +26,11 @@ int main() {
     assert(probe.modified.values[2]==181);
     for(unsigned i=0;i<daum::profileFields;++i)
         if(i!=2) assert(probe.modified.values[i]==original.values[i]);
-    assert(probe.canProbe(1,one) && !probe.canProbe(3,one) && !probe.canProbe(1,other));
+    assert(probe.canProbe(1,one) && probe.canProbe(3,one) && !probe.canProbe(1,other));
+    assert(!probe.setHeight(99) && !probe.setHeight(180) && !probe.setHeight(221));
+    assert(probe.setHeight(182) && probe.modified.values[2]==182);
+    for(unsigned i=0;i<daum::profileFields;++i)
+        if(i!=2) assert(probe.modified.values[i]==original.values[i]);
     assert(!probe.canRestore(1,one) && !probe.canRestore(3,other));
     probe.sent=true;
     assert(!probe.canProbe(1,one));
