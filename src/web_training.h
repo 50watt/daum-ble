@@ -27,6 +27,14 @@ void controlPage() {
 <div id="rpmOption" hidden><span class="hint">Drehzahl (Profil)</span><strong id="rpmOptionValue">—</strong></div>
 <div id="wattOption" hidden><span class="hint">Sollleistung quittiert</span><strong id="wattOptionValue">—</strong></div>
 </div>
+<div id="trainingPowerControl" hidden>
+<div class="trainingPowerHead"><strong>Leistung ändern</strong><span class="hint" id="trainingPowerBase"></span></div>
+<div class="powerAdjustments">
+<button type="button" class="secondary" id="powerMinus15" disabled>−15 W</button>
+<button type="button" class="secondary" id="powerMinus5" disabled>−5 W</button>
+<button type="button" class="secondary" id="powerPlus5" disabled>+5 W</button>
+<button type="button" class="secondary" id="powerPlus15" disabled>+15 W</button>
+</div><p class="hint" id="trainingPowerState" role="status"></p></div>
 <form id="trainingLimitsForm" method="post" action="/control/action">
 )HTML");
     page+=tokenField;
@@ -336,8 +344,8 @@ function renderLimits(data,run,t={}){
   limitW.value=run?(knownW?w:t.profileLimitW??''):'';
   limitP.value=run?(knownP?p:t.profileLimitBpm??''):'';
  }
- el('wattLimitLabel').textContent=knownW?'Zuletzt quittiert: '+limitValue(w,'W'):'Profil: '+limitValue(t.profileLimitW,'W');
- el('pulseLimitLabel').textContent=knownP?'Zuletzt quittiert: '+limitValue(p,'bpm'):'Profil: '+limitValue(t.profileLimitBpm,'bpm');
+ el('wattLimitLabel').textContent=knownW?'Zuletzt quittiert: '+limitValue(w,'W'):'Profil zuletzt gelesen: '+limitValue(t.profileLimitW,'W');
+ el('pulseLimitLabel').textContent=knownP?'Zuletzt quittiert: '+limitValue(p,'bpm'):'Profil zuletzt gelesen: '+limitValue(t.profileLimitBpm,'bpm');
  const allowed=!!run&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy&&!limitPosting&&limitAttempt===null;
  limitW.disabled=limitP.disabled=!allowed;
  el('trainingLimitsSet').disabled=!allowed||!validLimitFields();
@@ -376,11 +384,48 @@ function renderPulseControl(data,run,t={}){
  const allowed=cardio&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy;
  pulseInput.disabled=!allowed;el('trainingPulseSet').disabled=!allowed||!validPulseField();
  el('pulseOptionNote').textContent=ack?'Zuletzt quittiert: '+valueWithUnit(reference,'bpm')+' · Cockpit prüfen.':
-  Number.isFinite(reference)?'Profil: '+valueWithUnit(reference,'bpm')+' · kein aktiver Sollwert bestätigt.':'Kein Zielpuls bekannt.';
+  Number.isFinite(reference)?'Profil zuletzt gelesen: '+valueWithUnit(reference,'bpm')+' · kein aktiver Sollwert bestätigt.':'Kein Zielpuls bekannt.';
  el('trainingPulseState').textContent=cardio?(t.pulseState||''):'';
 }
 pulseInput.addEventListener('input',()=>{pulseDirty=true;renderPulseControl(latestStatus,latestStatus?.fresh?latestStatus.run:null,latestStatus?.training);});
 pf.addEventListener('submit',e=>{if(el('trainingPulseSet').disabled||!validPulseField())e.preventDefault();});
+// Shared manual/Cardio power endpoint. Never send a command on refresh.
+const powerButtons=[['powerMinus15',-15],['powerMinus5',-5],['powerPlus5',5],['powerPlus15',15]];
+let powerPosting=false,powerError='';
+function renderPowerControl(run,t={}){
+ const supported=run?.program===0||run?.program===47;
+ const base=t.adjustmentBase,maximum=t.adjustmentMax,requested=t.adjustmentRequested,ack=t.adjustmentAck;
+ el('trainingPowerControl').hidden=!supported;
+ el('trainingPowerBase').textContent=Number.isFinite(base)?'Ist: '+base+' W':'';
+ for(const [id,delta] of powerButtons)
+  el(id).disabled=!supported||powerPosting||!Number.isFinite(base)||!Number.isFinite(maximum)||base+delta<25||base+delta>maximum||Number.isFinite(requested);
+ el('trainingPowerState').textContent=!supported?'':powerError||
+  (powerPosting||Number.isFinite(requested)?'Wattbefehl wird übertragen …':
+   /abgebrochen|außerhalb|inzwischen geändert|Quittierung fehlt|Keine gültige/i.test(t.adjustmentState||'')?t.adjustmentState:
+   run.program===47&&Number.isFinite(ack)?'Letzter Wattbefehl quittiert: '+ack+' W · Cardio regelt weiter':
+   !Number.isFinite(base)?'Bei eindeutigen aktuellen Wattwerten während des Tretens verfügbar.':
+   run.program===47?'Cardio regelt die Leistung weiterhin automatisch.':'');
+}
+for(const [id,delta] of powerButtons)el(id).addEventListener('click',async()=>{
+ if(el(id).disabled||powerPosting)return;
+ const data=latestStatus,run=data?.run,t=data?.training;
+ if(!data?.fresh||!run||!Number.isFinite(t?.adjustmentBase))return;
+ const context=trainingContext;
+ const params=new URLSearchParams({token:field(pf,'token').value,action:'training-power',
+  person:run.person,program:run.program,base:t.adjustmentBase,delta});
+ powerPosting=true;powerError='';renderPowerControl(run,t);
+ try{
+  const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok)throw Error(await response.text());
+ }catch(e){if(context===trainingContext)powerError=e.message||'Keine Antwort. Cockpit prüfen.';}
+ finally{
+  powerPosting=false;
+  // Do not re-enable buttons from the pre-write snapshot. Refresh only.
+  if(context===trainingContext)renderPowerControl(latestStatus?.fresh?latestStatus.run:null,{});
+  refreshLive();
+ }
+});
 function renderProgram(data){
  const run=data?.fresh?data.run:null,t=data?.training||{},n=run?.program,o=catalogue.get(n);
  const context=run?run.person+':'+n:null;
@@ -388,7 +433,7 @@ function renderProgram(data){
   trainingContext=context;selecting=false;group.value='all';filterPrograms('all',n);
   pf.reset();field(pf,'slot').value=run?.person??'';field(pf,'activeProgram').value=n??'';
   limitDirty=false;limitAttempt=null;limitError='';lf.reset();field(lf,'slot').value=run?.person??'';field(lf,'activeProgram').value=n??'';
-  pulseDirty=false;
+  pulseDirty=false;powerError='';
  }
  if(!selecting&&run&&catalogue.has(n))select.value=String(n);
  latestStatus=data;describeProgram();
@@ -406,9 +451,10 @@ function renderProgram(data){
  el('rpmOptionValue').textContent=valueWithUnit(t.profileRpm,'U/min');
  el('wattOptionValue').textContent=valueWithUnit(t.confirmedW,'W');
  renderLimits(data,run,t);
+ renderPowerControl(run,t);
  el('programOptionHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':
-  cardio?'Zielpuls und temporäre Grenzen im Stillstand einstellbar.':
-  manual?'Leistung über Cockpit, kompatible App oder Fitness+ einstellen.':
+  cardio?'Zielpuls und temporäre Grenzen im Stillstand einstellbar. Die Last lässt sich während des Tretens anpassen.':
+  manual?'Leistung über Webinterface, Cockpit oder kompatible App einstellen.':
   rpm?'Drehzahl am Cockpit einstellen. Profilwert nur lesbar.':'Weitere Programmeinstellungen am Cockpit bedienen.';
  const focus=run?o?.dataset.focus:'';
  const primary=el('trainingMetrics'),secondary=el('trainingSecondary'),speed=el('metricSpeed'),gear=el('metricGear');
@@ -424,7 +470,7 @@ function renderProgram(data){
   const tile=el('metric'+name),active=focus===key;tile.dataset.focus=String(active);
   tile.style.order=active?'-1':'0';
  }
- window.setTrainingReferences?.(run?{watts:manual?t.confirmedW:null,wattsLabel:'Soll quittiert',pulse:cardio?(pulseAck?t.lastPulseAck:t.profileCardioBpm):null,pulseLabel:pulseAck?'Zielpuls zuletzt quittiert':'Cardio-Profilwert'}:null);
+ window.setTrainingReferences?.(run?{watts:manual?t.confirmedW:null,wattsLabel:'Soll quittiert',wattLimit:t.wattLimitW,wattLimitLabel:t.wattLimitTemporary?'Wattgrenze (quittiert)':'Wattgrenze (Profil zuletzt gelesen)',pulse:cardio?(pulseAck?t.lastPulseAck:t.profileCardioBpm):null,pulseLabel:pulseAck?'Zielpuls zuletzt quittiert':'Cardio-Profilwert (zuletzt gelesen)'}:null);
 }
 function renderLive(data){
  const run=data?.fresh?data.run:null;

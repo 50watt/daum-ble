@@ -50,11 +50,13 @@ void clearTemporaryLimits() {
 }
 
 daum::TrainingProfile trainingProfile{}, trainingProfileCandidate{};
+daum::ProfileReferences profileReferences{}, profileReferenceCandidate{};
 bool trainingProfileAttempted=false, trainingProfileAwaitRun=false;
 uint8_t trainingProfileReadSlot=255;
 uint32_t trainingProfileAttemptAt=0;
 void clearTrainingProfile() {
     trainingProfile={}; trainingProfileCandidate={};
+    profileReferences={}; profileReferenceCandidate={};
     trainingProfileAttempted=false; trainingProfileAwaitRun=false;
     trainingProfileReadSlot=255;
 }
@@ -68,11 +70,11 @@ int effectiveTrainingMaxPower() {
 float chipTemperature=NAN;
 bool controlEnabled=false, ftmsAllowed=true;
 int owner=-1;
-int fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
+int fitnessPerson=-1, fitnessProgram=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
 uint8_t fitnessMismatchSamples=0;
 const char* fitnessMessage="Intensität wählen.";
 void clearFitness(const char* reason) {
-    fitnessPerson=-1; fitnessQueued=-1; fitnessConfirmed=-1;
+    fitnessPerson=fitnessProgram=-1; fitnessQueued=-1; fitnessConfirmed=-1;
     fitnessQueuedBase=-1; fitnessMismatchSamples=0;
     fitnessMessage=reason;
 }
@@ -84,6 +86,7 @@ char lastBadFrame[3*32+1]="";
 unsigned lastSpeed=0;
 DaumRunData latest{};
 void observeFitnessPower(const DaumRunData& data);
+void recordFitnessPowerAck(unsigned person,unsigned program,int watts);
 bool simulation=false;
 ftms::Simulation simParams{};
 int lastSimPower=-1;
@@ -221,7 +224,7 @@ int webLastPulseAck() {
     return freshRunData() && latest.program==pulseProgram && latest.person==pulsePerson ? lastPulseAck : -1;
 }
 int webConfirmedTrainingWatts() {
-    return freshRunData() && latest.program==0 && latest.person==fitnessPerson ? fitnessConfirmed : -1;
+    return freshRunData() && latest.program==0 && fitnessProgram==0 && latest.person==fitnessPerson ? fitnessConfirmed : -1;
 }
 bool writeCapable() {
     return identityValid && daum::cockpit(cockpitType).modernTrs &&

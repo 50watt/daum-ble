@@ -13,7 +13,7 @@
 // transport stub. The shared serial bus and BLE callbacks remain hardware/CI tests.
 using String=std::string;
 constexpr int WL_CONNECTED=3;
-int owner=-1, fitnessPerson=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
+int owner=-1, fitnessPerson=-1, fitnessProgram=-1, fitnessQueued=-1, fitnessConfirmed=-1, fitnessQueuedBase=-1;
 uint8_t fitnessMismatchSamples=0;
 String controlToken="configured";
 uint32_t now=100;
@@ -25,6 +25,8 @@ int lastSimPower=-1, queuedProgram=-1, requestedProgram=-1;
 struct Wifi { int connection=WL_CONNECTED; int status() const { return connection; } } WiFi;
 DaumRunData latest{};
 daum::TrainingProfile trainingProfile{};
+daum::ProfileReferences profileReferences{};
+int webLastPulseAck(){return -1;}
 daum::FitnessProfile fitnessProfiles[daum::maxPerson+1]{};
 enum class Request { None, Program, Control };
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
@@ -41,8 +43,11 @@ uint8_t profileBytes[96]{};
 int temporaryPowerLimit=-1;
 bool fitnessStartBusy(){return fitnessStartPhase!=FitnessStartPhase::Idle;}
 int effectiveTrainingMaxPower(){return temporaryPowerLimit>=0 ? (temporaryPowerLimit?temporaryPowerLimit:daum::maxPowerW) : trainingProfile.effectiveMaxPower();}
+int webTemporaryLimitW(){return temporaryPowerLimit;}
+int fitnessDefaultWatts();
 uint8_t webPersonDataId(){return latest.person;}
-uint8_t webPersonDataMask(){return 63;}
+uint8_t personMask=63;
+uint8_t webPersonDataMask(){return personMask;}
 const uint8_t* webPersonData(){return profileBytes;}
 bool requestDaumPersonData(){return false;}
 void profileTraceStart(){}
@@ -63,7 +68,7 @@ bool serialReady() { return pending==Request::None; }
 bool canWriteSettings() { return fresh && fitnessQueued<0 && !settingBusy(); }
 uint32_t millis() { return now; }
 void clearFitness(const char* reason) {
-    fitnessQueued=fitnessConfirmed=fitnessPerson=fitnessQueuedBase=-1; fitnessMismatchSamples=0; fitnessMessage=reason;
+    fitnessQueued=fitnessConfirmed=fitnessPerson=fitnessProgram=fitnessQueuedBase=-1; fitnessMismatchSamples=0; fitnessMessage=reason;
 }
 unsigned programRequests=0;
 bool queueProgram(unsigned program) {
@@ -125,14 +130,14 @@ int main() {
     assert(sends==1 && job.fitnessWeb && job.wire[0]==0x51 && job.wire[2]==21);
     assert(!fitnessTarget(1,2,0));
     assert(webFitnessStatus().requested==105 && owner==42 && simulation);
-    pending=Request::None; fitnessConfirmed=105;
+    pending=Request::None; recordFitnessPowerAck(latest.person,latest.program,105);
     // Any browser sees the same ack and can send next; status queries never write.
     const auto historyBefore=trainingHistory.generation();
     assert(webFitnessStatus().confirmed==105 && webFitnessStatus().available);
     now+=3600000; serviceFitness();
     assert(sends==1 && webFitnessStatus().confirmed==105 && trainingHistory.generation()==historyBefore);
     assert(fitnessTarget(1,2,0)); serviceFitness(); assert(sends==2 && owner==42);
-    pending=Request::None; fitnessConfirmed=135;
+    pending=Request::None; recordFitnessPowerAck(latest.person,latest.program,135);
     // A subsequently acknowledged FTMS power is shared, not a Web-owned value.
     fitnessConfirmed=105;
     assert(webFitnessStatus().confirmed==105);
@@ -205,11 +210,11 @@ int main() {
     ftQueue.push_back({42,3,{5,120,0}});
     serviceFtms(); assert(sends==sentBefore+1 && ftQueue.size()==1);
     // Stub the physical acknowledgement; actual UART decoding is a device test.
-    pending=Request::None; fitnessConfirmed=105;
+    pending=Request::None; recordFitnessPowerAck(latest.person,latest.program,105);
     serviceFtms(); assert(sends==sentBefore+2 && !job.fitnessWeb && job.cmd.power==120 && owner==42);
     assert(webFitnessStatus().requested==120 && !webFitnessStatus().available);
     assert(!fitnessTarget(1,0,0)); // rejects while actual frame in flight, not due to ownership
-    pending=Request::None; fitnessConfirmed=120;
+    pending=Request::None; recordFitnessPowerAck(latest.person,latest.program,120);
     assert(webFitnessStatus().confirmed==120 && fitnessTarget(1,0,0));
     serviceFitness(); assert(sends==sentBefore+3 && job.fitnessWeb && owner==42);
     pending=Request::None;
@@ -217,4 +222,42 @@ int main() {
     serviceFtms(); assert(lastReply==ftms::NotPermitted && owner==42 && sends==sentBefore+3);
     settings=false;
     assert(webFitnessStatus().available);
+
+    // Cardio: explicit relative Web commands, no static target or FTMS preset.
+    clearFitness("ready");
+    latest.program=47; latest.pedalling=true; latest.rpm=90; latest.watts=100;
+    temporaryPowerLimit=130;
+    assert(webPowerLimitReference()==130 && webPowerMaximum()==130);
+    assert(!webFitnessStatus().available && webFitnessStatus().adjustmentBase==100);
+    assert(!fitnessTarget(1,1,0));
+    assert(!queueWebPowerAdjustment(2,47,100,5));
+    assert(!queueWebPowerAdjustment(1,0,100,5));
+    assert(!queueWebPowerAdjustment(1,47,95,5));
+    assert(queueWebPowerAdjustment(1,47,100,15));
+    serviceFitness();
+    assert(job.fitnessWeb && job.wire[0]==0x51 && job.wire[2]==23);
+    pending=Request::None; recordFitnessPowerAck(1,47,115);
+    assert(webLastCardioPowerAck()==115 && webFitnessStatus().confirmed==-1);
+    latest.watts=120; observeFitnessPower(latest); observeFitnessPower(latest); observeFitnessPower(latest);
+    assert(webLastCardioPowerAck()==115 && webFitnessStatus().adjustmentBase==120);
+    assert(!queueWebPowerAdjustment(1,47,120,15));
+    assert(queueWebPowerAdjustment(1,47,120,-5));
+    latest.program=0; serviceFitness();
+    assert(fitnessQueued<0 && fitnessConfirmed<0);
+    latest.program=47; temporaryPowerLimit=0;
+    assert(webPowerLimitReference()==0);
+    temporaryPowerLimit=-1;
+    assert(webPowerLimitReference()==200);
+
+    // Profile display survives the 5-minute freshness window without giving
+    // the stale display data authority over writes.
+    profileBytes[6]=135;
+    assert(profileReferences.read(1,profileBytes,16));
+    personMask=0; now+=daum::profileRefreshMs+1;
+    trainingProfile={};
+    assert(fitnessDefaultWatts()==-1 && webPowerLimitReference()==-1);
+    assert(webDisplayWattLimit()==200 && webDisplayCardioTarget()==135);
+    assert(webPowerMaximum()==120);
+    latest.person=2;
+    assert(webDisplayWattLimit()==-1 && webDisplayCardioTarget()==-1);
 }

@@ -43,4 +43,14 @@ int main() {
     assert(!disabled.retainedLimit && disabled.effectiveMaxPower()==800);
     reply[14]=0; reply[18]=2;
     assert(decodeTrainingProfile(reply,19,3,2,p) && !p.limitKnown && p.systemMassKg()==80 && p.effectiveMaxPower()==800);
+
+    ProfileReferences refs{};
+    uint8_t block[16]{}; block[6]=135; block[15]=40;
+    assert(refs.read(1,block,16));
+    refs.readPulseLimit(1,160);
+    assert(refs.cardio(1)==135 && refs.watts(1)==200 && refs.pulse(1)==160);
+    assert(refs.cardio(2)==-1 && refs.watts(2)==-1 && refs.pulse(2)==-1);
+    block[6]=0; block[15]=0;
+    assert(refs.read(1,block,16) && refs.cardio(1)==-1 && refs.watts(1)==0);
+    refs={}; assert(refs.cardio(1)==-1 && refs.watts(1)==-1);
 }

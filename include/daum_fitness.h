@@ -2,6 +2,7 @@
 #include "daum_limits.h"
 
 namespace daum {
+inline bool webPowerProgram(unsigned program) { return program==0 || program==47; }
 // Stored separately from the cockpit's native profile. FTP 0 = not entered.
 struct FitnessProfile {
     uint16_t ftp=0;

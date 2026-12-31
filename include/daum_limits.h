@@ -57,6 +57,27 @@ inline bool validProfilePowerUnits(unsigned units) {
 constexpr unsigned profileInputMin[profileFields]={0,0,minHeightCm,minWeightKg,0,0,minCoachingDays,0,0,0,0,0};
 constexpr unsigned profileInputMax[profileFields]={maxAge,2,maxHeightCm,maxWeightKg,maxFatHalfPercent/2,3,maxCoachingDays,maxPowerW,maxPulseBpm,99,99,199};
 
+// Display-only snapshot from a valid profile block. It is not a fresh
+// readback of an active target and must never authorize writes.
+struct ProfileReferences {
+    uint8_t person=255;
+    int cardioBpm=-1, wattLimit=-1, pulseLimit=-1;
+    bool read(unsigned slot,const uint8_t* block,size_t size) {
+        if (!block || size!=16 || slot<1 || slot>maxPerson) return false;
+        person=uint8_t(slot);
+        cardioBpm=block[6]>=minPulseLimit && block[6]<=maxPulseBpm ? block[6] : -1;
+        wattLimit=validProfilePowerUnits(block[15]) ? int(block[15])*powerStepW : -1;
+        // Pulse limit is in block 1, not part of this snapshot.
+        pulseLimit=-1;
+        return true;
+    }
+    void readPulseLimit(unsigned slot,unsigned value) {
+        if (person==slot) pulseLimit=value==0 || (value>=minPulseLimit && value<=maxPulseBpm) ? int(value) : -1;
+    }
+    int cardio(unsigned slot) const { return person==slot ? cardioBpm : -1; }
+    int watts(unsigned slot) const { return person==slot ? wattLimit : -1; }
+    int pulse(unsigned slot) const { return person==slot ? pulseLimit : -1; }
+};
 // Block 0 of Get_Person_Data contains weight at data offset 11 and
 // power limit (5 W units) at offset 15. Individual fields are independent.
 struct TrainingProfile {

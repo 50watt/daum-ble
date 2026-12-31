@@ -150,6 +150,14 @@ int webTemporaryLimitPulse();
 bool fitnessCanSelectManualProgram();
 bool fitnessSelectManualProgram();
 bool fitnessTarget(unsigned person,int stage,int adjustment);
+bool queueWebPowerAdjustment(unsigned person,unsigned program,unsigned base,int adjustment);
+int webLastCardioPowerAck();
+int webPowerLimitReference();
+int webDisplayWattLimit();
+int webProfileReferenceWatts();
+int webProfileReferencePulse();
+int webProfileReferenceCardio();
+int webDisplayCardioTarget();
 
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse);

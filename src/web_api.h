@@ -95,17 +95,27 @@ void liveStatusApi() {
     const bool profileFresh=live.fresh && live.run.person>=1 && live.run.person<=4 &&
         webPersonDataId()==live.run.person && webPersonDataMask()==63;
     const auto* personBytes=webPersonData();
-    const int cardio=profileFresh && personBytes[6]>=daum::minPulseLimit && personBytes[6]<=daum::maxPulseBpm ? personBytes[6] : -1;
+    const int cardio=live.fresh ? webProfileReferenceCardio() : -1;
     const int cadence=profileFresh && personBytes[7]>0 && personBytes[7]<=daum::maxRpm ? personBytes[7] : -1;
     body+=F(",\"training\":{\"profileCardioBpm\":"); body+=cardio>=0 ? String(cardio) : "null";
     body+=F(",\"profileRpm\":"); body+=cadence>=0 ? String(cadence) : "null";
     const int pw=fitnessDefaultWatts(), pp=fitnessDefaultPulse(), pa=webLastPulseAck(), wa=webConfirmedTrainingWatts();
-    body+=F(",\"profileLimitW\":"); body+=pw>=0 ? String(pw) : "null";
-    body+=F(",\"profileLimitBpm\":"); body+=pp>=0 ? String(pp) : "null";
+    body+=F(",\"profileLimitW\":"); body+=pw>=0 ? String(pw) : live.fresh && webProfileReferenceWatts()>=0 ? String(webProfileReferenceWatts()) : "null";
+    body+=F(",\"profileLimitBpm\":"); body+=pp>=0 ? String(pp) : live.fresh && webProfileReferencePulse()>=0 ? String(webProfileReferencePulse()) : "null";
     body+=F(",\"temporaryPulseLimit\":"); body+=live.fresh && webTemporaryLimitPulse()>=0 ? String(webTemporaryLimitPulse()) : "null";
     body+=F(",\"pulseState\":"); body+=jsonString(webTrainingPulseState());
     body+=F(",\"lastPulseAck\":"); body+=pa>=0 ? String(pa) : "null";
     body+=F(",\"confirmedW\":"); body+=wa>=0 ? String(wa) : "null";
+    const auto power=webFitnessStatus();
+    const int adjustmentAck=webLastCardioPowerAck(), wattLimit=webDisplayWattLimit();
+    body+=F(",\"adjustmentBase\":"); body+=power.adjustmentBase>=0 ? String(power.adjustmentBase) : "null";
+    body+=F(",\"adjustmentMax\":"); body+=live.fresh ? String(power.maximum) : "null";
+    body+=F(",\"adjustmentRequested\":"); body+=power.requested>=0 ? String(power.requested) : "null";
+    body+=F(",\"adjustmentAck\":"); body+=adjustmentAck>=0 ? String(adjustmentAck) : "null";
+    body+=F(",\"adjustmentState\":"); body+=jsonString(power.message);
+    body+=F(",\"wattLimitW\":"); body+=wattLimit>=0 ? String(wattLimit) : "null";
+    body+=F(",\"wattLimitTemporary\":"); body+=live.fresh && webTemporaryLimitW()>=0 ? "true" : "false";
+
     body+=F(",\"stationary\":"); body+=live.fresh && daum::stationary(live.run) ? "true" : "false";
     body+="}";
     body+=F(",\"invalidFields\":"); body+=live.fresh ? String(live.run.invalidFields) : "null";

@@ -16,7 +16,7 @@ function chartTickStep(span,width,labelWidth=60){
  return base*Math.max(1,Math.ceil(span/base/capacity));
 }
 function referenceLines(refs){
- return [{key:'watts',axis:'left',color:'--accent',label:refs?.wattsLabel,value:refs?.watts},{key:'pulse',axis:'right',color:'--pulse-line',label:refs?.pulseLabel,value:refs?.pulse}].filter(r=>Number.isFinite(r.value)&&r.value>0);
+ return [{key:'watts',axis:'left',color:'--accent',label:refs?.wattsLabel,value:refs?.watts},{key:'watts',axis:'left',color:'--limit-line',label:refs?.wattLimitLabel||'Wattgrenze',value:refs?.wattLimit,dash:[3,3]},{key:'pulse',axis:'right',color:'--pulse-line',label:refs?.pulseLabel,value:refs?.pulse}].filter(r=>Number.isFinite(r.value)&&r.value>0);
 }
 function mergeHistory(data){
  if(data.boot!==boot || data.generation!==generation || data.start!==cursor) samples.length=0;
@@ -93,13 +93,13 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
   ctx.stroke();
  }
  for(const r of refs){
-  ctx.strokeStyle=color(r.color);ctx.lineWidth=1.5;ctx.setLineDash([6,4]);
+  ctx.strokeStyle=color(r.color);ctx.lineWidth=1.5;ctx.setLineDash(r.dash||[6,4]);
   const yy=y(r.value,r.axis==='left'?leftMax:rightMax);
   ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([]);
  }
  ctx.restore();
  const note=el('chartReferences');
- if(note){note.hidden=!refs.length;note.textContent=refs.map(r=>r.label+': '+r.value+(r.axis==='left'?' W':' bpm')).join(' · ')+(refs.length?' (aktuelle Referenz, kein historischer Sollverlauf)':'');}
+ if(note){note.hidden=!refs.length;note.textContent=refs.map(r=>r.label+': '+r.value+(r.axis==='left'?' W':' bpm')).join(' · ')+(refs.length?' (aktuelle Referenzen, kein historischer Verlauf)':'');}
 }
 window.setTrainingReferences=next=>{if(JSON.stringify(next)===JSON.stringify(references))return;references=next;drawChart();};
 

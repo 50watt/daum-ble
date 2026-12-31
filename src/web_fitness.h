@@ -22,13 +22,12 @@ void fitnessAction() {
         ok=parseUnsignedArg("person",person,daum::maxPerson) &&
             parseUnsignedArg("stage",n,3) && fitnessTarget(person,int(n),0);
     } else if (action=="minus" || action=="plus" || action=="minus15" || action=="plus15") {
-        unsigned base=0, person=0;
-        const auto st=webFitnessStatus();
+        unsigned base=0, person=0, program=0;
         const int adjustment=action=="minus" ? -5 : action=="plus" ? 5 : action=="minus15" ? -15 : 15;
-        ok=st.available && st.adjustmentBase>=0 &&
-            parseUnsignedArg("person",person,daum::maxPerson) &&
-            parseUnsignedArg("base",base,daum::maxPowerW) && int(base)==st.adjustmentBase &&
-            fitnessTarget(person,-1,adjustment);
+        ok=parseUnsignedArg("person",person,daum::maxPerson) &&
+            parseUnsignedArg("program",program,daum::maxProgram) &&
+            parseUnsignedArg("base",base,daum::maxPowerW) &&
+            queueWebPowerAdjustment(person,program,base,adjustment);
     } else if (action=="calculate" || action=="save") {
         const auto st=webFitnessStatus();
         unsigned person=0, ftp=0;
@@ -76,6 +75,14 @@ void fitnessAction() {
     body+=F(",\"confirmed\":"); body+=String(st.confirmed);
     body+=F(",\"requested\":"); body+=String(st.requested);
     body+=F(",\"maximum\":"); body+=String(st.maximum);
+    const int wattLimit=webDisplayWattLimit(), cardioAck=webLastCardioPowerAck();
+    const int cardioTarget=webDisplayCardioTarget();
+    body+=F(",\"cardioTarget\":"); body+=cardioTarget>=0 ? String(cardioTarget) : "null";
+    body+=F(",\"cardioTargetAck\":"); body+=webLastPulseAck()>=0 ? "true" : "false";
+    body+=F(",\"adjustmentAck\":"); body+=cardioAck>=0 ? String(cardioAck) : "null";
+    body+=F(",\"wattLimitW\":"); body+=wattLimit>=0 ? String(wattLimit) : "null";
+    body+=F(",\"wattLimitTemporary\":"); body+=wattLimit>=0 && webTemporaryLimitW()>=0 ? "true" : "false";
+
     body+=F(",\"ftp\":"); body+=String(profile.ftp);
     body+=F(",\"startBusy\":"); body+=fitnessStartBusy() ? "true" : "false";
     body+=F(",\"startReason\":"); body+=jsonString(fitnessStartReason());
@@ -94,7 +101,7 @@ void fitnessAction() {
     body+=F(",\"message\":");
     body+=jsonString(action=="training-start" ? (ok ? fitnessStartResult() : (*fitnessStartReason() ? fitnessStartReason() : "Ungültige Limits oder Person geändert.")) : action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
         "Programmwechsel nur im Stillstand möglich.") :
-        (ok ? st.message : "Aktion nicht möglich. Person, Programm 0, Wattgrenze und laufenden Cockpit-Vorgang prüfen."));
+        (ok ? st.message : "Aktion nicht möglich. Person, Programm, Wattgrenze und laufenden Cockpit-Vorgang prüfen."));
     const auto serial=webSerialStatus();
     auto* bleServer=NimBLEDevice::getServer();
     body+=F(",\"connection\":{\"fresh\":"); body+=serial.fresh ? "true" : "false";
@@ -118,12 +125,12 @@ void fitnessPage() {
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
 <title>Fitness+ · Daum Connect</title>
 <style>
-*{box-sizing:border-box}:root{--accent:#8bc0ff;--pulse-line:#ff8297;--green:#73dda9;--line:#53657b;--muted:#b4c0ce}body{margin:0 auto;padding:12px;max-width:540px;font:16px system-ui;background:#131c28;color:#f5f7fb}
+*{box-sizing:border-box}:root{--accent:#8bc0ff;--pulse-line:#ff8297;--limit-line:#f4bd65;--green:#73dda9;--line:#53657b;--muted:#b4c0ce}body{margin:0 auto;padding:12px;max-width:540px;font:16px system-ui;background:#131c28;color:#f5f7fb}
 a{color:#9bc9ff}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:1.28rem;margin:0}p{margin:8px 0}.muted{color:#b4c0ce;font-size:.85rem}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .metric{background:#243244;border-radius:12px;padding:10px;text-align:center}.metric strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums}
-.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stages[hidden]{display:none}.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 button,input{font:inherit;border:0;border-radius:10px;min-height:44px;padding:8px}
 button{color:#fff;background:#364d69;cursor:pointer;font-weight:650}button:disabled{opacity:.42;cursor:not-allowed}
 .stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;color:#fff;gap:3px}
@@ -158,7 +165,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <div class="row" id="manualRow" hidden><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 
-<div class="stages">
+<div class="stages" id="fitnessStages">
 <button id="s0" class="stage" disabled><span>Easy</span><strong>—</strong><small></small></button>
 <button id="s1" class="stage" disabled><span>Moderate</span><strong>—</strong><small></small></button>
 <button id="s2" class="stage" disabled><span>Hard</span><strong>—</strong><small></small></button>
@@ -192,7 +199,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 </div><button id="save" disabled>Leistungsstufen speichern</button> <button id="discard" disabled>Verwerfen</button>
 <p class="muted">Im Stillstand einstellen. Berechnung und Speichern ändern die Last nicht. All Out ist kein maximaler Sprint. Bei Bedarf niedrigere Werte wählen.</p>
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
-</details><p class="muted">Leistungswahl im manuellen Programm 0. Andere Bediengeräte und FTMS können die Leistung ebenfalls ändern. Keine automatische Wattvorgabe durch das Webinterface.</p>
+</details><p class="muted">Leistungsstufen im manuellen Programm 0. In Cardio ist eine manuelle Lastanpassung per ± möglich; die Pulsregelung bleibt aktiv. Keine automatische Wattvorgabe durch das Webinterface.</p>
 <p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
 <script>
 )HTML");
@@ -233,7 +240,8 @@ function disabled(){
 // BEGIN fitness power feedback
 function renderPower(d){
  const valid=n=>Number.isFinite(n)&&n>=0;
- const actual=d?.actual, rpm=d?.rpm;
+ const actual=d?.actual, rpm=d?.rpm, cardio=d?.program===47;
+ el('fitnessStages').hidden=cardio;
  const requested=valid(d?.requested)?d.requested:-1;
  const confirmed=valid(d?.confirmed)?d.confirmed:-1;
  const target=requested>=0?requested:confirmed;
@@ -242,17 +250,21 @@ function renderPower(d){
  el('pulse').textContent=valid(d?.pulse)&&d.pulse>0?d.pulse:'—';
  const onStage=valid(target)&&d?.watts?.includes(target);
  const base=valid(d?.adjustmentBase)?d.adjustmentBase:-1;
- el('powerFeedback').textContent=valid(target)&&!onStage?
+ el('powerFeedback').textContent=cardio?(
+  requested>=0?'Leistungsänderung angefordert: '+requested+' W':
+  valid(d.adjustmentAck)?'Letzter Wattbefehl quittiert: '+d.adjustmentAck+' W · Cardio regelt weiter':
+  base>=0?'± ab Ist: '+base+' W · Cardio regelt weiter':'± verfügbar bei eindeutiger aktueller Leistung.'):
+  valid(target)&&!onStage?
   (requested>=0?'Soll angenommen: ':'Soll quittiert: ')+target+' W':
   base>=0&&confirmed<0&&requested<0?'± ab Ist: '+base+' W':
   d?.available&&base<0&&requested<0?'± verfügbar bei eindeutiger aktueller Leistung.':'';
  for(const [id,delta] of [['minus15',-15],['minus',-5],['plus',5],['plus15',15]])
-  el(id).disabled=!d?.available||d.busy||base<0||base+delta<25||base+delta>d.maximum;
+  el(id).disabled=!d||d.busy||base<0||base+delta<25||base+delta>d.maximum;
  stages.forEach(i=>{
   const b=el('s'+i),w=d?.watts?.[i];
   const configured=Number.isFinite(w)&&w>0;
-  const isRequested=configured&&requested===w;
-  const isConfirmed=configured&&confirmed===w&&!isRequested;
+  const isRequested=!cardio&&configured&&requested===w;
+  const isConfirmed=!cardio&&configured&&confirmed===w&&!isRequested;
   const isActual=configured&&valid(actual)&&actual===w;
   if(d)b.querySelector('strong').textContent=configured?w+' W':'—';
   b.dataset.requested=String(isRequested);
@@ -290,7 +302,7 @@ function render(d,action){
  else if(!dirty)fill(d);
  state=d;
  window.renderConnections(d.connection);
- window.setTrainingReferences?.({watts:Number.isFinite(d.confirmed)&&d.confirmed>0?d.confirmed:null,wattsLabel:"Soll quittiert"});
+ window.setTrainingReferences?.({watts:Number.isFinite(d.confirmed)&&d.confirmed>0?d.confirmed:null,wattsLabel:"Soll quittiert",wattLimit:d.wattLimitW,wattLimitLabel:d.wattLimitTemporary?"Wattgrenze (quittiert)":"Wattgrenze (Profil zuletzt gelesen)",pulse:d.program===47?d.cardioTarget:null,pulseLabel:d.cardioTargetAck?"Zielpuls zuletzt quittiert":"Cardio-Profilwert (zuletzt gelesen)"});
  renderFitnessContext(d);
  renderPower(d);
  renderStart(d);
@@ -298,7 +310,7 @@ function render(d,action){
  fields.forEach(f=>f.disabled=!d.canSave);
  el('status').textContent=!d.ok?d.message:action==='calculate'?'Vorschlag berechnet – bei Bedarf anpassen und speichern.':
   action==='save'?'Leistungsstufen gespeichert.':action==='manual'?d.message:d.startBusy?d.startResult:
-  d.person<0?'Keine aktuellen Cockpit-Daten.':!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
+  d.person<0?'Keine aktuellen Cockpit-Daten.':d.program===47?(d.busy?'Cockpit-Vorgang läuft.':d.message):!d.configured?'Leistungsstufen im Stillstand hinterlegen.':
   dirty?'Änderungen zuerst speichern oder verwerfen.':d.available?d.message:d.busy?'Cockpit-Vorgang läuft.': 'Manuelles Programm 0 und Cockpit-Verbindung prüfen.';
  if(d.ok&&d.message==='Zielleistung quittiert')el('status').textContent='';
 }
@@ -323,7 +335,7 @@ el('start').onclick=()=>{
  if(person>0&&validLimits())request('training-start',{person,limitWatts:el('limitWatts').value,limitPulse:el('limitPulse').value});
 };
 for(const action of ['minus15','minus','plus','plus15'])el(action).onclick=()=>{
- if(state?.available&&state.adjustmentBase>=0)request(action,{person,base:state.adjustmentBase});
+ if(state&&state.adjustmentBase>=0)request(action,{person,program:state.program,base:state.adjustmentBase});
 };
 el('discard').onclick=()=>{if(state){dirty=false;render(state,'status');}};
 el('calculate').onclick=()=>request('calculate',{person,ftp:el('ftp').value||'0'});

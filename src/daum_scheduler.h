@@ -179,7 +179,7 @@ void serviceDaum() {
     }
     if (!fitnessStartBusy() && !diagnosticBusy && requestedProgram<0 &&
         writeCapable() && freshRunData() && daum::stationary(latest) &&
-        latest.program==0 && latest.person>=1 && latest.person<=daum::maxPerson &&
+        daum::webPowerProgram(latest.program) && latest.person>=1 && latest.person<=daum::maxPerson &&
         (!trainingProfileAttempted || uint32_t(now-trainingProfileAttemptAt)>=daum::profileRefreshMs)) {
         trainingProfileAttempted=true; trainingProfileAttemptAt=now;
         trainingProfileReadSlot=latest.person;

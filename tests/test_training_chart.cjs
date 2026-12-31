@@ -32,11 +32,15 @@ sandbox.window.devicePixelRatio=3;run('drawChart()');assert.equal(canvas.width,9
 assert.ok(run('chartTickStep(30*minute,180,60)')>run('chartTickStep(30*minute,600,60)'));
 assert.equal(run('referenceLines(null).length'),0);
 assert.equal(run('referenceLines({watts:105,pulse:135}).length'),2);
-assert.equal(run('referenceLines({watts:0,pulse:null}).length'),0);
+assert.equal(run('referenceLines({watts:0,pulse:null,wattLimit:0}).length'),0);
+assert.equal(run('referenceLines({watts:105,pulse:135,wattLimit:200}).length'),3);
 controls.chartReferences={};
-run("window.setTrainingReferences({watts:105,wattsLabel:'Soll quittiert',pulse:135,pulseLabel:'Zielpuls'})");
+run("window.setTrainingReferences({watts:105,wattsLabel:'Soll quittiert',wattLimit:200,wattLimitLabel:'Wattgrenze (Profil)',pulse:135,pulseLabel:'Zielpuls'})");
 assert.equal(controls.chartReferences.hidden,false);
 assert.ok(controls.chartReferences.textContent.includes('135 bpm'));
+assert.ok(controls.chartReferences.textContent.includes('Wattgrenze (Profil): 200 W'));
+controls.showWatts.checked=false;run('drawChart()');assert.ok(!controls.chartReferences.textContent.includes('Wattgrenze'));
+controls.showWatts.checked=true;
 controls.showPulse.checked=false;
 run('drawChart()');
 assert.ok(!controls.chartReferences.textContent.includes('135 bpm'));

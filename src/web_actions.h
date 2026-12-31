@@ -6,6 +6,18 @@ void controlAction() {
         portalWeb.send(403,"text/plain","Forbidden"); return;
     }
     const String action=portalWeb.arg("action");
+    if (action=="training-power") {
+        unsigned person=0,program=0,base=0;
+        const String delta=portalWeb.arg("delta");
+        const int adjustment=delta=="-15" ? -15 : delta=="-5" ? -5 : delta=="5" ? 5 : delta=="15" ? 15 : 0;
+        const bool ok=adjustment && parseUnsignedArg("person",person,daum::maxPerson) &&
+            parseUnsignedArg("program",program,daum::maxProgram) &&
+            parseUnsignedArg("base",base,daum::maxPowerW) &&
+            queueWebPowerAdjustment(person,program,base,adjustment);
+        portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
+            "Leistungsänderung vorgemerkt." : "Leistung, Person, Programm oder Wattgrenze geändert. Bitte erneut wählen.");
+        return;
+    }
     if (action=="cockpit-reset" || action=="dongle-restart") {
         const bool ok=portalWeb.arg("confirm")=="yes" &&
             (action=="cockpit-reset" ? queueCockpitReset() : requestDongleRestart());

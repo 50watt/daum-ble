@@ -43,6 +43,7 @@ void failed(const char* reason) {
     }
     if (linkFailure) { clearTrainingProfile(); lastPulseAck=-1; }
     if (profileTx.busy()) {
+        if (pending==Request::Setting) profileReferences={};
         profileTraceEvent(reason,rx,rxLength);
         cancelProfile(pending==Request::Setting ?
         "Keine gültige Profilquittierung. Werte am Cockpit prüfen." :
@@ -148,6 +149,7 @@ void finishFrame() {
             !daum::decodeTrainingProfile(rx,rxLength,address,trainingProfileReadSlot,trainingProfileCandidate)) {
             failed("invalid training profile response"); return;
         }
+        profileReferenceCandidate.read(trainingProfileReadSlot,rx+3,16);
         trainingProfileAwaitRun=true;
     } else if (pending==Request::ProfileRead) {
         profileTraceEvent("RX Profilblock",rx,rxLength);
@@ -235,14 +237,11 @@ void finishFrame() {
         // A valid physical Watt acknowledgement is shared, independent of the
         // origin or whether the BLE peer disconnected while the frame was in flight.
         if (job.wire[0]==0x51) {
-            fitnessPerson=latest.person;
-            fitnessConfirmed=job.cmd.power;
-            fitnessMismatchSamples=0;
-            fitnessMessage="Zielleistung quittiert";
+            recordFitnessPowerAck(latest.person,latest.program,job.cmd.power);
         }
         if (job.fitnessWeb) {
             const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
-            ftStatus(0x08,w,2);
+            if (latest.program==0) ftStatus(0x08,w,2);
             job={};
             pending=Request::None;
             rxLength=0;
@@ -299,16 +298,19 @@ void finishFrame() {
         }
         if (trainingProfileAwaitRun) {
             if (data.person==trainingProfileCandidate.person && daum::stationary(data) &&
-                data.controlMeasurementsValid() && data.program==0) {
+                data.controlMeasurementsValid() && daum::webPowerProgram(data.program)) {
                 trainingProfileCandidate.retainLimitFrom(trainingProfile);
                 trainingProfile=trainingProfileCandidate;
+                if (profileReferences.person==profileReferenceCandidate.person)
+                    profileReferenceCandidate.pulseLimit=profileReferences.pulseLimit;
+                profileReferences=profileReferenceCandidate;
             } else {
                 daum::TrainingProfile unread{};
                 unread.person=data.person;
                 unread.retainLimitFrom(trainingProfile);
                 trainingProfile=unread;
             }
-            trainingProfileCandidate={}; trainingProfileAwaitRun=false;
+            trainingProfileCandidate={}; profileReferenceCandidate={}; trainingProfileAwaitRun=false;
         }
         if (temporaryLimitPerson!=data.person || temporaryLimitProgram!=data.program)
             clearTemporaryLimits();

@@ -43,7 +43,11 @@ void finishDiagnostic(bool valid) {
             personBlockNumber=personBatchStep;
         } else {
             personBatch=false; personRequested=false; diagnosticBusy=false;
-            if (personDataMask==63) personDataAt=millis();
+            if (personDataMask==63) {
+                personDataAt=millis();
+                profileReferences.read(personDataId,personData,16);
+                profileReferences.readPulseLimit(personDataId,personData[16]);
+            }
         }
         return;
     }
