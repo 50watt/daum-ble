@@ -7,7 +7,7 @@ Daum Connect verbindet den **Daum 8008 TRS** mit Apple Watch, modernen Trainings
 - **Apple Watch:** Leistung und Trittfrequenz aufzeichnen.
 - **Apple Fitness+:** vier persönliche Wattstufen direkt am iPad oder Smartphone auswählen.
 - **Trainings-Apps:** Bluetooth-Leistungsdaten (Cycling Power), Herzfrequenz vom Daum und unterstützte FTMS-Steuerung.
-- **Webinterface:** Live-Trainingswerte, Diagramm, Programme und Firmware-Updates.
+- **Webinterface:** Live-Trainingswerte, Diagramm, Personen- und Programmwahl sowie Firmware-Updates.
 
 <img src="docs/images/fitness-ipad-diagram.jpg" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, mit 93 RPM, 105 W Soll und Ist sowie Trainingsverlauf">
 
@@ -78,7 +78,7 @@ Für die vier Wattstufen im lokalen Webinterface **Fitness+** öffnen:
 
 Alle angemeldeten Browser können gleichzeitig bedienen. Das Cockpit und FTMS-Apps bleiben unabhängig bedienbar. Eine automatisch regelnde FTMS-App kann manuelle Leistungsänderungen überschreiben. Keine Übernahme oder Freigabe notwendig.
 
-Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die Personendaten im Daum werden nicht überschrieben; die temporären Limits gelten für das jeweilige Training.
+Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die temporären Limits gelten für das jeweilige Training. Beim Personenwechsel überträgt der Dongle die zuletzt eingelesenen Profilparameter an das Cockpit. Nach Änderungen am Cockpit oder einem Dongle-Neustart das Profil neu einlesen.
 
 [Apple Watch, FTP, Fitness+-Bedienung und andere Trainings-Apps](docs/bedienung.md#5-apple-watch-und-apple-fitness).
 

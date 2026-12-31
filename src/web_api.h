@@ -59,6 +59,7 @@ void liveStatusApi() {
     body+=F(",\"personLabel\":");
     body+=jsonString(live.fresh && live.run.person>=1 && live.run.person<=4 ?
                     personNames[live.run.person-1] : String(""));
+    appendPersonSwitchJson(body);
     body+=F(",\"clockBatteryHint\":"); body+=cockpitBatteryHint() ? "true" : "false";
     body+=F(",\"settingState\":"); body+=jsonString(settingState);
     body+=F(",\"profileWriteState\":"); body+=jsonString(profileWriteState);

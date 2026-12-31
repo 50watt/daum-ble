@@ -16,5 +16,5 @@ int main() {
     assert(!link.matches(one) && !link.waiting);
     link.bind(one); link.lost(0xfffffff0u);
     assert(link.resume(100,one)); // millis wrap
-    assert(daum::personTestProfileMs==900000);
+    assert(daum::personTestProfileMs==7200000);
 }

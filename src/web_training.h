@@ -13,7 +13,7 @@ void controlPage() {
     String page=dashboardStart(false);
     page.reserve(24000);
     const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
-    page+=F(R"HTML(<div class="trainingHead"><div><div class="hint">Aktive Person</div><div class="personName" id="livePerson">—</div><div class="hint" id="personSlot"></div></div><span class="badge" id="trainingState">Status unbekannt</span></div>
+    page+=F(R"HTML(<div class="trainingHead"><div><div class="hint">Aktive Person</div><button type="button" id="openPersonSwitch" aria-label="Person wechseln"><span class="personName" id="livePerson">—</span><span class="personChevron" aria-hidden="true">⌄</span></button><div class="hint" id="personSlot"></div></div><span class="badge" id="trainingState">Status unbekannt</span></div>
 <p class="hint" id="clockBatteryNotice" role="status" hidden><a href="/config#clockBatteryWarning">Cockpit-Uhr auffällig – Stützbatterie prüfen</a></p>
 <div class="row"><button type="button" class="secondary" id="readCockpit" disabled>Cockpit-Daten aktualisieren</button><span class="hint" id="readCockpitState" role="status"></span></div>
 <section class="card programCard">
@@ -108,6 +108,7 @@ void controlPage() {
 <div class="metric"><div class="label">Gang</div><div class="value" id="liveGearMore">—</div></div>
 </div></details><p class="hint" id="liveState" role="status">Live-Daten werden geladen …</p>
 )HTML");
+    appendPersonSwitchPage(page);
     page+="<script src='"+trainingScriptUrl()+"'></script><script src='"+chartScriptUrl()+"'></script>";
     dashboardEnd(page);
     portalWeb.sendHeader("Cache-Control","no-store");
@@ -496,6 +497,7 @@ el('readCockpit').addEventListener('click',async()=>{
 function renderLive(data){
  const run=data?.fresh?data.run:null;
  window.renderConnections(data);
+ window.renderPersonSwitch?.(data?.personSwitch);
  el('clockBatteryNotice').hidden=!data?.clockBatteryHint;
  renderProgram(data);
  const t=data?.training;

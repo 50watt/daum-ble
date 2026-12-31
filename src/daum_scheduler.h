@@ -27,9 +27,12 @@ size_t expectedReplyLength() {
 }
 
 void writeSetting() {
-    if (personTestPhase!=PersonTestPhase::Ack && settingFrames[settingIndex][0]!=0x62 &&
-        settingFrames[settingIndex][0]!=0x64 && webPersonTestMask())
-        cancelPersonTest("Vormerkungen nach anderer Cockpit-Einstellung verworfen.",true);
+    // An explicit limit/pulse write can change the active person's values.
+    // Other persons were not addressed; retain only their verified snapshots.
+    const uint8_t op=settingFrames[settingIndex][0];
+    if (personTestPhase!=PersonTestPhase::Ack && (op==0x24 || op==0x52) &&
+        latest.person>=1 && latest.person<=daum::maxPerson)
+        personTestProfiles[latest.person]={};
     pending=Request::Setting; rxLength=0; overflow=false;
     Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
     Serial1.flush(); requestAt=lastWire=millis();
@@ -110,8 +113,8 @@ void serviceDaum() {
         if (!personTestSafe() || uint32_t(now-personTestAt)>(verify ? daum::personTestVerifyMs : 15000) ||
             ((personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write) &&
              (latest.person!=personTestFrom || latest.program!=personTestProgram ||
-              !personTestSnapshotValid(personTestFrom) || !personTestSnapshotValid(personTestTo)))) {
-            cancelPersonTest("Test abgebrochen. Person und Profil am Cockpit prüfen.",true);
+              !personTestSnapshotValid(personTestTo)))) {
+            cancelPersonTest("Personenwechsel abgebrochen. Person und Profil am Cockpit prüfen.",true);
             return;
         }
         if (personTestPhase==PersonTestPhase::Write) {
@@ -126,7 +129,7 @@ void serviceDaum() {
         return;
     }
     if (personTestPhase==PersonTestPhase::CaptureRead &&
-        (!diagnosticBusy || !personTestSafe() || latest.person!=personTestFrom || uint32_t(now-personTestAt)>15000)) {
+        (!diagnosticBusy || !personTestSafe() || temporaryPowerLimit>=0 || temporaryPulseLimit>=0 || latest.person!=personTestFrom || uint32_t(now-personTestAt)>15000)) {
         cancelPersonTest("Profilabfrage abgebrochen. Erneut vormerken.",false);
         personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
         return;

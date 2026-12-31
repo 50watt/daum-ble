@@ -126,6 +126,8 @@ bool requestDaumPersonBlock(uint8_t op, uint8_t block);
 bool requestDaumPersonData();
 bool personTestCaptureAvailable();
 bool personTestSwitchAvailable();
+bool webPersonSwitchBusy();
+const char* webPersonSwitchReason();
 unsigned webPersonTestMask();
 const char* webPersonTestState();
 bool capturePersonTest(unsigned slot);

@@ -44,7 +44,7 @@ void failed(const char* reason) {
     if (linkFailure) {
         if (personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write ||
             personTestPhase==PersonTestPhase::Ack) {
-            cancelPersonTest("Test nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
+            cancelPersonTest("Personenwechsel nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
         } else {
             if (personTestPhase==PersonTestPhase::CaptureRead || personTestPhase==PersonTestPhase::CaptureVerify)
                 cancelPersonTest("Profilabfrage unterbrochen. Nach Wiederverbindung erneut vormerken.",false);
@@ -61,7 +61,7 @@ void failed(const char* reason) {
             }
         }
     } else if (personTestBusy() && !(pending==Request::Identify && personTestLink.waiting))
-        cancelPersonTest("Test nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
+        cancelPersonTest("Personenwechsel nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
     if (linkFailure) { clearTrainingProfile(); lastPulseAck=-1; }
     if (profileTx.busy()) {
         if (pending==Request::Setting) profileReferences={};
@@ -410,7 +410,7 @@ void finishFrame() {
         }
         if (personTestBusy()) {
             if (!personTestSafe()) {
-                cancelPersonTest("Zustand geändert. Test abgebrochen, Cockpit prüfen.",true);
+                cancelPersonTest("Zustand geändert. Personenwechsel abgebrochen, Cockpit prüfen.",true);
             } else if (personTestPhase==PersonTestPhase::CaptureVerify) {
                 finishPersonTestCapture();
             } else if (personTestPhase==PersonTestPhase::CaptureRead && data.person!=personTestFrom) {
@@ -424,7 +424,7 @@ void finishFrame() {
                 if (!requestDaumPersonData())
                     cancelPersonTest("Person gewechselt, Profil konnte nicht gelesen werden.",true);
             } else if (personTestPhase==PersonTestPhase::Verify && data.person!=personTestFrom) {
-                cancelPersonTest("Andere Person ausgewählt. Test abgebrochen, Cockpit prüfen.",true);
+                cancelPersonTest("Andere Person ausgewählt. Personenwechsel abgebrochen, Cockpit prüfen.",true);
             } else if (personTestPhase==PersonTestPhase::Readback && data.person!=personTestTo) {
                 cancelPersonTest("Person während Rücklesung geändert, Cockpit prüfen.",true);
             } else if (personTestPhase==PersonTestPhase::ReadbackVerify) {
@@ -432,6 +432,7 @@ void finishFrame() {
                 memcpy(observed.values,personData+8,daum::profileFields);
                 const bool ok=data.person==personTestTo && personDataId==personTestTo && personDataMask==63 &&
                     daum::profileSame(observed,personTestProfiles[personTestTo].profile);
+                if (ok) personTestProfiles[personTestTo].at=millis();
                 cancelPersonTest(ok ? "Person bestätigt. Alle 12 Profilfelder unverändert zurückgelesen." :
                     "Profil oder Person weicht ab. Bitte Personendaten am Cockpit prüfen.",!ok);
             }

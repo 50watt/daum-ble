@@ -26,6 +26,6 @@ struct PersonTestLink {
         waiting=false; return true;
     }
 };
-constexpr uint32_t personTestProfileMs=900000;
+constexpr uint32_t personTestProfileMs=7200000;
 constexpr uint32_t personTestVerifyMs=60000;
 }

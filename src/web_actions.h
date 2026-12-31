@@ -38,18 +38,21 @@ void controlAction() {
              action=="cockpit-reset" ? cockpitResetReason() : dongleRestartReason()));
         return;
     }
-    if (action=="person-test-capture" || action=="person-test-switch") {
+    if (action=="person-test-capture" || action=="person-test-switch" || action=="person-switch") {
         unsigned from=0,target=0;
         const bool ok=parseUnsignedArg("person",from,daum::maxPerson) &&
             (action=="person-test-capture" ? capturePersonTest(from) :
              portalWeb.arg("confirm")=="yes" && parseUnsignedArg("target",target,daum::maxPerson) &&
              queuePersonTest(from,target));
         portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
-            webPersonTestState() : "Test nicht möglich. Stillstand, keine App-Steuerung und gültige Vormerkungen (max. 15 Minuten) erforderlich.");
+            webPersonTestState() : (*webPersonSwitchReason() ? webPersonSwitchReason() : "Personenprofil nicht verfügbar. Person am Cockpit auswählen und neu einlesen."));
         return;
     }
     if (action=="person-read" || action=="diagnostics-read") {
-        const bool ok=action=="person-read" ? requestDaumPersonData() : requestDaumDiagnostics();
+        const auto live=webLiveStatus();
+        const bool ok=action=="person-read" ?
+            (personTestCaptureAvailable() && live.fresh && live.run.person>=1 ?
+                capturePersonTest(live.run.person) : requestDaumPersonData()) : requestDaumDiagnostics();
         if (!ok) {
             const char* reason=diagnosticBlockReason();
             portalWeb.send(409,"text/plain; charset=utf-8",*reason ? reason : "Abfrage derzeit nicht möglich.");

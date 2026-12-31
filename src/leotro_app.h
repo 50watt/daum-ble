@@ -43,7 +43,7 @@ uint8_t personTestFrom=255, personTestTo=255, personTestProgram=255;
 uint32_t personTestAt=0;
 daum::PersonTestLink personTestLink{};
 uint8_t currentCockpitIdentity[11]{};
-const char* personTestMessage="Zuerst zwei Personen am Cockpit auswählen und deren Profile vormerken.";
+const char* personTestMessage="Personenprofile werden im Stillstand eingelesen.";
 bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
 bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback && personTestPhase!=PersonTestPhase::CaptureRead; }
 void cancelPersonTest(const char* message, bool invalidate=false) {
@@ -360,8 +360,7 @@ bool personTestSafe() {
         daum::stationary(latest) && latest.person>=1 && latest.person<=daum::maxPerson &&
         enabled && !nativeSlopeBlocked && owner<0 && !simulation &&
         trainingPhase!=daum::TrainingPhase::Running && trainingPhase!=daum::TrainingPhase::Paused &&
-        (!ftQueue || !uxQueueMessagesWaiting(ftQueue)) &&
-        temporaryPowerLimit<0 && temporaryPulseLimit<0;
+        (!ftQueue || !uxQueueMessagesWaiting(ftQueue));
 }
 bool personTestSnapshotValid(unsigned slot) {
     return slot>=1 && slot<=daum::maxPerson && personTestProfiles[slot].valid &&
@@ -375,10 +374,11 @@ unsigned webPersonTestMask() {
 }
 const char* webPersonTestState() { return personTestMessage; }
 bool personTestCaptureAvailable() {
-    return personTestSafe() && canWriteSettings() && !personTestBusy();
+    return personTestSafe() && canWriteSettings() && !personTestBusy() && temporaryPowerLimit<0 && temporaryPulseLimit<0;
 }
 bool capturePersonTest(unsigned slot) {
     if (!personTestCaptureAvailable() || slot!=latest.person || !requestDaumPersonData()) return false;
+    personTestProfiles[slot]={}; // do not reuse a profile whose refresh failed
     personTestFrom=uint8_t(slot); personTestAt=millis();
     personTestPhase=PersonTestPhase::CaptureRead;
     personTestMessage="Profil wird neu gelesen und geprüft …";
@@ -401,18 +401,31 @@ void finishPersonTestCapture() {
     personTestProfiles[slot].profile=snapshot;
     personTestProfiles[slot].at=millis();
     personTestProfiles[slot].valid=true;
-    cancelPersonTest("Profil vorgemerkt. Nächste Person am Cockpit wählen.",false);
+    cancelPersonTest("Personenprofil eingelesen.",false);
 }
 bool personTestSwitchAvailable() {
     return personTestSafe() && canWriteSettings() && !personTestBusy() &&
-        personTestSnapshotValid(latest.person) && personTestLink.matches(currentCockpitIdentity);
+        personTestLink.matches(currentCockpitIdentity);
+}
+bool webPersonSwitchBusy() { return personTestBusy(); }
+const char* webPersonSwitchReason() {
+    if (personTestBusy()) return "Cockpit-Vorgang läuft. Bitte warten.";
+    if (!freshRunData() || personTestLink.waiting) return "Cockpit-Verbindung abwarten. Programmeinstellungen am Cockpit abschließen.";
+    if (!writeCapable() || cockpitType!=0x2a) return "Personenwechsel nur am unterstützten 8008 TRS.";
+    if (latest.person<1 || latest.person>daum::maxPerson) return "Zuerst Person 1–4 am Cockpit auswählen.";
+    if (!daum::stationary(latest)) return "Zum Personenwechsel zuerst aufhören zu treten.";
+    if (owner>=0 || simulation || trainingPhase==daum::TrainingPhase::Running || trainingPhase==daum::TrainingPhase::Paused)
+        return "FTMS-Training zuerst beenden.";
+    if (!personTestSafe() || !canWriteSettings()) return "Cockpit-Vorgang läuft oder Schreibzugriff nicht verfügbar.";
+    if (!personTestLink.matches(currentCockpitIdentity)) return "Personenprofil wird eingelesen.";
+    return "";
 }
 bool queuePersonTest(unsigned from,unsigned target) {
     if (!personTestSwitchAvailable() || latest.person!=from || from==target ||
         !personTestSnapshotValid(target)) return false;
     personTestFrom=uint8_t(from); personTestTo=uint8_t(target); personTestProgram=latest.program;
     personTestAt=millis(); personTestPhase=PersonTestPhase::Preflight;
-    personTestMessage="Prüfe Person und Stillstand vor dem Test.";
+    personTestMessage="Personenwechsel wird vorbereitet …";
     return true;
 }
 bool canSetWattLimit() {

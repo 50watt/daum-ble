@@ -100,6 +100,7 @@ void fitnessAction() {
         for (unsigned i=0;i<4;++i) { if (i) body+=","; body+=String(calculated.watts[i]); }
         body+="]";
     }
+    appendPersonSwitchJson(body);
     body+=F(",\"message\":");
     body+=jsonString(action=="training-start" ? (ok ? fitnessStartResult() : (*fitnessStartReason() ? fitnessStartReason() : "Ungültige Limits oder Person geändert.")) : action=="manual" ? (ok ? "Programmwechsel angefordert. Warte auf Cockpit." :
         "Programmwechsel nur im Stillstand möglich.") :
@@ -157,7 +158,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 </style>)HTML");
     connectionHeaderStyle(page);
     page+=F(R"HTML(</head><body>
-<header><h1>Fitness+ <span class="muted" id="person">—</span></h1><a href="/">Training</a>
+<header><h1>Fitness+ <button type="button" id="openPersonSwitch" aria-label="Person wechseln"><span class="muted" id="person">—</span><span class="personChevron" aria-hidden="true">⌄</span></button></h1><a href="/">Training</a>
 )HTML");
     connectionHeader(page);
     page+=F(R"HTML(</header>
@@ -203,8 +204,9 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <p class="muted"><a href="https://support.apple.com/de-de/guide/watch/apd4cbc876c7/watchos" target="_blank" rel="noopener">FTP und Leistungsbereiche auf der Apple Watch</a></p>
 </details><p class="muted">Leistungsstufen im manuellen Programm 0. In Cardio ist eine manuelle Lastanpassung per ± möglich; die Pulsregelung bleibt aktiv. Keine automatische Wattvorgabe durch das Webinterface.</p>
 <p class="muted"><a href="https://github.com/50watt/daum-ble" target="_blank" rel="noopener noreferrer">Daum Connect Bridge</a></p>
-<script>
 )HTML");
+    appendPersonSwitchPage(page);
+    page+=F("<script>");
     page+="const token='"+controlToken+"';";
     page+=F(R"HTML(
 const el=id=>document.getElementById(id);
@@ -307,6 +309,7 @@ function render(d,action){
  else if(!dirty)fill(d);
  state=d;
  window.renderConnections(d.connection);
+ window.renderPersonSwitch?.(d.personSwitch);
  window.setChartPerson?.(d.person>=0?d.person:null);
  window.setTrainingReferences?.({watts:Number.isFinite(d.confirmed)&&d.confirmed>0?d.confirmed:null,wattsLabel:"Soll quittiert",wattLimit:d.wattLimitW,wattLimitLabel:d.wattLimitTemporary?"Wattgrenze (quittiert)":"Wattgrenze (Profil zuletzt gelesen)",pulse:d.program===47?d.cardioTarget:null,pulseLabel:d.cardioTargetAck?"Zielpuls zuletzt quittiert":"Cardio-Profilwert (zuletzt gelesen)"});
  renderFitnessContext(d);
@@ -332,7 +335,7 @@ async function request(action,extra={}){
   if(![200,409].includes(res.status))throw Error();
   const data=await res.json();
   render(data,action);
- }catch(e){window.renderConnections(null);window.setChartPerson?.(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){window.renderConnections(null);window.renderPersonSwitch?.(null);window.setChartPerson?.(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i,person}));

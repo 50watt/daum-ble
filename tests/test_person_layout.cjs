@@ -70,9 +70,22 @@ assert.match(clockDialog,/name='clockZone'/);
 assert.match(clockDialog,/value='clock-settings'/);
 assert.match(settings,/id='clockBatteryWarning'/);
 // The experiment is explicit, never invoked from automatic profile reads.
-assert.match(header,/Personenwechsel testen \(experimentell\)/);
+assert.match(header,/Personenprofile für Wechsel einlesen/);
 assert.match(header,/personTestConfirm.*type='checkbox'|type='checkbox'[^>]*personTestConfirm/);
 assert.match(header,/body.set\('person',String\(lastDiagnostic.person\)\)/);
 assert.match(header,/body.set\('confirm',el\('personTestConfirm'\).checked/);
 assert.doesNotMatch(header.split('async function autoRead(d)')[1].split('let personTestSubmitting')[0],/person-test-switch/);
-console.log('Personenlayout, Uhrdialog und Personenwechsel-Test: OK');
+console.log('Personenlayout, Uhrdialog und Personenwechsel: OK');
+
+const chooser=fs.readFileSync(path.join(__dirname,'../src/web_dashboard.h'),'utf8');
+assert.match(chooser,/action:'person-switch'/);
+assert.match(chooser,/window.confirm\('Person wechseln/);
+assert.match(chooser,/if\(d.history/);
+assert.match(chooser,/d.mask&\(1<<target\)/);
+assert.match(training,/id="openPersonSwitch"/);
+assert.match(training,/appendPersonSwitchPage\(page\)/);
+const fitness=fs.readFileSync(path.join(__dirname,'../src/web_fitness.h'),'utf8');
+assert.match(fitness,/appendPersonSwitchPage\(page\)/);
+assert.match(fitness,/appendPersonSwitchJson\(body\)/);
+const chooserScript=chooser.split('void appendPersonSwitchPage')[1].split('<script>')[1].split('</script>')[0];
+new vm.Script(chooserScript);
