@@ -120,6 +120,16 @@ void configPage() {
     page+=F("<button name='action' value='diagnostics'>Cockpit-Daten lesen</button></form>"
             "<div class='metrics' id='diagnosticValues'></div><p class='hint' id='diagnosticState'></p>"
             "<p class='hint' id='cockpitCapabilities'></p><p class='hint' id='gearEstimate'></p>"
+            "<details id='personTest'><summary>Personenwechsel testen (experimentell)</summary>"
+            "<p class='hint'>Nur 8008 TRS im Stillstand, ohne App-Steuerung und ohne temporäre Limits. "
+            "Zwei Personen nacheinander am Cockpit auswählen, jeweils oben Neu lesen und danach hier Profil vormerken. "
+            "Profile dürfen während des Tests nicht geändert werden. Vormerkung nur im RAM (5 Minuten).</p>"
+            "<p id='personTestProfiles'>Keine Profile vorgemerkt.</p>"
+            "<button type='button' class='secondary' id='personTestCapture' disabled>Aktuelles Profil vormerken</button>"
+            "<label>Wechsel zu<select id='personTestTarget' disabled></select></label>"
+            "<label><input id='personTestConfirm' type='checkbox'> Experimentellen Wechsel bewusst ausführen (Set_Person enthält Profildaten)</label>"
+            "<button type='button' id='personTestSwitch' disabled>Person wechseln und prüfen</button>"
+            "<p id='personTestState' role='status'></p></details>"
             "<details><summary>Gang setzen (Streckenprogramm)</summary>"
             "<p class='hint'>Nur im Stillstand und ohne App-Steuerung. Der Cockpitwert wird danach geprüft.</p>"
             "<form method='post' action='/control/action'>");
@@ -559,6 +569,43 @@ async function autoRead(d){
   await requestRead('person-read');
  }
 }
+let personTestSubmitting=false;
+function renderPersonTest(d){
+ const slots=[1,2,3,4].filter(slot=>(d.personTestMask||0)&(1<<slot));
+ el('personTestProfiles').textContent=slots.length?'Vorgemerkt: '+slots.map(slot=>'Person '+slot).join(', '):'Keine Profile vorgemerkt.';
+ const select=el('personTestTarget'), selected=select.value;
+ const targets=slots.filter(slot=>slot!==d.person);
+ select.replaceChildren();
+ for(const slot of targets){
+  const option=document.createElement('option'); option.value=String(slot); option.textContent='Person '+slot; select.append(option);
+ }
+ if(targets.map(String).includes(selected)) select.value=selected;
+ select.disabled=!d.personTestSwitch||!targets.length||personTestSubmitting;
+ el('personTestCapture').disabled=!d.personTestCapture||personTestSubmitting;
+ el('personTestSwitch').disabled=select.disabled||!el('personTestConfirm').checked;
+ el('personTestState').textContent=d.personTestState||'';
+}
+async function personTestAction(action){
+ if(personTestSubmitting||!lastDiagnostic) return;
+ personTestSubmitting=true;
+ const body=new URLSearchParams(new FormData(el('readPersonForm')));
+ body.set('action',action); body.set('person',String(lastDiagnostic.person));
+ if(action==='person-test-switch'){
+  body.set('target',el('personTestTarget').value); body.set('confirm',el('personTestConfirm').checked?'yes':'no');
+  el('personTestConfirm').checked=false;
+ }
+ renderPersonTest(lastDiagnostic);
+ try{
+  const response=await fetch('/control/action',{method:'POST',body,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok) throw Error(await response.text());
+  await refreshDiagnostics();
+ }catch(error){el('personTestState').textContent=error.message||'Test fehlgeschlagen.';}
+ finally{personTestSubmitting=false;}
+}
+el('personTestCapture').addEventListener('click',()=>personTestAction('person-test-capture'));
+el('personTestSwitch').addEventListener('click',()=>personTestAction('person-test-switch'));
+el('personTestConfirm').addEventListener('change',()=>{if(lastDiagnostic) renderPersonTest(lastDiagnostic);});
 let diagnosticsInFlight=false;
 async function refreshDiagnostics(){
  if(diagnosticsInFlight) return;
@@ -593,6 +640,7 @@ async function refreshDiagnostics(){
    clockStamp.observedAt=Date.now(); renderClock();
   }
   renderPerson(d);
+  renderPersonTest(d);
   await autoRead(d);
   const labels=[
    ['Cockpit-Version',d.version],['Seriennummer (Hex)',d.serial || null],
@@ -625,7 +673,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<15?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){lastDiagnostic=null;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
+ }catch(e){lastDiagnostic=null;el('personTestCapture').disabled=true;el('personTestSwitch').disabled=true;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
  finally{diagnosticsInFlight=false;}
 }
 async function tickDiagnostics(){if(!document.hidden && !uploading && !el('wifiChange').open && !wifiChanging) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}

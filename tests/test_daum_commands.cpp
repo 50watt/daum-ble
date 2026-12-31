@@ -17,7 +17,9 @@ int main() {
     assert(daum::personCommand(frame,0,2,profile)==15);
     for (unsigned i=0;i<15;++i) ack[i]=frame[i];
     assert(daum::personAck(frame,15,ack,16));
-    ack[15]=1; assert(!daum::personAck(frame,15,ack,16));
+    ack[2]=1; assert(!daum::personAck(frame,15,ack,16));
+    ack[2]=2; ack[3]++; assert(!daum::personAck(frame,15,ack,16));
+    ack[3]--; ack[15]=1; assert(!daum::personAck(frame,15,ack,16));
     assert(!daum::personCommand(frame,0,5,profile));
     profile.values[2]=0; assert(!daum::validProfile(profile));
     daum::Profile sample{{42,1,180,101,35,2,4,40,150,0,0,0}};

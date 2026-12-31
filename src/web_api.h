@@ -319,6 +319,10 @@ void diagnosticsApi() {
     body.reserve(4096);
     body=F("{\"busy\":");
     body+=webDiagnosticsBusy() ? "true" : "false";
+    body+=F(",\"personTestMask\":"); body+=String(webPersonTestMask());
+    body+=F(",\"personTestState\":"); body+=jsonString(webPersonTestState());
+    body+=F(",\"personTestCapture\":"); body+=personTestCaptureAvailable() ? "true" : "false";
+    body+=F(",\"personTestSwitch\":"); body+=personTestSwitchAvailable() ? "true" : "false";
     body+=F(",\"clockSyncState\":"); body+=jsonString(startupClockState());
     body+=F(",\"clockBatteryHint\":"); body+=cockpitBatteryHint() ? "true" : "false";
     body+=F(",\"internetClockReady\":"); daum::CivilClock internet{}; body+=internetClock(internet) ? "true" : "false";

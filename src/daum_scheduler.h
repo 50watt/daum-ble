@@ -10,7 +10,7 @@ size_t expectedReplyLength() {
         case Request::ProfileRead: case Request::TrainingProfile: return 19;
         case Request::Setting: {
             const uint8_t op=settingFrames[settingIndex][0];
-            return profileTx.busy() ? 16 : daum::nativeSetting(op) ? daum::nativeReplyLength(op) :
+            return (profileTx.busy() || personTestPhase==PersonTestPhase::Ack) ? 16 : daum::nativeSetting(op) ? daum::nativeReplyLength(op) :
                    (op==0x52 || op==0x53) ? 3 : 2;
         }
         case Request::Diagnostic:
@@ -27,6 +27,8 @@ size_t expectedReplyLength() {
 }
 
 void writeSetting() {
+    if (personTestPhase!=PersonTestPhase::Ack)
+        for (auto& snapshot:personTestProfiles) snapshot={};
     pending=Request::Setting; rxLength=0; overflow=false;
     Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
     Serial1.flush(); requestAt=lastWire=millis();
@@ -94,6 +96,31 @@ void serviceDaum() {
     if (!active || !serialReady()) return;
     if (!discovered) { sendRequest(Request::Address); return; }
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
+    if (personTestSerialBusy()) {
+        if (!personTestSafe() || uint32_t(now-personTestAt)>15000 ||
+            ((personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write) &&
+             (latest.person!=personTestFrom || latest.program!=personTestProgram ||
+              !personTestSnapshotValid(personTestFrom) || !personTestSnapshotValid(personTestTo)))) {
+            cancelPersonTest("Test abgebrochen. Person und Profil am Cockpit prüfen.",true);
+            return;
+        }
+        if (personTestPhase==PersonTestPhase::Write) {
+            const size_t n=daum::personCommand(settingFrames[0],address,personTestTo,personTestProfiles[personTestTo].profile);
+            if (!n) { cancelPersonTest("Ungültiges Profil, nichts gesendet.",true); return; }
+            settingSizes[0]=uint8_t(n); settingIndex=0;
+            personTestPhase=PersonTestPhase::Ack;
+            personTestMessage="Personenwechsel gesendet, warte auf Quittierung.";
+            writeSetting();
+        } else if (personTestPhase!=PersonTestPhase::Verify || uint32_t(now-lastPoll)>=kPollMs)
+            sendRequest(Request::Run);
+        return;
+    }
+    if (personTestPhase==PersonTestPhase::Readback &&
+        (!diagnosticBusy || !personTestSafe() || latest.person!=personTestTo || uint32_t(now-personTestAt)>15000)) {
+        cancelPersonTest("Wechsel quittiert, Profilprüfung abgebrochen. Cockpit prüfen.",true);
+        personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
+        return;
+    }
     if (profileTx.busy()) { serviceProfile(); return; }
     if (fitnessStartPhase==FitnessStartPhase::Profile && fitnessStartAcked && !fitnessStartVerified) {
         sendRequest(Request::Run); return;

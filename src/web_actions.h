@@ -38,6 +38,16 @@ void controlAction() {
              action=="cockpit-reset" ? cockpitResetReason() : dongleRestartReason()));
         return;
     }
+    if (action=="person-test-capture" || action=="person-test-switch") {
+        unsigned from=0,target=0;
+        const bool ok=parseUnsignedArg("person",from,daum::maxPerson) &&
+            (action=="person-test-capture" ? capturePersonTest(from) :
+             portalWeb.arg("confirm")=="yes" && parseUnsignedArg("target",target,daum::maxPerson) &&
+             queuePersonTest(from,target));
+        portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
+            webPersonTestState() : "Test nicht möglich. Stillstand, keine App-Steuerung und frisch gelesene Profile (max. 5 Minuten) erforderlich.");
+        return;
+    }
     if (action=="person-read" || action=="diagnostics-read") {
         const bool ok=action=="person-read" ? requestDaumPersonData() : requestDaumDiagnostics();
         if (!ok) {

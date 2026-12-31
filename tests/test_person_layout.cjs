@@ -69,4 +69,10 @@ assert.match(clockDialog,/name='autoClock'/);
 assert.match(clockDialog,/name='clockZone'/);
 assert.match(clockDialog,/value='clock-settings'/);
 assert.match(settings,/id='clockBatteryWarning'/);
-console.log('Personenlayout und Uhrdialog: OK');
+// The experiment is explicit, never invoked from automatic profile reads.
+assert.match(header,/Personenwechsel testen \(experimentell\)/);
+assert.match(header,/personTestConfirm.*type='checkbox'|type='checkbox'[^>]*personTestConfirm/);
+assert.match(header,/body.set\('person',String\(lastDiagnostic.person\)\)/);
+assert.match(header,/body.set\('confirm',el\('personTestConfirm'\).checked/);
+assert.doesNotMatch(header.split('async function autoRead(d)')[1].split('let personTestSubmitting')[0],/person-test-switch/);
+console.log('Personenlayout, Uhrdialog und Personenwechsel-Test: OK');

@@ -43,6 +43,10 @@ void finishDiagnostic(bool valid) {
             personBlockNumber=personBatchStep;
         } else {
             personBatch=false; personRequested=false; diagnosticBusy=false;
+            if (personTestPhase==PersonTestPhase::Readback) {
+                if (personDataMask==63) personTestPhase=PersonTestPhase::ReadbackVerify;
+                else cancelPersonTest("Person gewechselt, Profil nicht vollständig gelesen. Cockpit prüfen.",true);
+            }
             if (personDataMask==63) {
                 personDataAt=millis();
                 profileReferences.read(personDataId,personData,16);

@@ -34,6 +34,19 @@ uint8_t personDataMask=0, personDataId=255, personBatchStep=0;
 bool personBatch=false;
 uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
+enum class PersonTestPhase : uint8_t { Idle, Preflight, Write, Ack, Verify, Readback, ReadbackVerify };
+PersonTestPhase personTestPhase=PersonTestPhase::Idle;
+struct PersonTestSnapshot { daum::Profile profile{}; uint32_t at=0; bool valid=false; };
+PersonTestSnapshot personTestProfiles[daum::maxPerson+1]{};
+uint8_t personTestFrom=255, personTestTo=255, personTestProgram=255;
+uint32_t personTestAt=0;
+const char* personTestMessage="Zuerst zwei Personen am Cockpit auswählen und deren Profile vormerken.";
+bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
+bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback; }
+void cancelPersonTest(const char* message, bool invalidate=false) {
+    if (personTestBusy()) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; }
+    if (invalidate) for (auto& snapshot:personTestProfiles) snapshot={};
+}
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
 uint8_t fitnessStartPerson=255;
@@ -270,7 +283,7 @@ void releaseControl() {
     trainingPhase=daum::TrainingPhase::Idle;
     ftStatus(0xff); ftTraining(1);
 }
-bool settingBusy() { return settingCount || profileTx.busy() || expectedGear>=0; }
+bool settingBusy() { return settingCount || profileTx.busy() || expectedGear>=0 || personTestSerialBusy(); }
 void cancelProfile(const char* reason) {
     profileTraceEvent(reason);
     profileTx.clear(); settingCount=0; settingIndex=0;
@@ -334,6 +347,54 @@ bool canWriteSettings() {
     return !fitnessStartBusy() && writeCapable() && freshRunData() && daum::stationary(latest) && fitnessQueued<0 && !diagnosticBusy &&
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
+}
+bool personTestSafe() {
+    return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending &&
+        !recovering && cockpitType==0x2a && writeCapable() && freshRunData() &&
+        daum::stationary(latest) && latest.person>=1 && latest.person<=daum::maxPerson &&
+        enabled && !nativeSlopeBlocked && owner<0 && !simulation &&
+        trainingPhase!=daum::TrainingPhase::Running && trainingPhase!=daum::TrainingPhase::Paused &&
+        (!ftQueue || !uxQueueMessagesWaiting(ftQueue)) &&
+        temporaryPowerLimit<0 && temporaryPulseLimit<0;
+}
+bool personTestSnapshotValid(unsigned slot) {
+    return slot>=1 && slot<=daum::maxPerson && personTestProfiles[slot].valid &&
+        uint32_t(millis()-personTestProfiles[slot].at)<=300000;
+}
+unsigned webPersonTestMask() {
+    unsigned mask=0;
+    for (unsigned slot=1;slot<=daum::maxPerson;++slot)
+        if (personTestSnapshotValid(slot)) mask|=1u<<slot;
+    return mask;
+}
+const char* webPersonTestState() { return personTestMessage; }
+bool personTestCaptureAvailable() {
+    return personTestSafe() && canWriteSettings() && !personTestBusy() &&
+        personDataMask==63 && personDataId==latest.person &&
+        uint32_t(millis()-personDataAt)<=30000;
+}
+bool capturePersonTest(unsigned slot) {
+    if (!personTestCaptureAvailable() || slot!=latest.person) return false;
+    daum::Profile snapshot{};
+    memcpy(snapshot.values,personData+8,daum::profileFields);
+    if (!daum::validProfile(snapshot)) return false;
+    personTestProfiles[slot].profile=snapshot;
+    personTestProfiles[slot].at=millis();
+    personTestProfiles[slot].valid=true;
+    personTestMessage="Profil vorgemerkt. Nächste Person am Cockpit wählen und neu lesen.";
+    return true;
+}
+bool personTestSwitchAvailable() {
+    return personTestSafe() && canWriteSettings() && !personTestBusy() &&
+        personTestSnapshotValid(latest.person);
+}
+bool queuePersonTest(unsigned from,unsigned target) {
+    if (!personTestSwitchAvailable() || latest.person!=from || from==target ||
+        !personTestSnapshotValid(target)) return false;
+    personTestFrom=uint8_t(from); personTestTo=uint8_t(target); personTestProgram=latest.program;
+    personTestAt=millis(); personTestPhase=PersonTestPhase::Preflight;
+    personTestMessage="Prüfe Person und Stillstand vor dem Test.";
+    return true;
 }
 bool canSetWattLimit() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && !fitnessStartBusy() &&
@@ -583,6 +644,7 @@ void stopSession() {
         profileTraceEvent(profileWriteState);
     }
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
+    cancelPersonTest("Test abgebrochen, Cockpit prüfen.",true);
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames));
