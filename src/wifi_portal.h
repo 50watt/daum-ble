@@ -16,6 +16,7 @@
 #include "update_gate.h"
 #include "daum_classic.h"
 #include "daum_commands.h"
+#include "daum_person_test.h"
 #include "daum_experimental.h"
 #include "daum_diagnostics.h"
 #include "daum_programs.h"
@@ -132,6 +133,14 @@ unsigned webPersonTestMask();
 const char* webPersonTestState();
 bool capturePersonTest(unsigned slot);
 bool queuePersonTest(unsigned from,unsigned target);
+const daum::PersonProbe& webPersonProbe();
+bool webPersonProbeCurrent();
+bool personProbeCanBackup();
+bool personProbeCanSend();
+bool personProbeCanRestore();
+bool backupPersonProbe(unsigned slot);
+bool discardPersonProbe();
+bool queuePersonProbe(unsigned from,unsigned target,bool restore);
 const uint8_t* webPersonData();
 uint8_t webPersonDataMask();
 uint8_t webPersonDataId();

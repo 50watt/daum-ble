@@ -113,14 +113,15 @@ void serviceDaum() {
         if (!personTestSafe() || uint32_t(now-personTestAt)>(verify ? daum::personTestVerifyMs : 15000) ||
             ((personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write) &&
              (latest.person!=personTestFrom || latest.program!=personTestProgram ||
-              !personTestSnapshotValid(personTestTo)))) {
+              !personTestTargetValid()))) {
             cancelPersonTest("Personenwechsel abgebrochen. Person und Profil am Cockpit prüfen.",true);
             return;
         }
         if (personTestPhase==PersonTestPhase::Write) {
-            const size_t n=daum::personCommand(settingFrames[0],address,personTestTo,personTestProfiles[personTestTo].profile);
+            const size_t n=daum::personCommand(settingFrames[0],address,personTestTo,personTestPayload());
             if (!n) { cancelPersonTest("Ungültiges Profil, nichts gesendet.",true); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
+            if (personProbeMode==daum::PersonProbeMode::Probe) personProbe.sent=true;
             personTestPhase=PersonTestPhase::Ack;
             personTestMessage="Personenwechsel gesendet, warte auf Quittierung.";
             writeSetting();

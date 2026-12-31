@@ -130,6 +130,18 @@ void configPage() {
             "<label><input id='personTestConfirm' type='checkbox'> Person bewusst wechseln (Set_Person enthält Profildaten)</label>"
             "<button type='button' id='personTestSwitch' disabled>Person wechseln und prüfen</button>"
             "<p id='personTestState' role='status'></p></details>"
+            "<details id='personProbe'><summary>Personenwechsel mit Testdaten (experimentell)</summary>"
+            "<p class='hint'>Nur einen ungenutzten Platz 3 oder 4 verwenden. Nicht trainieren. Originalwerte am Cockpit dokumentieren, dann oben das Testprofil neu einlesen und hier sichern. "
+            "Sicherung nur im RAM. Dongle nicht ausschalten, neu starten oder aktualisieren. Anschließend Person 1 oder 2 am Cockpit auswählen und die Einstellungen abschließen.</p>"
+            "<button type='button' class='secondary' id='probeBackup' disabled>Originalprofil sichern</button>"
+            "<p id='probeState' role='status'></p><div id='probeValues'></div>"
+            "<label><input id='probeConfirm' type='checkbox'> Ungenutzter Platz, Originaldaten außerhalb des Dongles gesichert, Test bewusst ausführen.</label>"
+            "<button type='button' id='probeSend' disabled>Mit geänderter Größe wechseln</button>"
+            "<p class='hint'>Danach die gelesenen Werte festhalten. Am Cockpit zu einer anderen Person und zurück wechseln, neu lesen. Nur das Cockpit aus- und einschalten, erneut Person 3/4 wählen und neu lesen.</p>"
+            "<button type='button' class='secondary' id='probeRead' disabled>Testprofil neu lesen</button>"
+            "<button type='button' class='secondary' id='probeRestore' disabled>Originalprofil wiederherstellen</button>"
+            "<button type='button' class='secondary' id='probeDiscard' disabled>Test ohne Schreibbefehl beenden</button>"
+            "<p id='probeFeedback' role='status'></p></details>"
             "<details><summary>Gang setzen (Streckenprogramm)</summary>"
             "<p class='hint'>Nur im Stillstand und ohne App-Steuerung. Der Cockpitwert wird danach geprüft.</p>"
             "<form method='post' action='/control/action'>");
@@ -585,6 +597,7 @@ function renderPersonTest(d){
  el('personTestCapture').disabled=!d.personTestCapture||personTestSubmitting;
  el('personTestSwitch').disabled=select.disabled||!el('personTestConfirm').checked;
  el('personTestState').textContent=d.personTestState||'';
+ renderPersonProbe(d);
 }
 async function personTestAction(action){
  if(personTestSubmitting||!lastDiagnostic) return;
@@ -607,6 +620,55 @@ async function personTestAction(action){
 el('personTestCapture').addEventListener('click',()=>personTestAction('person-test-capture'));
 el('personTestSwitch').addEventListener('click',()=>personTestAction('person-test-switch'));
 el('personTestConfirm').addEventListener('change',()=>{if(lastDiagnostic) renderPersonTest(lastDiagnostic);});
+let probeSubmitting=false;
+function renderPersonProbe(d){
+ const p=d.personProbe||{}, busy=probeSubmitting||p.busy||d.busy;
+ el('probeBackup').disabled=busy||!p.canBackup;
+ el('probeSend').disabled=busy||!p.canSend||!el('probeConfirm').checked;
+ el('probeRead').disabled=busy||!p.armed||d.person!==p.slot;
+ el('probeRestore').disabled=busy||!p.canRestore;
+ el('probeDiscard').disabled=busy||!p.armed||p.sent;
+ el('probeState').textContent=p.restored?'Originalprofil zurückgelesen. Dauerhafte Werte am Cockpit kontrollieren.':
+  p.armed?'Person '+p.slot+' gesichert. '+(p.sent?'Testbefehl versucht. '+(d.personTestState||''):'Noch kein Schreibbefehl gesendet.'):'Kein Testprofil gesichert.';
+ const values=el('probeValues'); values.replaceChildren();
+ function row(label,raw){
+  if(!raw)return;
+  const bytes=raw.split(' ').map(v=>parseInt(v,16));
+  const line=document.createElement('p');
+  line.textContent=label+': '+bytes[2]+' cm · '+raw;
+  values.append(line);
+ }
+ row('Original',p.original); row('Gesendet / vorgesehen',p.modified);
+ row('Direkt nach Wechsel gelesen',p.observed); row('Zuletzt gelesen (aktiver Testplatz)',p.current);
+ if(p.observed){
+  const line=document.createElement('p');
+  line.textContent=p.observed===p.original?'Direkte Rücklesung: alle 12 Felder entsprechen dem Original.':
+   p.observed===p.modified?'Direkte Rücklesung: alle 12 Felder entsprechen dem Testprofil.':
+    'Direkte Rücklesung: weitere Abweichungen. Originalcockpit prüfen.';
+  values.append(line);
+ }
+}
+async function probeAction(action){
+ if(probeSubmitting||!lastDiagnostic)return;
+ const d=lastDiagnostic,p=d.personProbe||{};
+ if(action==='person-probe-send'&&!el('probeConfirm').checked)return;
+ if(action==='person-probe-restore'&&!window.confirm('Originalprofil auf Person '+p.slot+' wiederherstellen?'))return;
+ probeSubmitting=true;renderPersonProbe(d);
+ const body=new URLSearchParams(new FormData(el('readPersonForm')));
+ body.set('action',action);body.set('person',String(d.person));body.set('target',String(p.slot||0));body.set('confirm','yes');
+ if(action==='person-probe-send')el('probeConfirm').checked=false;
+ try{
+  const response=await fetch('/control/action',{method:'POST',body,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok)throw Error(await response.text());
+  el('probeFeedback').textContent='Auftrag angenommen. Rücklesung abwarten.';
+  await refreshDiagnostics();
+ }catch(e){el('probeFeedback').textContent=e.message||'Keine Antwort. Originalcockpit prüfen.';}
+ finally{probeSubmitting=false;if(lastDiagnostic)renderPersonProbe(lastDiagnostic);}
+}
+for(const [id,action] of [['probeBackup','person-probe-backup'],['probeSend','person-probe-send'],['probeRestore','person-probe-restore'],['probeDiscard','person-probe-discard'],['probeRead','person-read']])
+ el(id).addEventListener('click',()=>probeAction(action));
+el('probeConfirm').addEventListener('change',()=>{if(lastDiagnostic)renderPersonProbe(lastDiagnostic);});
 let diagnosticsInFlight=false;
 async function refreshDiagnostics(){
  if(diagnosticsInFlight) return;
@@ -674,7 +736,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<15?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){lastDiagnostic=null;el('personTestCapture').disabled=true;el('personTestSwitch').disabled=true;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
+ }catch(e){lastDiagnostic=null;for(const id of ['probeBackup','probeSend','probeRead','probeRestore','probeDiscard'])el(id).disabled=true;el('personTestCapture').disabled=true;el('personTestSwitch').disabled=true;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
  finally{diagnosticsInFlight=false;}
 }
 async function tickDiagnostics(){if(!document.hidden && !uploading && !el('wifiChange').open && !wifiChanging) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}

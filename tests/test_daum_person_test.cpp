@@ -17,4 +17,25 @@ int main() {
     link.bind(one); link.lost(0xfffffff0u);
     assert(link.resume(100,one)); // millis wrap
     assert(daum::personTestProfileMs==7200000);
+    daum::PersonProbe probe{};
+    daum::Profile original{{42,1,180,101,35,2,4,40,150,0,0,0}};
+    assert(!probe.prepare(1,one,original));
+    assert(probe.prepare(3,one,original));
+    assert(!probe.prepare(4,one,original));
+    assert(probe.excludes(3) && !probe.excludes(2));
+    assert(probe.modified.values[2]==181);
+    for(unsigned i=0;i<daum::profileFields;++i)
+        if(i!=2) assert(probe.modified.values[i]==original.values[i]);
+    assert(probe.canProbe(1,one) && !probe.canProbe(3,one) && !probe.canProbe(1,other));
+    assert(!probe.canRestore(1,one) && !probe.canRestore(3,other));
+    probe.sent=true;
+    assert(!probe.canProbe(1,one));
+    probe.record(probe.modified,daum::PersonProbeMode::Probe);
+    assert(probe.observedValid && probe.armed && probe.canRestore(3,one));
+    probe.record(probe.modified,daum::PersonProbeMode::Restore);
+    assert(probe.armed && !probe.restored);
+    probe.record(original,daum::PersonProbeMode::Restore);
+    assert(!probe.armed && probe.restored && !probe.excludes(3));
+    original.values[2]=daum::maxHeightCm;
+    assert(probe.prepare(4,one,original) && probe.modified.values[2]==daum::maxHeightCm-1);
 }

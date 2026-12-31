@@ -89,3 +89,18 @@ assert.match(fitness,/appendPersonSwitchPage\(page\)/);
 assert.match(fitness,/appendPersonSwitchJson\(body\)/);
 const chooserScript=chooser.split('void appendPersonSwitchPage')[1].split('<script>')[1].split('</script>')[0];
 new vm.Script(chooserScript);
+
+// Test-data probe remains separate from normal switching and auto-read.
+assert.match(header,/Personenwechsel mit Testdaten \(experimentell\)/);
+assert.match(header,/id='probeConfirm' type='checkbox'/);
+assert.match(header,/action==='person-probe-send'&&!el\('probeConfirm'\).checked/);
+assert.match(header,/window.confirm\('Originalprofil/);
+assert.match(header,/Direkt nach Wechsel gelesen/);
+assert.match(header,/p.observed===p.original/);
+const probeScript=header.split('let probeSubmitting=false;')[1].split('let diagnosticsInFlight=false;')[0];
+new vm.Script(probeScript);
+const actions=fs.readFileSync(path.join(__dirname,'../src/web_actions.h'),'utf8');
+assert.match(actions,/action=="person-probe-backup"[\s\S]*?portalWeb.arg\("confirm"\)=="yes"/);
+const scheduler=fs.readFileSync(path.join(__dirname,'../src/daum_scheduler.h'),'utf8');
+assert.match(scheduler,/personTestTargetValid\(\)/);
+assert.match(scheduler,/personProbe.sent=true;[\s\S]*?writeSetting\(\)/);

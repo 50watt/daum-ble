@@ -428,13 +428,7 @@ void finishFrame() {
             } else if (personTestPhase==PersonTestPhase::Readback && data.person!=personTestTo) {
                 cancelPersonTest("Person während Rücklesung geändert, Cockpit prüfen.",true);
             } else if (personTestPhase==PersonTestPhase::ReadbackVerify) {
-                daum::Profile observed{};
-                memcpy(observed.values,personData+8,daum::profileFields);
-                const bool ok=data.person==personTestTo && personDataId==personTestTo && personDataMask==63 &&
-                    daum::profileSame(observed,personTestProfiles[personTestTo].profile);
-                if (ok) personTestProfiles[personTestTo].at=millis();
-                cancelPersonTest(ok ? "Person bestätigt. Alle 12 Profilfelder unverändert zurückgelesen." :
-                    "Profil oder Person weicht ab. Bitte Personendaten am Cockpit prüfen.",!ok);
+                finishPersonTestReadback(data);
             }
         }
         if (profileReadbackPending && !profileTx.busy()) {

@@ -38,6 +38,19 @@ void controlAction() {
              action=="cockpit-reset" ? cockpitResetReason() : dongleRestartReason()));
         return;
     }
+    if (action=="person-probe-backup" || action=="person-probe-send" ||
+        action=="person-probe-restore" || action=="person-probe-discard") {
+        unsigned from=0,target=0;
+        const bool ok=portalWeb.arg("confirm")=="yes" &&
+            parseUnsignedArg("person",from,daum::maxPerson) &&
+            (action=="person-probe-backup" ? backupPersonProbe(from) :
+             action=="person-probe-discard" ? discardPersonProbe() :
+             parseUnsignedArg("target",target,daum::maxPerson) &&
+             queuePersonProbe(from,target,action=="person-probe-restore"));
+        portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
+            "Diagnoseauftrag angenommen." : "Test nicht verfügbar. Person, Stillstand, Profil und Bestätigung prüfen.");
+        return;
+    }
     if (action=="person-test-capture" || action=="person-test-switch" || action=="person-switch") {
         unsigned from=0,target=0;
         const bool ok=parseUnsignedArg("person",from,daum::maxPerson) &&

@@ -42,12 +42,14 @@ PersonTestSnapshot personTestProfiles[daum::maxPerson+1]{};
 uint8_t personTestFrom=255, personTestTo=255, personTestProgram=255;
 uint32_t personTestAt=0;
 daum::PersonTestLink personTestLink{};
+daum::PersonProbe personProbe{};
+daum::PersonProbeMode personProbeMode=daum::PersonProbeMode::Normal;
 uint8_t currentCockpitIdentity[11]{};
 const char* personTestMessage="Personenprofile werden im Stillstand eingelesen.";
 bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
 bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback && personTestPhase!=PersonTestPhase::CaptureRead; }
 void cancelPersonTest(const char* message, bool invalidate=false) {
-    if (personTestBusy() || invalidate) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; }
+    if (personTestBusy() || invalidate) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; personProbeMode=daum::PersonProbeMode::Normal; }
     if (invalidate) {
         for (auto& snapshot:personTestProfiles) snapshot={};
         personTestLink.clear();
@@ -363,7 +365,7 @@ bool personTestSafe() {
         (!ftQueue || !uxQueueMessagesWaiting(ftQueue));
 }
 bool personTestSnapshotValid(unsigned slot) {
-    return slot>=1 && slot<=daum::maxPerson && personTestProfiles[slot].valid &&
+    return slot>=1 && slot<=daum::maxPerson && !personProbe.excludes(slot) && personTestProfiles[slot].valid &&
         uint32_t(millis()-personTestProfiles[slot].at)<=daum::personTestProfileMs;
 }
 unsigned webPersonTestMask() {
@@ -374,7 +376,7 @@ unsigned webPersonTestMask() {
 }
 const char* webPersonTestState() { return personTestMessage; }
 bool personTestCaptureAvailable() {
-    return personTestSafe() && canWriteSettings() && !personTestBusy() && temporaryPowerLimit<0 && temporaryPulseLimit<0;
+    return personTestSafe() && canWriteSettings() && !personTestBusy() && !personProbe.excludes(latest.person) && temporaryPowerLimit<0 && temporaryPulseLimit<0;
 }
 bool capturePersonTest(unsigned slot) {
     if (!personTestCaptureAvailable() || slot!=latest.person || !requestDaumPersonData()) return false;
@@ -427,6 +429,89 @@ bool queuePersonTest(unsigned from,unsigned target) {
     personTestAt=millis(); personTestPhase=PersonTestPhase::Preflight;
     personTestMessage="Personenwechsel wird vorbereitet …";
     return true;
+}
+// Diagnostic only. Require a newly verified inactive-test backup, and the same cockpit.
+bool personProbeReady() {
+    return personTestSafe() && canWriteSettings() && !personTestBusy() &&
+        temporaryPowerLimit<0 && temporaryPulseLimit<0 && identityValid;
+}
+const daum::PersonProbe& webPersonProbe() { return personProbe; }
+bool webPersonProbeCurrent() {
+    return personProbe.slot && identityValid && personProbe.matches(currentCockpitIdentity) &&
+        freshRunData() && latest.person==personProbe.slot && personDataId==personProbe.slot &&
+        personDataMask==63 && uint32_t(millis()-personDataAt)<=30000;
+}
+bool personProbeCanBackup() {
+    return personProbeReady() && !personProbe.armed && latest.person>=3 &&
+        personTestSnapshotValid(latest.person) && personTestLink.matches(currentCockpitIdentity) &&
+        uint32_t(millis()-personTestProfiles[latest.person].at)<=30000;
+}
+bool personProbeCanSend() {
+    return personProbeReady() && personProbe.canProbe(latest.person,currentCockpitIdentity);
+}
+bool personProbeCanRestore() {
+    return personProbeReady() && personProbe.canRestore(latest.person,currentCockpitIdentity);
+}
+bool discardPersonProbe() {
+    if (personTestBusy() || !personProbe.armed || personProbe.sent) return false;
+    personProbe={}; return true;
+}
+bool backupPersonProbe(unsigned slot) {
+    if (!personProbeCanBackup() || latest.person!=slot) return false;
+    if (!personProbe.prepare(slot,currentCockpitIdentity,personTestProfiles[slot].profile)) return false;
+    personTestProfiles[slot]={};
+    return true;
+}
+bool queuePersonProbe(unsigned from,unsigned target,bool restore) {
+    if (latest.person!=from || target!=personProbe.slot ||
+        !(restore ? personProbeCanRestore() : personProbeCanSend())) return false;
+    if (restore && webPersonProbeCurrent()) {
+        daum::Profile current{}; memcpy(current.values,personData+8,daum::profileFields);
+        if (daum::profileSame(current,personProbe.original)) {
+            personProbe.record(current,daum::PersonProbeMode::Restore);
+            personTestMessage="Originalprofil bereits vorhanden. Kein Schreibbefehl gesendet.";
+            return true;
+        }
+    }
+    personTestLink.bind(currentCockpitIdentity);
+    personProbeMode=restore ? daum::PersonProbeMode::Restore : daum::PersonProbeMode::Probe;
+    personTestFrom=uint8_t(from); personTestTo=uint8_t(target); personTestProgram=latest.program;
+    personTestAt=millis(); personTestPhase=PersonTestPhase::Preflight;
+    personTestMessage=restore ? "Originalprofil wird wiederhergestellt." : "Testprofil wird vorbereitet.";
+    return true;
+}
+bool personTestTargetValid() {
+    if (personProbeMode==daum::PersonProbeMode::Normal) return personTestSnapshotValid(personTestTo);
+    return personProbe.armed && personProbe.slot==personTestTo && personProbe.matches(currentCockpitIdentity) &&
+        temporaryPowerLimit<0 && temporaryPulseLimit<0 &&
+        (personProbeMode==daum::PersonProbeMode::Restore ? personTestFrom==personTestTo :
+            (!personProbe.sent && personTestFrom!=personTestTo));
+}
+const daum::Profile& personTestPayload() {
+    if (personProbeMode==daum::PersonProbeMode::Probe) return personProbe.modified;
+    if (personProbeMode==daum::PersonProbeMode::Restore) return personProbe.original;
+    return personTestProfiles[personTestTo].profile;
+}
+void finishPersonTestReadback(const DaumRunData& data) {
+    daum::Profile observed{};
+    memcpy(observed.values,personData+8,daum::profileFields);
+    const bool complete=data.person==personTestTo && personDataId==personTestTo && personDataMask==63;
+    const bool ok=complete && daum::profileSame(observed,personTestPayload());
+    if (personProbeMode!=daum::PersonProbeMode::Normal) {
+        const auto mode=personProbeMode;
+        if (complete) personProbe.record(observed,mode);
+        if (mode==daum::PersonProbeMode::Probe) {
+            cancelPersonTest(complete ? "Testprofil zurückgelesen. Originalwerte und Testwerte vergleichen." :
+                "Testprofil nicht vollständig gelesen. Am Cockpit prüfen.",false);
+        } else {
+            cancelPersonTest(ok ? "Originalprofil vollständig zurückgelesen. Dauerhafte Werte am Cockpit prüfen." :
+                "Wiederherstellung nicht bestätigt. Originaldaten sichern und Cockpit prüfen.",!ok);
+        }
+        return;
+    }
+    if (ok) personTestProfiles[personTestTo].at=millis();
+    cancelPersonTest(ok ? "Person bestätigt. Alle 12 Profilfelder unverändert zurückgelesen." :
+        "Profil oder Person weicht ab. Bitte Personendaten am Cockpit prüfen.",!ok);
 }
 bool canSetWattLimit() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && !fitnessStartBusy() &&
