@@ -45,7 +45,7 @@ void controlAction() {
              portalWeb.arg("confirm")=="yes" && parseUnsignedArg("target",target,daum::maxPerson) &&
              queuePersonTest(from,target));
         portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
-            webPersonTestState() : "Test nicht möglich. Stillstand, keine App-Steuerung und frisch gelesene Profile (max. 5 Minuten) erforderlich.");
+            webPersonTestState() : "Test nicht möglich. Stillstand, keine App-Steuerung und gültige Vormerkungen (max. 15 Minuten) erforderlich.");
         return;
     }
     if (action=="person-read" || action=="diagnostics-read") {

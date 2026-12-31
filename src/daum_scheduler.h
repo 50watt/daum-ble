@@ -27,8 +27,9 @@ size_t expectedReplyLength() {
 }
 
 void writeSetting() {
-    if (personTestPhase!=PersonTestPhase::Ack)
-        for (auto& snapshot:personTestProfiles) snapshot={};
+    if (personTestPhase!=PersonTestPhase::Ack && settingFrames[settingIndex][0]!=0x62 &&
+        settingFrames[settingIndex][0]!=0x64 && webPersonTestMask())
+        cancelPersonTest("Vormerkungen nach anderer Cockpit-Einstellung verworfen.",true);
     pending=Request::Setting; rxLength=0; overflow=false;
     Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
     Serial1.flush(); requestAt=lastWire=millis();
@@ -93,11 +94,20 @@ void serviceDaum() {
         }
         return;
     }
+    if (personTestLink.expired(now))
+        cancelPersonTest("RS232 länger als 60 Sekunden unterbrochen. Profile neu vormerken.",true);
     if (!active || !serialReady()) return;
     if (!discovered) { sendRequest(Request::Address); return; }
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
+    if (personTestLink.waiting && personTestPhase==PersonTestPhase::Verify) {
+        if (uint32_t(now-personTestAt)>daum::personTestVerifyMs)
+            cancelPersonTest("Wechsel quittiert, Cockpitprüfung nicht abgeschlossen.",true);
+        else if (uint32_t(now-lastPoll)>=kPollMs) sendRequest(Request::Run);
+        return;
+    }
     if (personTestSerialBusy()) {
-        if (!personTestSafe() || uint32_t(now-personTestAt)>15000 ||
+        const bool verify=personTestPhase==PersonTestPhase::Verify || personTestPhase==PersonTestPhase::ReadbackVerify;
+        if (!personTestSafe() || uint32_t(now-personTestAt)>(verify ? daum::personTestVerifyMs : 15000) ||
             ((personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write) &&
              (latest.person!=personTestFrom || latest.program!=personTestProgram ||
               !personTestSnapshotValid(personTestFrom) || !personTestSnapshotValid(personTestTo)))) {
@@ -115,8 +125,14 @@ void serviceDaum() {
             sendRequest(Request::Run);
         return;
     }
+    if (personTestPhase==PersonTestPhase::CaptureRead &&
+        (!diagnosticBusy || !personTestSafe() || latest.person!=personTestFrom || uint32_t(now-personTestAt)>15000)) {
+        cancelPersonTest("Profilabfrage abgebrochen. Erneut vormerken.",false);
+        personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
+        return;
+    }
     if (personTestPhase==PersonTestPhase::Readback &&
-        (!diagnosticBusy || !personTestSafe() || latest.person!=personTestTo || uint32_t(now-personTestAt)>15000)) {
+        (!diagnosticBusy || !personTestSafe() || latest.person!=personTestTo || uint32_t(now-personTestAt)>daum::personTestVerifyMs)) {
         cancelPersonTest("Wechsel quittiert, Profilprüfung abgebrochen. Cockpit prüfen.",true);
         personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
         return;

@@ -4,6 +4,7 @@
 #include "daum_classic.h"
 #include "daum_commands.h"
 #include "daum_session.h"
+#include "daum_person_test.h"
 #include "daum_experimental.h"
 #include "daum_training.h"
 #include "daum_programs.h"
@@ -34,18 +35,23 @@ uint8_t personDataMask=0, personDataId=255, personBatchStep=0;
 bool personBatch=false;
 uint32_t personDataAt=0;
 daum::ProfileTransaction profileTx{};
-enum class PersonTestPhase : uint8_t { Idle, Preflight, Write, Ack, Verify, Readback, ReadbackVerify };
+enum class PersonTestPhase : uint8_t { Idle, CaptureRead, CaptureVerify, Preflight, Write, Ack, Verify, Readback, ReadbackVerify };
 PersonTestPhase personTestPhase=PersonTestPhase::Idle;
 struct PersonTestSnapshot { daum::Profile profile{}; uint32_t at=0; bool valid=false; };
 PersonTestSnapshot personTestProfiles[daum::maxPerson+1]{};
 uint8_t personTestFrom=255, personTestTo=255, personTestProgram=255;
 uint32_t personTestAt=0;
+daum::PersonTestLink personTestLink{};
+uint8_t currentCockpitIdentity[11]{};
 const char* personTestMessage="Zuerst zwei Personen am Cockpit auswählen und deren Profile vormerken.";
 bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
-bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback; }
+bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback && personTestPhase!=PersonTestPhase::CaptureRead; }
 void cancelPersonTest(const char* message, bool invalidate=false) {
-    if (personTestBusy()) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; }
-    if (invalidate) for (auto& snapshot:personTestProfiles) snapshot={};
+    if (personTestBusy() || invalidate) { personTestMessage=message; personTestPhase=PersonTestPhase::Idle; }
+    if (invalidate) {
+        for (auto& snapshot:personTestProfiles) snapshot={};
+        personTestLink.clear();
+    }
 }
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
@@ -350,7 +356,7 @@ bool canWriteSettings() {
 }
 bool personTestSafe() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending &&
-        !recovering && cockpitType==0x2a && writeCapable() && freshRunData() &&
+        !recovering && !personTestLink.waiting && cockpitType==0x2a && writeCapable() && freshRunData() &&
         daum::stationary(latest) && latest.person>=1 && latest.person<=daum::maxPerson &&
         enabled && !nativeSlopeBlocked && owner<0 && !simulation &&
         trainingPhase!=daum::TrainingPhase::Running && trainingPhase!=daum::TrainingPhase::Paused &&
@@ -359,7 +365,7 @@ bool personTestSafe() {
 }
 bool personTestSnapshotValid(unsigned slot) {
     return slot>=1 && slot<=daum::maxPerson && personTestProfiles[slot].valid &&
-        uint32_t(millis()-personTestProfiles[slot].at)<=300000;
+        uint32_t(millis()-personTestProfiles[slot].at)<=daum::personTestProfileMs;
 }
 unsigned webPersonTestMask() {
     unsigned mask=0;
@@ -369,24 +375,37 @@ unsigned webPersonTestMask() {
 }
 const char* webPersonTestState() { return personTestMessage; }
 bool personTestCaptureAvailable() {
-    return personTestSafe() && canWriteSettings() && !personTestBusy() &&
-        personDataMask==63 && personDataId==latest.person &&
-        uint32_t(millis()-personDataAt)<=30000;
+    return personTestSafe() && canWriteSettings() && !personTestBusy();
 }
 bool capturePersonTest(unsigned slot) {
-    if (!personTestCaptureAvailable() || slot!=latest.person) return false;
+    if (!personTestCaptureAvailable() || slot!=latest.person || !requestDaumPersonData()) return false;
+    personTestFrom=uint8_t(slot); personTestAt=millis();
+    personTestPhase=PersonTestPhase::CaptureRead;
+    personTestMessage="Profil wird neu gelesen und geprüft …";
+    return true;
+}
+void finishPersonTestCapture() {
     daum::Profile snapshot{};
     memcpy(snapshot.values,personData+8,daum::profileFields);
-    if (!daum::validProfile(snapshot)) return false;
+    const unsigned slot=personTestFrom;
+    if (slot!=latest.person || personDataId!=slot || personDataMask!=63 ||
+        uint32_t(millis()-personDataAt)>30000 || !daum::validProfile(snapshot)) {
+        cancelPersonTest("Profil nicht vollständig oder plausibel. Erneut lesen.",false);
+        return;
+    }
+    if (personTestLink.identified && !personTestLink.matches(currentCockpitIdentity)) {
+        cancelPersonTest("Cockpit-Identität geändert. Profile erneut vormerken.",true);
+        return;
+    }
+    personTestLink.bind(currentCockpitIdentity);
     personTestProfiles[slot].profile=snapshot;
     personTestProfiles[slot].at=millis();
     personTestProfiles[slot].valid=true;
-    personTestMessage="Profil vorgemerkt. Nächste Person am Cockpit wählen und neu lesen.";
-    return true;
+    cancelPersonTest("Profil vorgemerkt. Nächste Person am Cockpit wählen.",false);
 }
 bool personTestSwitchAvailable() {
     return personTestSafe() && canWriteSettings() && !personTestBusy() &&
-        personTestSnapshotValid(latest.person);
+        personTestSnapshotValid(latest.person) && personTestLink.matches(currentCockpitIdentity);
 }
 bool queuePersonTest(unsigned from,unsigned target) {
     if (!personTestSwitchAvailable() || latest.person!=from || from==target ||
@@ -622,7 +641,7 @@ void printHex(const uint8_t* bytes, size_t count) {
     Serial.println();
 }
 
-void stopSession() {
+void stopSession(bool automaticRetry=false) {
     if (startupClockWriting() || startupClockPhase==daum::StartupClockPhase::Reading)
         finishStartupClock("Automatischer Uhrabgleich abgebrochen. Cockpit-Uhr prüfen.");
     lastPulseAck=-1; personControlState="";
@@ -644,7 +663,9 @@ void stopSession() {
         profileTraceEvent(profileWriteState);
     }
     if (settingBusy()) settingState="Abgebrochen, Cockpit prüfen";
-    cancelPersonTest("Test abgebrochen, Cockpit prüfen.",true);
+    if (!(automaticRetry && personTestLink.waiting &&
+          (personTestPhase==PersonTestPhase::Idle || personTestPhase==PersonTestPhase::Verify)))
+        cancelPersonTest("Vormerkungen durch RS232-Neustart verworfen.",true);
     profileTx.clear(); expectedGear=-1; personDataAt=0; profileReadbackPending=false;
     settingCount=0; settingIndex=0;
     memset(settingFrames,0,sizeof(settingFrames));

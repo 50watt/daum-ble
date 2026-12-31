@@ -122,10 +122,10 @@ void configPage() {
             "<p class='hint' id='cockpitCapabilities'></p><p class='hint' id='gearEstimate'></p>"
             "<details id='personTest'><summary>Personenwechsel testen (experimentell)</summary>"
             "<p class='hint'>Nur 8008 TRS im Stillstand, ohne App-Steuerung und ohne temporäre Limits. "
-            "Zwei Personen nacheinander am Cockpit auswählen, jeweils oben Neu lesen und danach hier Profil vormerken. "
-            "Profile dürfen während des Tests nicht geändert werden. Vormerkung nur im RAM (5 Minuten).</p>"
+            "Zwei Personen nacheinander am Cockpit auswählen und jeweils hier Profil einlesen und vormerken. "
+            "Profile dürfen während des Tests nicht geändert werden. Vormerkung nur im RAM (15 Minuten). Kurze RS232-Unterbrechungen beim Wechsel werden abgefangen.</p>"
             "<p id='personTestProfiles'>Keine Profile vorgemerkt.</p>"
-            "<button type='button' class='secondary' id='personTestCapture' disabled>Aktuelles Profil vormerken</button>"
+            "<button type='button' class='secondary' id='personTestCapture' disabled>Aktuelles Profil einlesen und vormerken</button>"
             "<label>Wechsel zu<select id='personTestTarget' disabled></select></label>"
             "<label><input id='personTestConfirm' type='checkbox'> Experimentellen Wechsel bewusst ausführen (Set_Person enthält Profildaten)</label>"
             "<button type='button' id='personTestSwitch' disabled>Person wechseln und prüfen</button>"
@@ -576,6 +576,7 @@ function renderPersonTest(d){
  const select=el('personTestTarget'), selected=select.value;
  const targets=slots.filter(slot=>slot!==d.person);
  select.replaceChildren();
+ if(!targets.length){const option=document.createElement('option');option.textContent='Noch kein anderes Profil vorgemerkt';select.append(option);}
  for(const slot of targets){
   const option=document.createElement('option'); option.value=String(slot); option.textContent='Person '+slot; select.append(option);
  }

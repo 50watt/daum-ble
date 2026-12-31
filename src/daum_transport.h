@@ -41,7 +41,27 @@ void failed(const char* reason) {
         trainingProfile=unread;
         trainingProfileCandidate={}; trainingProfileAwaitRun=false;
     }
-    if (linkFailure || personTestBusy()) cancelPersonTest("Test nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
+    if (linkFailure) {
+        if (personTestPhase==PersonTestPhase::Preflight || personTestPhase==PersonTestPhase::Write ||
+            personTestPhase==PersonTestPhase::Ack) {
+            cancelPersonTest("Test nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
+        } else {
+            if (personTestPhase==PersonTestPhase::CaptureRead || personTestPhase==PersonTestPhase::CaptureVerify)
+                cancelPersonTest("Profilabfrage unterbrochen. Nach Wiederverbindung erneut vormerken.",false);
+            if (personTestPhase==PersonTestPhase::Readback || personTestPhase==PersonTestPhase::ReadbackVerify) {
+                personTestPhase=PersonTestPhase::Verify; // Only repeat reads, never 0x24.
+                personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
+            }
+            if (personTestLink.identified) {
+                personTestLink.lost(millis());
+                // Before using retained snapshots, re-read the actual identity,
+                // even if the transport recovers without a full stopSession.
+                identityAttempted=false; identityValid=false; identifyFailures=0;
+                personTestMessage="RS232 unterbrochen. Vormerkungen warten auf dasselbe Cockpit.";
+            }
+        }
+    } else if (personTestBusy() && !(pending==Request::Identify && personTestLink.waiting))
+        cancelPersonTest("Test nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
     if (linkFailure) { clearTrainingProfile(); lastPulseAck=-1; }
     if (profileTx.busy()) {
         if (pending==Request::Setting) profileReferences={};
@@ -121,7 +141,7 @@ void failed(const char* reason) {
     // Retry the link only for failed address/run polls. A rejected FTMS
     // command must not stop the independent live-data stream.
     if (linkFailure && ++failures >= 3) {
-        stopSession();
+        stopSession(true);
         retrySince = millis();
         Serial.println("Polling paused after 3 errors; retry in 5 s.");
     }
@@ -153,6 +173,9 @@ void finishFrame() {
     } else if (pending==Request::Identify) {
         if (!daum::identityReply(rx,rxLength,address)) { failed("invalid cockpit identity"); return; }
         identityAttempted=true; identityValid=true; cockpitType=rx[10];
+        memcpy(currentCockpitIdentity,rx,sizeof(currentCockpitIdentity));
+        if (personTestLink.identified && !personTestLink.matches(currentCockpitIdentity))
+            cancelPersonTest("Anderes Cockpit erkannt. Vormerkungen verworfen.",true);
         Serial.printf("Cockpit type 0x%02X: %s\n",cockpitType,webCockpitName());
     } else if (pending==Request::TrainingProfile) {
         if (!freshRunData() || !daum::stationary(latest) || latest.person!=trainingProfileReadSlot ||
@@ -190,7 +213,7 @@ void finishFrame() {
             if (!daum::personAck(sent,size,rx,rxLength)) {
                 failed("person test acknowledgement differs"); return;
             }
-            personTestPhase=PersonTestPhase::Verify;
+            personTestPhase=PersonTestPhase::Verify; personTestAt=millis();
             personTestMessage="Quittiert. Prüfe aktive Person und zurückgelesenes Profil.";
             memset(settingFrames,0,sizeof(settingFrames));
         } else if (profileTx.busy()) {
@@ -378,9 +401,20 @@ void finishFrame() {
             profileTraceEvent("RX Laufdaten",rx,rxLength);
             if (!profileTx.onRun(data)) cancelProfile("Person, Programm oder Bewegung geändert, Cockpit prüfen");
         }
+        if (personTestLink.waiting) {
+            if (!identityValid || !personTestLink.resume(millis(),currentCockpitIdentity))
+                cancelPersonTest("Wiederverbindung nicht eindeutig oder zu spät. Profile neu vormerken.",true);
+            else personTestMessage=personTestPhase==PersonTestPhase::Verify ?
+                "Cockpit wieder verbunden. Prüfe Wechsel ohne erneuten Schreibbefehl." :
+                "Cockpit wieder verbunden. Vormerkungen erhalten.";
+        }
         if (personTestBusy()) {
             if (!personTestSafe()) {
                 cancelPersonTest("Zustand geändert. Test abgebrochen, Cockpit prüfen.",true);
+            } else if (personTestPhase==PersonTestPhase::CaptureVerify) {
+                finishPersonTestCapture();
+            } else if (personTestPhase==PersonTestPhase::CaptureRead && data.person!=personTestFrom) {
+                cancelPersonTest("Person während der Abfrage geändert. Erneut vormerken.",false);
             } else if (personTestPhase==PersonTestPhase::Preflight) {
                 if (data.person==personTestFrom && data.program==personTestProgram)
                     personTestPhase=PersonTestPhase::Write;
