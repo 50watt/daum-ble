@@ -54,4 +54,7 @@ run("mergeHistory({boot:'b',generation:2,start:101,next:2101,points:Array.from({
 assert.equal(run('samples.length'),1800);
 assert.equal(run('samples.at(-1).at-samples[0].at'),3598*1000);
 for(const page of ['web_training.h','web_fitness.h']) assert.ok(fs.readFileSync('src/'+page,'utf8').includes('chartScriptUrl()'));
+assert.match(chart,/action:'history-clear',confirm:'yes',person:chartPerson,generation/);
+assert.match(chart,/epoch!==clearEpoch/);
+for(const page of ['web_training.h','web_fitness.h']) assert.match(fs.readFileSync('src/'+page,'utf8'),/id="chartClear"/);
 console.log('Training chart tests passed');

@@ -42,7 +42,8 @@ struct ProfileTransaction {
     ProfilePhase phase=ProfilePhase::Idle;
     uint8_t slot=0, program=0;
     Profile expected{}, desired{}, observed{};
-    bool freshLimits=false;
+    bool freshLimits=false, wattOnly=false;
+    int preservedPulse=-1;
     uint8_t powerUnits=0, pulseLimit=0;
     bool busy() const { return phase!=ProfilePhase::Idle; }
     void clear() { *this={}; }
@@ -62,7 +63,18 @@ struct ProfileTransaction {
         powerUnits=uint8_t(watts/powerStepW); pulseLimit=uint8_t(pulse);
         observed={}; phase=ProfilePhase::BeforeRun; return true;
     }
-    bool checkRun(const DaumRunData& r) const { return r.person==slot && r.program==program && stationary(r); }
+    // Explicit Watt-only command can run during pedalling, preserving the
+    // last acknowledged temporary pulse limit or the fresh profile field.
+    bool beginWattLimit(uint8_t id,uint8_t prog,unsigned watts,int currentPulse) {
+        if (currentPulse<-1 || currentPulse>int(maxPulseBpm) ||
+            (currentPulse>0 && currentPulse<int(minPulseLimit))) return false;
+        if (!beginLimits(id,prog,watts,0)) return false;
+        wattOnly=true; preservedPulse=currentPulse; return true;
+    }
+    bool checkRun(const DaumRunData& r) const {
+        return r.person==slot && r.program==program &&
+            (stationary(r) || (wattOnly && r.pedalling && r.rpm>0 && r.controlMeasurementsValid()));
+    }
     bool onRun(const DaumRunData& r) {
         if (!checkRun(r)) return false;
         switch (phase) {
@@ -79,7 +91,9 @@ struct ProfileTransaction {
             case ProfilePhase::Before1:
                 if (!profileBlock(observed,1,rx,n,address)) return false;
                 if (freshLimits) {
-                    desired=observed; desired.values[7]=powerUnits; desired.values[8]=pulseLimit;
+                    desired=observed; desired.values[7]=powerUnits;
+                    if (!wattOnly) desired.values[8]=pulseLimit;
+                    else if (preservedPulse>=0) desired.values[8]=uint8_t(preservedPulse);
                     if (!validProfile(desired)) return false;
                 } else if (!profileSame(expected,observed)) return false;
                 phase=ProfilePhase::WriteRun; return true;
@@ -87,7 +101,7 @@ struct ProfileTransaction {
         }
     }
     bool onAck(const uint8_t* request,size_t requestSize,const uint8_t* rx,size_t n) {
-        if (phase!=ProfilePhase::Write || !personAck(request,requestSize,rx,n)) return false;
+        if (phase!=ProfilePhase::Write || !personAck(request,requestSize,rx,n,wattOnly)) return false;
         clear(); return true;
     }
 };

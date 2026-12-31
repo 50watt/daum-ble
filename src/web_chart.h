@@ -103,13 +103,29 @@ function drawChart(now=samples.length?samples[samples.length-1].at:0){
 }
 window.setTrainingReferences=next=>{if(JSON.stringify(next)===JSON.stringify(references))return;references=next;drawChart();};
 
-const details=el('chartDetails');
+const details=el('chartDetails'),clearButton=el('chartClear');
+let chartPerson=null,clearing=false,clearEpoch=0;
+window.setChartPerson=person=>{chartPerson=person;if(clearButton)clearButton.disabled=clearing||person===null||generation<0;};
+if(clearButton)clearButton.addEventListener('click',async()=>{
+ if(clearing||chartPerson===null||generation<0||!confirm('Trainingsverlauf im Dongle löschen? Das Cockpit- und Watch-Training laufen weiter.'))return;
+ clearing=true;++clearEpoch;clearButton.disabled=true;
+ try{
+  const params=new URLSearchParams({token:clearButton.dataset.token,action:'history-clear',confirm:'yes',person:chartPerson,generation});
+  const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok)throw Error(await response.text());
+  samples.length=0;generation=-1;cursor=0;drawChart();
+  el('chartClearState').textContent='Verlauf gelöscht.';
+ }catch(e){el('chartClearState').textContent=e.message||'Verlauf konnte nicht gelöscht werden.';}
+ finally{clearing=false;window.setChartPerson(chartPerson);schedule(0);}
+});
 let timer,inFlight=false;
 const visible=()=>!document.hidden && (!details || details.open);
 function schedule(delay){clearTimeout(timer); if(visible()) timer=setTimeout(refresh,delay);}
 async function refresh(){
  if(inFlight || !visible()) return;
  inFlight=true;
+ const epoch=clearEpoch;
  let delay=2000;
  try{
   const query=new URLSearchParams({boot,generation:String(generation),cursor:String(cursor)});
@@ -117,7 +133,9 @@ async function refresh(){
   if(response.status===401){location.assign('/login');return;}
   if(!response.ok) throw Error();
   const data=await response.json();
+  if(clearing||epoch!==clearEpoch)return;
   mergeHistory(data);
+  window.setChartPerson(chartPerson);
   drawChart();
   el('chartRange').textContent=data.more?'Trainingsverlauf wird geladen …':samples.length?'Bis zu 60 Minuten · im Dongle (RAM)':'Noch keine Trainingsdaten';
   if(data.more) delay=700;

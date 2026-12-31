@@ -59,6 +59,7 @@ assert.equal(el('plus').disabled,true);
 assert.equal(el('minus15').disabled,true);
 assert.doesNotMatch(header,/id="target"/);
 assert.doesNotMatch(header,/id="release"/);
+ctx.renderPower({...state,pulseAssessment:'Zu hoch'});assert.equal(el('pulseAssessment').textContent,'Zu hoch');
 ctx.renderPower({...state,program:47,available:false,confirmed:-1,adjustmentBase:100,maximum:110,adjustmentAck:105});
 assert.equal(el('fitnessStages').hidden,true);
 assert.equal(el('plus').disabled,false);assert.equal(el('plus15').disabled,true);

@@ -31,6 +31,19 @@ struct DaumRunData {
     unsigned measuredSpeed() const { return pedalling && (!valid(InvalidRpm) || rpm) ? speed : 0; }
 };
 
+// RS232 v1.4.4 p. 9. Other values (including observed 0x81) are
+// undocumented and must not be interpreted as a pulse warning or zone.
+inline const char* daumPulseStateLabel(unsigned pulse,unsigned state) {
+    if (!pulse || pulse>daum::maxPulseBpm) return "";
+    switch (state) {
+        case 1:return "Zu niedrig";
+        case 2:return "Im Bereich";
+        case 3:return "Zu hoch";
+        case 4:return "Pulswarnung";
+        case 5:return "Leistungsreduktion";
+        default:return "Nicht bewertet";
+    }
+}
 // Decode a complete Classic Run_Daten response, excluding transport framing.
 // Accept the 17-byte older example and the 19-byte 2003 specification.
 // The caller must assemble a complete response before calling this function.

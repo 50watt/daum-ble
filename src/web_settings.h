@@ -98,6 +98,7 @@ bool settingsAction(const String& action) {
             queueClock(local.tm_year+1900,local.tm_mon+1,local.tm_mday,local.tm_hour,local.tm_min,local.tm_sec);
     }
     unsigned slot;
+    const bool wattOnly=action=="training-limits" && portalWeb.arg("wattOnly")=="1";
     if (action=="training-limits") {
         if (webProfileBusy()) { profileActionError="Limitübertragung läuft bereits."; return false; }
         profileTraceStart();
@@ -110,7 +111,7 @@ bool settingsAction(const String& action) {
         const auto live=webLiveStatus();
         unsigned program=0;
         if (!live.fresh || live.run.person!=slot || !parseUnsignedArg("activeProgram",program,255) ||
-            live.run.program!=program || !canSetPersonControl())
+            live.run.program!=program || !(wattOnly ? canSetWattLimit() : canSetPersonControl()))
             return action=="training-limits" ? rejectProfile("Person, Programm oder Cockpit-Zustand geändert.") : false;
         if (action=="training-pulse") {
             unsigned pulse=0;
@@ -119,6 +120,13 @@ bool settingsAction(const String& action) {
     }
     if (action=="training-limits") {
         unsigned watts=0,pulse=0;
+        if (wattOnly) {
+            if (portalWeb.hasArg("pulse") || !parseUnsignedArg("watts",watts,daum::maxPowerW) ||
+                (watts!=0 && !daum::validPowerTarget(int(watts))) || !queueTrainingWattLimit(slot,watts))
+                return rejectProfile("Wattgrenze nicht übertragen. Cockpit-Zustand und Wert prüfen.");
+            profileActionError="";
+            return true;
+        }
         if (!parseUnsignedArg("watts",watts,daum::maxPowerW) ||
             !parseUnsignedArg("pulse",pulse,daum::maxPulseBpm) ||
             (watts!=0 && !daum::validPowerTarget(int(watts))) ||

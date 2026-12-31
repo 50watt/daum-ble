@@ -64,6 +64,11 @@ void liveStatusApi() {
     body+=F(",\"profileWriteBusy\":"); body+=webProfileBusy() ? "true" : "false";
     body+=F(",\"profileAttempt\":"); body+=String(webProfileAttempt());
     body+=F(",\"httpIdleConnectionsDropped\":"); body+=String(portalWeb.idleConnectionsDropped);
+    body+=F(",\"canSetWattLimit\":"); body+=canSetWattLimit() ? "true" : "false";
+    body+=F(",\"canReadProfile\":"); body+=live.fresh && live.run.person>=1 && live.run.person<=daum::maxPerson && !*diagnosticBlockReason() ? "true" : "false";
+    body+=F(",\"profileReading\":"); body+=webDiagnosticsBusy() ? "true" : "false";
+    body+=F(",\"profileReadComplete\":"); body+=live.fresh && webPersonDataId()==live.run.person && webPersonDataMask()==63 ? "true" : "false";
+    body+=F(",\"pulseAssessment\":"); body+=jsonString(live.fresh && live.run.valid(InvalidPulse) ? daumPulseStateLabel(live.pulse,live.run.pulseState) : "");
     body+=F(",\"canSetPersonControl\":"); body+=canSetPersonControl() ? "true" : "false";
     body+=F(",\"personControlState\":"); body+=jsonString(personControlState);
     body+=F(",\"cockpitResetState\":"); body+=jsonString(cockpitResetState);

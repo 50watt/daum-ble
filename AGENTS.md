@@ -15,5 +15,5 @@
 - Zugangsdaten lokal per USB, über den zeitlich begrenzten Setup-Hotspot oder im authentifizierten bestehenden WLAN mit CSRF-Schutz provisionieren.
 - Setup-Hotspot zeitlich begrenzen und Zugangsdaten ausschließlich lokal speichern.
 - Web-Steuerung und Passwortänderung nur am lokalen WLAN mit separater Authentifizierung und CSRF-Schutz.
-- Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Cockpit-Schreibvorgänge einzeln ausführen; laufende Einstellungen haben Vorrang vor FTMS-Leistungsbefehlen. Keine automatische Startsequenz.
+- Programmwechsel und Uhr-/Personenänderungen nur im Stillstand. Ausnahme: eine explizite Wattgrenzenänderung per Web darf beim Treten mit frischen gültigen Run-Daten erfolgen, ausschließlich als Watt-only-Transaktion mit frischem Profil, unveränderten übrigen Feldern und exakter 0x24-Antwort (Bewegungsstatus 0/1). Bis zum Hardwaretest experimentell. Cockpit-Schreibvorgänge einzeln ausführen; laufende Einstellungen haben Vorrang vor FTMS-Leistungsbefehlen. Keine automatische Startsequenz.
 

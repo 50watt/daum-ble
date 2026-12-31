@@ -39,9 +39,9 @@ inline size_t personCommand(uint8_t* out, uint8_t address, unsigned slot, const 
     for (size_t i=0;i<profileFields;++i) out[i+3]=p.values[i];
     return 15;
 }
-inline bool personAck(const uint8_t* sent, size_t n, const uint8_t* reply, size_t size) {
+inline bool personAck(const uint8_t* sent, size_t n, const uint8_t* reply, size_t size, bool allowMoving=false) {
     if (!sent || !reply || n!=15 || size!=16 || sent[0]!=0x24 || reply[0]!=0x24 ||
-        reply[1]!=sent[1] || reply[15]!=0) return false;
+        reply[1]!=sent[1] || (reply[15]!=0 && !(allowMoving && reply[15]==1))) return false;
     // Do not silently accept adjusted limits or other changed parameters.
     for (size_t i=2;i<n;++i) if (reply[i]!=sent[i]) return false;
     return true;

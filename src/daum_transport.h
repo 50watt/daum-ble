@@ -179,7 +179,7 @@ void finishFrame() {
         if (profileTx.busy()) {
             profileTraceEvent("RX Set_Person",rx,rxLength);
             const int limitW=int(profileTx.desired.values[7])*daum::powerStepW;
-            const int limitPulse=profileTx.desired.values[8];
+            const int limitPulse=profileTx.wattOnly && profileTx.preservedPulse<0 ? -1 : profileTx.desired.values[8];
             const uint8_t limitPerson=profileTx.slot, limitProgram=profileTx.program;
             if (!profileTx.onAck(sent,size,rx,rxLength)) {
                 failed("person acknowledgement differs"); return;

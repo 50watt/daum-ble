@@ -71,6 +71,8 @@ void fitnessAction() {
     body+=F(",\"actual\":"); body+=String(st.actual);
     body+=F(",\"rpm\":"); body+=String(st.rpm);
     body+=F(",\"pulse\":"); body+=String(st.pulse);
+    const auto live=webLiveStatus();
+    body+=F(",\"pulseAssessment\":"); body+=jsonString(live.fresh && live.run.valid(InvalidPulse) ? daumPulseStateLabel(live.pulse,live.run.pulseState) : "");
     body+=F(",\"adjustmentBase\":"); body+=String(st.adjustmentBase);
     body+=F(",\"confirmed\":"); body+=String(st.confirmed);
     body+=F(",\"requested\":"); body+=String(st.requested);
@@ -161,7 +163,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
     page+=F(R"HTML(</header>
 <div class="metrics"><div class="metric"><span class="muted">Ist</span><strong id="actual">—</strong><small>W</small></div>
 <div class="metric"><span class="muted">Kadenz</span><strong id="rpm">—</strong><small>U/min</small></div>
-<div class="metric pulse"><span class="muted">Puls</span><strong id="pulse">—</strong><small>bpm</small></div></div>
+<div class="metric pulse"><span class="muted">Puls</span><strong id="pulse">—</strong><small>bpm</small><div class="muted" id="pulseAssessment"></div></div></div>
 <div class="row" id="manualRow" hidden><button id="manual" disabled>Manuelles Training (0) wählen</button></div>
 <p id="programStatus" class="muted" role="status">Programm wird geladen …</p>
 
@@ -178,7 +180,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
 <label style="color:var(--pulse-line)"><input id="showPulse" type="checkbox" checked> bpm</label>
 <label style="color:var(--green)"><input id="showRpm" type="checkbox" checked> U/min</label>
 <canvas id="trainingChart" width="360" height="180" style="width:100%;height:180px;display:block" role="img" aria-label="Leistung, Puls und Trittfrequenz"></canvas>
-<p class="muted" id="chartReferences" hidden></p><p class="muted" id="chartRange">Trainingsverlauf wird geladen …</p></details>
+<p class="muted" id="chartReferences" hidden></p><p class="muted" id="chartRange">Trainingsverlauf wird geladen …</p><button type="button" class="secondary" id="chartClear" disabled>Verlauf löschen</button><p class="muted" id="chartClearState" role="status"></p></details>
 <details id="trainingSetup"><summary>Training vorbereiten · temporäre Limits</summary>
 <div class="fields">
 <label>Watt-Limit (W)<input id="limitWatts" type="number" min="0" max="800" step="5" inputmode="numeric" required></label>
@@ -206,6 +208,7 @@ input{display:block;width:100%;margin-top:4px;background:#131c28;color:white;bor
     page+="const token='"+controlToken+"';";
     page+=F(R"HTML(
 const el=id=>document.getElementById(id);
+el('chartClear').dataset.token=token;
 const stages=[0,1,2,3], fields=[el('ftp'),...stages.map(i=>el('w'+i))];
 let person=-2, dirty=false, busy=false, posting=false, queued=null, state=null, limitDirty=false;
 const limitFields=[el('limitWatts'),el('limitPulse')];
@@ -248,6 +251,8 @@ function renderPower(d){
  el('actual').textContent=valid(actual)?actual:'—';
  el('rpm').textContent=valid(rpm)?rpm:'—';
  el('pulse').textContent=valid(d?.pulse)&&d.pulse>0?d.pulse:'—';
+ el('pulseAssessment').textContent=d?.pulseAssessment||'';
+ el('pulseAssessment').style && (el('pulseAssessment').style.color=({'Zu niedrig':'var(--accent)','Im Bereich':'var(--green)','Zu hoch':'var(--pulse-line)','Pulswarnung':'var(--pulse-line)','Leistungsreduktion':'var(--pulse-line)'})[d?.pulseAssessment]||'var(--muted)');
  const onStage=valid(target)&&d?.watts?.includes(target);
  const base=valid(d?.adjustmentBase)?d.adjustmentBase:-1;
  el('powerFeedback').textContent=cardio?(
@@ -302,6 +307,7 @@ function render(d,action){
  else if(!dirty)fill(d);
  state=d;
  window.renderConnections(d.connection);
+ window.setChartPerson?.(d.person>=0?d.person:null);
  window.setTrainingReferences?.({watts:Number.isFinite(d.confirmed)&&d.confirmed>0?d.confirmed:null,wattsLabel:"Soll quittiert",wattLimit:d.wattLimitW,wattLimitLabel:d.wattLimitTemporary?"Wattgrenze (quittiert)":"Wattgrenze (Profil zuletzt gelesen)",pulse:d.program===47?d.cardioTarget:null,pulseLabel:d.cardioTargetAck?"Zielpuls zuletzt quittiert":"Cardio-Profilwert (zuletzt gelesen)"});
  renderFitnessContext(d);
  renderPower(d);
@@ -326,7 +332,7 @@ async function request(action,extra={}){
   if(![200,409].includes(res.status))throw Error();
   const data=await res.json();
   render(data,action);
- }catch(e){window.renderConnections(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
+ }catch(e){window.renderConnections(null);window.setChartPerson?.(null);window.setTrainingReferences?.(null);state=null;el('trainingSetup').hidden=false;limitFields.forEach(f=>f.disabled=true);renderFitnessContext(null);renderPower(null);disabled();el('status').textContent='Webverbindung unterbrochen. Last am Cockpit prüfen.';}
  finally{busy=false;posting=false;const next=queued;queued=null;if(state&&next&&Date.now()>=next[2]&&Date.now()-next[2]<=5000)request(next[0],next[1]);}
 }
 stages.forEach(i=>el('s'+i).onclick=()=>request('stage',{stage:i,person}));

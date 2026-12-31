@@ -6,6 +6,17 @@ void controlAction() {
         portalWeb.send(403,"text/plain","Forbidden"); return;
     }
     const String action=portalWeb.arg("action");
+    if (action=="history-clear") {
+        const auto live=webLiveStatus();
+        unsigned person=0;
+        const bool ok=portalWeb.arg("confirm")=="yes" && live.fresh &&
+            parseUnsignedArg("person",person,daum::maxPerson) && live.run.person==person &&
+            portalWeb.arg("generation")==String(trainingHistory.generation());
+        if (ok) trainingHistory.startNew(live.run.person,live.run.elapsedSeconds);
+        portalWeb.send(ok ? 200 : 409,"text/plain; charset=utf-8",ok ?
+            "Verlauf gelöscht." : "Trainingsverlauf inzwischen geändert oder Cockpit nicht erreichbar.");
+        return;
+    }
     if (action=="training-power") {
         unsigned person=0,program=0,base=0;
         const String delta=portalWeb.arg("delta");

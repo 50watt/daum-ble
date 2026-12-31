@@ -88,6 +88,34 @@ int main() {
     std::memcpy(ack,sent,15);
     assert(tx.onAck(sent,15,ack,16) && !tx.busy());
 
+    // A Watt-only transaction explicitly allows moving, keeps the known
+    // temporary pulse limit and rejects wrong person/program or invalid RPM.
+    data.program=9; data.person=1; data.pedalling=true; data.rpm=75;
+    assert(tx.beginWattLimit(1,9,180,145));
+    assert(tx.onRun(data)); blocks(old);
+    assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    for(unsigned i=0;i<daum::profileFields;++i)
+        assert(tx.desired.values[i]==(i==7?36:i==8?145:old.values[i]));
+    data.rpm=0; assert(!tx.checkRun(data)); data.rpm=75;
+    data.program=10; assert(!tx.checkRun(data)); data.program=9;
+    data.person=2; assert(!tx.checkRun(data)); data.person=1;
+    assert(tx.onRun(data));
+    assert(daum::personCommand(sent,0,1,tx.desired)==15);
+    std::memcpy(ack,sent,15);
+    ack[15]=2; assert(!tx.onAck(sent,15,ack,16));
+    ack[15]=1; assert(!daum::personAck(sent,15,ack,16));
+    ack[11]=144; assert(!tx.onAck(sent,15,ack,16)); ack[11]=sent[11];
+    assert(tx.onAck(sent,15,ack,16) && !tx.busy());
+    assert(tx.beginWattLimit(1,9,160,-1) && tx.onRun(data));
+    blocks(old); assert(tx.onBlock(b0,19,0) && tx.onBlock(b1,19,0));
+    assert(tx.desired.values[8]==old.values[8]); tx.clear();
+    assert(!tx.beginWattLimit(1,9,161,145));
+    assert(!tx.beginWattLimit(1,9,160,79));
+    assert(std::strcmp(daumPulseStateLabel(130,1),"Zu niedrig")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,2),"Im Bereich")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,3),"Zu hoch")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,0x81),"Nicht bewertet")==0);
+    assert(!*daumPulseStateLabel(0,3));
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,true)==TrainingAction::LocalStart);

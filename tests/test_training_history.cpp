@@ -32,4 +32,10 @@ int main() {
     assert(h.size()==2); // completed graph retained while idle
     h.capture(9002,true,2,1,true,100,120,80);
     assert(h.size()==1); // long pause rolls out of the visible window
+
+    const auto beforeClear=h.generation();
+    h.startNew(2,1);
+    assert(h.generation()!=beforeClear && h.size()==0);
+    h.capture(9003,true,2,2,true,110,121,81);
+    assert(h.size()==1 && h.at(h.first()).seconds==0 && h.at(h.first()).watts==110);
 }

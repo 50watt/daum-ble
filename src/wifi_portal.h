@@ -161,6 +161,8 @@ int webDisplayCardioTarget();
 
 bool queueClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse);
+bool queueTrainingWattLimit(unsigned slot,unsigned watts);
+bool canSetWattLimit();
 bool queueGear(unsigned gear);
 bool canSetPersonControl();
 bool queuePersonPulse(unsigned slot,unsigned pulse);

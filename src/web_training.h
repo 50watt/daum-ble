@@ -14,6 +14,7 @@ void controlPage() {
     page.reserve(24000);
     const String tokenField="<input type='hidden' name='token' value='"+controlToken+"'>";
     page+=F(R"HTML(<div class="trainingHead"><div><div class="hint">Aktive Person</div><div class="personName" id="livePerson">—</div><div class="hint" id="personSlot"></div></div><span class="badge" id="trainingState">Status unbekannt</span></div>
+<div class="row"><button type="button" class="secondary" id="readCockpit" disabled>Cockpit-Daten aktualisieren</button><span class="hint" id="readCockpitState" role="status"></span></div>
 <section class="card programCard">
 <div class="programHead"><div><div class="hint">Aktuelles Programm <span id="currentMark"></span></div><h2 id="currentProgram">—</h2><p class="hint" id="currentDescription"></p></div></div>
 <div class="programOptions" id="programOptions">
@@ -44,7 +45,7 @@ void controlPage() {
 <label>Pulsgrenze (bpm)<input name="pulse" id="pulseLimitValue" type="number" min="0" max="199" inputmode="numeric" placeholder="—" required disabled><span class="hint" id="pulseLimitLabel">Profil wird gelesen</span></label>
 </div>
 <button name="action" value="training-limits" id="trainingLimitsSet" disabled>Temporäre Limits übertragen</button>
-<p class="hint" id="trainingLimitsState" role="status">0 = kein Limit · nur im Stillstand</p>
+<p class="hint" id="trainingLimitsState" role="status">0 = kein Limit · nur temporär</p>
 </form>
 <p class="hint" id="programOptionHint">Programm wird gelesen …</p><p class="hint" id="manualFitnessLink" hidden><a href="/fitness">Leistung in Fitness+ einstellen</a></p>
 <p class="hint" id="controlSource"></p>
@@ -81,7 +82,7 @@ void controlPage() {
 <div class="metrics trainingMetrics" aria-live="off" id="trainingMetrics">
 <div class="card metric" id="metricWatts"><div class="label">Leistung</div><div class="value"><span id="liveWatts">—</span> <small>W</small></div></div>
 <div class="card metric" id="metricRpm"><div class="label">Kadenz</div><div class="value"><span id="liveRpm">—</span> <small>U/min</small></div></div>
-<div class="card metric" id="metricPulse"><div class="label">Puls</div><div class="value"><span id="livePulse">—</span> <small>bpm</small></div></div>
+<div class="card metric" id="metricPulse"><div class="label">Puls</div><div class="value"><span id="livePulse">—</span> <small>bpm</small></div><div class="hint" id="pulseAssessment"></div></div>
 </div>
 <div class="trainingSecondary" id="trainingSecondary">
 <div class="card metric"><div class="label">Trainingszeit</div><div class="value" id="liveTime">—</div></div>
@@ -98,7 +99,7 @@ void controlPage() {
 </div>
 <canvas id="trainingChart" width="640" height="240" style="width:100%;height:240px;display:block" role="img" aria-label="Trainingsverlauf mit Leistung links, Puls und Trittfrequenz rechts"></canvas>
 <p class="hint" id="chartReferences" hidden></p>
-<p class="hint" id="chartRange">Trainingsverlauf wird geladen …</p>
+<p class="hint" id="chartRange">Trainingsverlauf wird geladen …</p><button type="button" class="secondary" id="chartClear" disabled>Verlauf löschen</button><p class="hint" id="chartClearState" role="status"></p>
 </section>
 <details class="card trainingMore"><summary>Weitere Messwerte</summary><div class="trainingSecondary">
 <div class="metric"><div class="label">Arbeit</div><div class="value" id="liveEnergy">—</div></div>
@@ -117,9 +118,10 @@ static const char trainingScript[] PROGMEM=R"JS(
 const el=id=>document.getElementById(id);
 const select=el('programSelect'),group=el('programGroup'),pf=el('trainingPulseForm'),lf=el('trainingLimitsForm');
 const field=(form,name)=>form.elements.namedItem(name);
+el('chartClear').dataset.token=field(pf,'token').value;
 const groups=Array.from(select.children).map(n=>n.cloneNode(true));
 const catalogue=new Map(groups.flatMap(g=>Array.from(g.children).map(o=>[Number(o.value),o])));
-let trainingContext=null, latestStatus=null, selecting=false, pulseDirty=false, limitDirty=false, limitPosting=false, limitAttempt=null, limitError='';
+let trainingContext=null, latestStatus=null, selecting=false, pulseDirty=false, limitDirty=false, limitPulseDirty=false, limitPosting=false, limitAttempt=null, limitError='';
 const limitW=field(lf,'watts'),limitP=field(lf,'pulse'),pulseInput=field(pf,'pulse');
 // Facts from TRS 8008 manual pp. 32–47. Short independent summaries.
 // [facts, target audience, character, printed manual page]
@@ -323,10 +325,10 @@ group.addEventListener('change',()=>{selecting=true;filterPrograms(group.value,l
 select.addEventListener('change',()=>{selecting=true;describeProgram();});
 function valueWithUnit(n,unit){return Number.isFinite(n)?n+' '+unit:'—';}
 function limitValue(n,unit){return n===0?'Kein Limit':valueWithUnit(n,unit);}
-function validLimitFields(){
+function validLimitFields(wattOnly=false){
  const w=Number(limitW.value),p=Number(limitP.value);
- return limitW.value!==''&&limitP.value!==''&&Number.isInteger(w)&&Number.isInteger(p)&&
-  (w===0||(w>=25&&w<=800&&w%5===0))&&(p===0||(p>=80&&p<=199));
+ return limitW.value!==''&&Number.isInteger(w)&&(w===0||(w>=25&&w<=800&&w%5===0))&&
+  (wattOnly||(limitP.value!==''&&Number.isInteger(p)&&(p===0||(p>=80&&p<=199))));
 }
 function renderLimits(data,run,t={}){
  const w=data?.ftmsLimits?.temporaryLimitW,p=t.temporaryPulseLimit;
@@ -337,7 +339,7 @@ function renderLimits(data,run,t={}){
  }
  if(limitAttempt!==null&&data?.profileAttempt===limitAttempt&&!data?.profileWriteBusy&&!limitPosting){
   limitError=data.profileWriteState||'Cockpit prüfen.';
-  if(knownW&&knownP&&limitError.startsWith('Trainingslimits quittiert'))limitDirty=false;
+  if(knownW&&limitError.startsWith('Trainingslimits quittiert')){limitDirty=false;limitPulseDirty=false;}
   limitAttempt=null;
  }
  if(!limitDirty&&!limitPosting&&limitAttempt===null){
@@ -346,17 +348,22 @@ function renderLimits(data,run,t={}){
  }
  el('wattLimitLabel').textContent=knownW?'Zuletzt quittiert: '+limitValue(w,'W'):'Profil zuletzt gelesen: '+limitValue(t.profileLimitW,'W');
  el('pulseLimitLabel').textContent=knownP?'Zuletzt quittiert: '+limitValue(p,'bpm'):'Profil zuletzt gelesen: '+limitValue(t.profileLimitBpm,'bpm');
- const allowed=!!run&&run.person>=1&&!!data?.canSetPersonControl&&!data?.profileWriteBusy&&!limitPosting&&limitAttempt===null;
- limitW.disabled=limitP.disabled=!allowed;
- el('trainingLimitsSet').disabled=!allowed||!validLimitFields();
- el('trainingLimitsState').textContent=limitPosting||waiting||limitAttempt!==null?'Limits werden übertragen …':limitError||(!run?'Keine aktuellen Cockpit-Daten.':!allowed?'Nur im Stillstand bei freiem Cockpit-Schreibpfad.':'0 = kein Limit · nur temporär, Wirkung am Cockpit prüfen.');
+ const idle=!!run&&run.person>=1&&!data?.profileWriteBusy&&!limitPosting&&limitAttempt===null;
+ const both=idle&&!!data?.canSetPersonControl;
+ const watt=idle&&(data?.canSetWattLimit??both);
+ limitW.disabled=!watt;limitP.disabled=!both;
+ el('trainingLimitsSet').disabled=!watt||!validLimitFields(!both||!limitPulseDirty);
+ el('trainingLimitsSet').textContent=both?'Temporäre Limits übertragen':'Wattgrenze übertragen';
+ el('trainingLimitsState').textContent=limitPosting||waiting||limitAttempt!==null?'Limits werden übertragen …':limitError||(!run?'Keine aktuellen Cockpit-Daten.':!watt?'Cockpit-Schreibpfad momentan nicht verfügbar.':!both?'Wattgrenze änderbar · Pulsgrenze nur im Stillstand.':'0 = kein Limit · nur temporär, Wirkung am Cockpit prüfen.');
 }
-for(const input of [limitW,limitP])input.addEventListener('input',()=>{limitDirty=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);});
+for(const input of [limitW,limitP])input.addEventListener('input',()=>{limitDirty=true;if(input===limitP)limitPulseDirty=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);});
 lf.addEventListener('submit',async e=>{
  e.preventDefault();
- if(el('trainingLimitsSet').disabled||!validLimitFields())return;
+ const wattOnly=limitP.disabled||!limitPulseDirty;
+ if(el('trainingLimitsSet').disabled||!validLimitFields(wattOnly))return;
  const context=trainingContext;
  const params=new URLSearchParams(new FormData(lf));params.set('action','training-limits');
+ if(wattOnly){params.set('wattOnly','1');params.delete('pulse');}
  limitPosting=true;limitError='';renderLimits(latestStatus,latestStatus?.run,latestStatus?.training);
  try{
   const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
@@ -432,7 +439,7 @@ function renderProgram(data){
  if(context!==trainingContext){
   trainingContext=context;selecting=false;group.value='all';filterPrograms('all',n);
   pf.reset();field(pf,'slot').value=run?.person??'';field(pf,'activeProgram').value=n??'';
-  limitDirty=false;limitAttempt=null;limitError='';lf.reset();field(lf,'slot').value=run?.person??'';field(lf,'activeProgram').value=n??'';
+  limitDirty=false;limitPulseDirty=false;limitAttempt=null;limitError='';lf.reset();field(lf,'slot').value=run?.person??'';field(lf,'activeProgram').value=n??'';
   pulseDirty=false;powerError='';
  }
  if(!selecting&&run&&catalogue.has(n))select.value=String(n);
@@ -453,7 +460,7 @@ function renderProgram(data){
  renderLimits(data,run,t);
  renderPowerControl(run,t);
  el('programOptionHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':
-  cardio?'Zielpuls und temporäre Grenzen im Stillstand einstellbar. Die Last lässt sich während des Tretens anpassen.':
+  cardio?'Zielpuls und Pulsgrenze im Stillstand. Leistung und Wattgrenze auch beim Treten.':
   manual?'Leistung über Webinterface, Cockpit oder kompatible App einstellen.':
   rpm?'Drehzahl am Cockpit einstellen. Profilwert nur lesbar.':'Weitere Programmeinstellungen am Cockpit bedienen.';
  const focus=run?o?.dataset.focus:'';
@@ -472,11 +479,33 @@ function renderProgram(data){
  }
  window.setTrainingReferences?.(run?{watts:manual?t.confirmedW:null,wattsLabel:'Soll quittiert',wattLimit:t.wattLimitW,wattLimitLabel:t.wattLimitTemporary?'Wattgrenze (quittiert)':'Wattgrenze (Profil zuletzt gelesen)',pulse:cardio?(pulseAck?t.lastPulseAck:t.profileCardioBpm):null,pulseLabel:pulseAck?'Zielpuls zuletzt quittiert':'Cardio-Profilwert (zuletzt gelesen)'}:null);
 }
+let readPending=false,readSubmitting=false,readContext=null;
+el('readCockpit').addEventListener('click',async()=>{
+ if(el('readCockpit').disabled||readPending)return;
+ readPending=true;readSubmitting=true;readContext=trainingContext;
+ el('readCockpit').disabled=true;el('readCockpitState').textContent='Cockpit-Daten werden gelesen …';
+ try{
+  const params=new URLSearchParams({token:field(pf,'token').value,action:'person-read'});
+  const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(!response.ok)throw Error(await response.text());
+ }catch(e){readPending=false;el('readCockpitState').textContent=e.message||'Abfrage fehlgeschlagen.';}
+ finally{readSubmitting=false;refreshLive();}
+});
 function renderLive(data){
  const run=data?.fresh?data.run:null;
  window.renderConnections(data);
  renderProgram(data);
  const t=data?.training;
+ window.setChartPerson?.(run?.person??null);
+ el('readCockpit').disabled=!data?.canReadProfile||readPending;
+ if(readPending&&!readSubmitting&&(readContext!==trainingContext||!run||!data?.profileReading)){
+  readPending=false;
+  el('readCockpitState').textContent=readContext===trainingContext&&data?.profileReadComplete?'Cockpit-Daten aktualisiert.':'Abfrage nicht abgeschlossen.';
+  el('readCockpit').disabled=!data?.canReadProfile;
+ }
+ el('pulseAssessment').textContent=run?data.pulseAssessment||'':'';
+ el('pulseAssessment').style.color=({'Zu niedrig':'var(--accent)','Im Bereich':'var(--green)','Zu hoch':'var(--pulse-line)','Pulswarnung':'var(--pulse-line)','Leistungsreduktion':'var(--pulse-line)'})[data?.pulseAssessment]||'var(--muted)';
  el('livePerson').textContent=run?(run.person===0?'Gast':(data.personLabel||'Person '+run.person)):'—';
  el('personSlot').textContent=run&&run.person>0?'Person '+run.person:'';
  el('trainingState').textContent=!run?'Status unbekannt':t?.stationary===true?'Stillstand':(data.invalidFields&2)?'Bewegungsstatus unklar':'Nicht im Stillstand';

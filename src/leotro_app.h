@@ -322,6 +322,13 @@ bool canWriteSettings() {
         queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
         pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
 }
+bool canSetWattLimit() {
+    return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && !fitnessStartBusy() &&
+        writeCapable() && freshRunData() && !recovering && latest.person>=1 && latest.person<=daum::maxPerson &&
+        (daum::stationary(latest) || (latest.pedalling && latest.rpm>0 && latest.controlMeasurementsValid())) &&
+        fitnessQueued<0 && !diagnosticBusy && queuedProgram<0 && requestedProgram<0 && !settingBusy() &&
+        pending!=Request::Control && pending!=Request::Program && pending!=Request::Setting;
+}
 bool canSetPersonControl() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending && canWriteSettings() &&
            latest.person>=1 && latest.person<=daum::maxPerson;
@@ -424,6 +431,14 @@ const char* profileWriteBlockReason() {
     if (!daum::stationary(latest)) return "Bitte aufhören zu treten.";
     if (!canWriteSettings()) return "Eine andere Cockpit-Abfrage oder Einstellung läuft.";
     return "";
+}
+bool queueTrainingWattLimit(unsigned slot,unsigned watts) {
+    if (!canSetWattLimit() || slot!=latest.person ||
+        !profileTx.beginWattLimit(slot,latest.program,watts,webTemporaryLimitPulse())) return false;
+    settingCount=1; settingIndex=0;
+    profileTraceEvent("Warteschlange: Wattgrenze mit frischem Profil");
+    profileWriteState=settingState="Cockpit-Daten werden vor der Limitübertragung geprüft";
+    return true;
 }
 bool queueTrainingLimits(unsigned slot,unsigned watts,unsigned pulse) {
     if (*profileWriteBlockReason() || slot!=latest.person ||
