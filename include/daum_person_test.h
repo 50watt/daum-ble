@@ -31,7 +31,10 @@ struct PersonTestLink {
 // Use non-personal, valid transition values with restrictive load limits.
 // The target's own stored values are read immediately and reapplied once.
 inline Profile personSwitchPlaceholder() {
-    return Profile{{40,2,175,90,40,0,3,uint8_t(minPowerW/powerStepW),uint8_t(minPulseLimit),0,0,0}};
+    const uint8_t bytes[profileFields]={40,2,175,90,40,0,3,uint8_t(minPowerW/powerStepW),uint8_t(minPulseLimit),0,0,0};
+    Profile profile{};
+    std::memcpy(profile.values,bytes,sizeof(bytes));
+    return profile;
 }
 enum class PersonSwitchReadback : uint8_t { Apply, Done, Invalid, Placeholder, Mismatch };
 struct PersonSwitchPayload {
