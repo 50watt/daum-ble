@@ -37,7 +37,7 @@ bool updateAllowed() {
         return false;
     }
     // Do not block RS232 polling while a BLE client may be training.
-    const auto block=daum::updateBlock(webUpdateGate());
+    const auto block=daum::firmwareUpdateBlock(webUpdateGate());
     if (block!=daum::UpdateBlock::None) {
         portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(block));
         return false;
@@ -48,7 +48,7 @@ void webUpdatePrepare() {
     if (!controlAuthorized()) return;
     if (!webUploadAuthorized()) { portalWeb.send(403,"text/plain","Forbidden"); return; }
     if (!prepareWebUpdate()) {
-        portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(daum::updateBlock(webUpdateGate())));
+        portalWeb.send(409,"text/plain; charset=utf-8",webUpdateBlockMessage(daum::firmwareUpdateBlock(webUpdateGate())));
         return;
     }
     portalWeb.send(200,"text/plain; charset=utf-8","Steuerung freigegeben. Bluetooth pausiert bis zur Installation (maximal 30 Sekunden ohne Installation).");

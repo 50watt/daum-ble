@@ -156,7 +156,7 @@ In Konfiguration → Wartung → Firmware-Update gibt es drei Wege:
 - **Manuelles Update (Datei):** die passende [LEOTRO-Firmware](https://50watt.github.io/daum-ble/firmware/firmware.bin) herunterladen und als Datei hochladen.
 - **Ältere Firmware installieren:** ab 0.6.41 freigegebene ältere Versionen anzeigen lassen und bei Bedarf installieren. Zuvor Zugangsdaten und wichtige Einstellungen notieren.
 
-Vor der Installation Training beenden und aufhören zu treten. Bluetooth wird erst bei ausdrücklicher Installation vorübergehend getrennt. Das Webinterface zeigt Fortschritt an und prüft nach dem Neustart Version und Erreichbarkeit. Eine erneute Anmeldung kann notwendig sein. Ein Training auf Apple Watch oder in einer externen App wird nicht automatisch beendet.
+Die Installation ist auch beim Treten möglich. Bluetooth und externe Leistungssteuerung werden erst bei ausdrücklicher Installation vorübergehend getrennt. Der Dongle sendet keinen Stopp- oder Wattbefehl an das Cockpit. Sein RAM-Trainingsverlauf und quittierte temporäre Anzeigen gehen beim Neustart verloren; die App muss sich erneut verbinden. Das Webinterface zeigt Fortschritt an und prüft nach dem Neustart Version und Erreichbarkeit. Eine erneute Anmeldung kann notwendig sein. Ein Training auf Apple Watch oder in einer externen App wird nicht automatisch beendet.
 
 Falls der Dongle nicht mehr erreichbar ist, bleibt der [USB-Web-Flasher](https://50watt.github.io/daum-ble/) die Wiederherstellungsoption. Einstellungen nicht löschen, sofern kein Werksreset gewünscht ist. Nach einem Versionswechsel WLAN, Bluetooth und Training prüfen. [Releases und Prüfsummen](https://github.com/50watt/daum-ble/releases) · [Technische Details zum Update](technik.md#firmware-update-und-rollback).
 

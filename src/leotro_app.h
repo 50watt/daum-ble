@@ -721,8 +721,8 @@ bool retryWebSerial() {
     return true;
 }
 
-// Explicit, temporary update preparation. Keep polling the cockpit so
-// movement is detected. No native start, stop or Watt command is sent.
+// Explicit, temporary update preparation. Keep polling the cockpit to check
+// link freshness. No native start, stop or Watt command is sent.
 bool updatePrepActive=false, updatePrepHadFresh=false;
 uint32_t updatePrepStarted=0, updatePrepDisconnectAt=0;
 bool webUpdatePrepared() { return updatePrepActive; }
@@ -750,7 +750,7 @@ void serviceWebUpdatePreparation() {
     if (!updatePrepActive || otaUpdating) return;
     const auto gate=webUpdateGate();
     if (daum::updatePrepExpired(millis(),updatePrepStarted) ||
-        (gate.fresh && gate.pedalling) || (updatePrepHadFresh && !gate.fresh)) {
+        (updatePrepHadFresh && !gate.fresh)) {
         cancelWebUpdatePreparation();
         return;
     }

@@ -9,7 +9,15 @@ int main() {
     s.owner=false;
     assert(updateBlock(s)==UpdateBlock::Peers && canPrepareUpdate(s));
     s.pedalling=true;
-    assert(updateBlock(s)==UpdateBlock::Moving && !canPrepareUpdate(s));
+    assert(updateBlock(s)==UpdateBlock::Moving); // WLAN remains restricted
+    assert(firmwareUpdateBlock(s)==UpdateBlock::Peers && canPrepareUpdate(s));
+    s.owner=true;
+    assert(firmwareUpdateBlock(s)==UpdateBlock::Owner && canPrepareUpdate(s));
+    s.owner=false; s.peers=0;
+    assert(firmwareUpdateBlock(s)==UpdateBlock::None && canPrepareUpdate(s));
+    s.busy=true;
+    assert(firmwareUpdateBlock(s)==UpdateBlock::Busy && !canPrepareUpdate(s));
+    s.busy=false; s.peers=2;
     s.pedalling=false; s.fresh=false;
     assert(updateBlock(s)==UpdateBlock::Unknown && !canPrepareUpdate(s));
     s.peers=0; s.owner=true;

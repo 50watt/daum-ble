@@ -84,7 +84,7 @@ Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber *
 
 ## Konfiguration und Updates
 
-Im Webinterface unter **Konfiguration → Firmware-Update** nach neuen Versionen suchen, eine Firmware-Datei hochladen oder eine freigegebene ältere Version installieren. Die Suche unterbricht das Training nicht. Vor der Installation Training beenden; Bluetooth wird vorübergehend automatisch getrennt. Bei Problemen bleibt der USB-Web-Flasher der Rückweg.
+Im Webinterface unter **Konfiguration → Firmware-Update** nach neuen Versionen suchen, eine Firmware-Datei hochladen oder eine freigegebene ältere Version installieren. Die Suche unterbricht das Training nicht. Die Installation ist auch beim Treten möglich. Bluetooth und externe Leistungssteuerung werden vorübergehend getrennt; der RAM-Trainingsverlauf geht beim Neustart verloren. Bei Problemen bleibt der USB-Web-Flasher der Rückweg.
 
 [Bedienung, WLAN ändern, Updates und Fehlerbehebung](docs/bedienung.md) · [Firmware-Releases](https://github.com/50watt/daum-ble/releases)
 

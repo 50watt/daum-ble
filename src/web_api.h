@@ -133,7 +133,7 @@ void liveStatusApi() {
     body+=F("\",\"canSelectProgram\":");
     body+=webWritesSupported() && control.fresh && !control.pedalling && !control.busy ? "true" : "false";
     const auto gate=webUpdateGate();
-    const auto blocked=daum::updateBlock(gate);
+    const auto blocked=daum::firmwareUpdateBlock(gate);
     body+=F(",\"update\":{\"ready\":"); body+=blocked==daum::UpdateBlock::None ? "true" : "false";
     body+=F(",\"canPrepare\":"); body+=daum::canPrepareUpdate(gate) ? "true" : "false";
     body+=F(",\"prepared\":"); body+=webUpdatePrepared() ? "true" : "false";
@@ -245,7 +245,7 @@ void webUpload() {
     if (upload.status==UPLOAD_FILE_START) {
         webUploadResult=403;
         if (!webUploadAuthorized()) return;
-        if (daum::updateBlock(webUpdateGate())!=daum::UpdateBlock::None) {
+        if (daum::firmwareUpdateBlock(webUpdateGate())!=daum::UpdateBlock::None) {
             webUploadResult=409; return;
         }
         String filename=upload.filename;
@@ -255,7 +255,7 @@ void webUpload() {
     } else if (upload.status==UPLOAD_FILE_WRITE && webUploadResult==100) {
         if (!upload.currentSize) return;
         if (!webUploadStarted) {
-            if (daum::updateBlock(webUpdateGate())!=daum::UpdateBlock::None) { webUploadResult=409; return; }
+            if (daum::firmwareUpdateBlock(webUpdateGate())!=daum::UpdateBlock::None) { webUploadResult=409; return; }
             if (upload.buf[0]!=0xe9) { webUploadResult=400; return; }
             if (!Update.begin(UPDATE_SIZE_UNKNOWN,U_FLASH)) { webUploadResult=500; return; }
             webUploadStarted=true;
@@ -298,7 +298,7 @@ void webUploadFinish() {
     webUploadResult=400;
     portalWeb.send(success ? 200 : result, "text/plain; charset=utf-8",
         success ? "Firmware geprüft. Neustart läuft." :
-        result==409 ? "Training beenden und Trainings-App trennen." :
+        result==409 ? "Installation derzeit nicht möglich. Laufenden Cockpit-Vorgang abwarten oder Bluetooth trennen." :
         result==403 ? "Upload nicht erlaubt." : "Upload fehlgeschlagen. Firmware-Datei prüfen.");
     if (success) { delay(300); ESP.restart(); }
 }

@@ -70,7 +70,7 @@ void configPage() {
 <progress id="rollbackProgress" max="100" aria-label="Downgrade Fortschritt" hidden></progress>
 <p id="rollbackState" class="hint" role="status"></p></details>
 
-<p class="muted">Nur für die Installation das Training beenden und aufhören zu treten. Bluetooth wird dann automatisch getrennt.</p></details>
+<p class="muted">Installation auch beim Treten möglich. Bluetooth und Webinterface werden vorübergehend getrennt. Trainingsverlauf im Dongle und temporäre Anzeigen gehen beim Neustart verloren.</p></details>
 )HTML");
     page+=F("<details class='card settings'><summary>Geräte neu starten</summary>"
             "<form id='restartForm' method='post' action='/control/action'>");
@@ -647,7 +647,7 @@ async function readUpdateStatus(){
  renderUpdate(d);
  return d;
 }
-// An explicit update click takes precedence over idle app connections.
+// An explicit update click takes precedence over app connections.
 // BLE termination is asynchronous; wait for the real server-side idle state.
 async function ensureUpdatePreparation(message){
  el(message).textContent='Trenne Bluetooth für die Installation …';
@@ -777,7 +777,7 @@ el('firmwareForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const file=el('firmwareFile').files[0];
  if(!file || uploading || checkingUpdate || updateUncertain || !updateInfo?.canPrepare) return;
- if(!confirm('Training beendet? Ausgewählte Firmware jetzt installieren?'))return;
+ if(!confirm('Firmware jetzt installieren? Bluetooth und externe Leistungssteuerung werden getrennt. Der Dongle startet neu.'))return;
  uploading=true; renderUpdate(updateInfo);
  let previous,submitted=false,prepared=false;
  try{
@@ -932,12 +932,12 @@ async function githubUpdateInstall(downgrade=false){
  }finally{if(!updateReloading){uploading=false;renderUpdate(null);refreshBle();}}
 }
 el('updateCheck').addEventListener('click',checkOnlineUpdate);
-el('updateInstall').addEventListener('click',()=>{if(confirm('Training beendet? Firmware jetzt von GitHub installieren?'))githubUpdateInstall();});
+el('updateInstall').addEventListener('click',()=>{if(confirm('Firmware jetzt installieren? Bluetooth und externe Leistungssteuerung werden getrennt. Der Dongle startet neu.'))githubUpdateInstall();});
 el('rollbackCheck').addEventListener('click',checkRollbackVersions);
 el('rollbackVersion').addEventListener('change',()=>renderUpdate(updateInfo));
 el('rollbackInstall').addEventListener('click',()=>{
  const version=el('rollbackVersion').value;
- if(version&&confirm('Training beendet? Ältere Firmware '+version+' installieren? Neuere Einstellungen können möglicherweise nicht gelesen werden.'))githubUpdateInstall(true);
+ if(version&&confirm('Ältere Firmware '+version+' installieren? Bluetooth und externe Leistungssteuerung werden getrennt. Neuere Einstellungen können möglicherweise nicht gelesen werden.'))githubUpdateInstall(true);
 });
 // END update flow
 )JS";
