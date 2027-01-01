@@ -29,9 +29,16 @@ inline Result parse(const uint8_t* p, size_t n, Command& out, int maximum=maxPow
         return n == 2 && (p[1] == 1 || p[1] == 2) ? Success : Invalid;
     case 0x05: {
         if (n != 3) return Invalid;
-        int w = s16(p+1);
-        if (!daum::validPowerTarget(w,maximum) || w>maxPower) return Invalid;
-        out.power = w;
+        const int w = s16(p+1);
+        // Accept whole-Watt targets from FTMS clients, even if they ignore
+        // the advertised 5 W increment. Never round an out-of-range request
+        // into the allowed range or round above the active training limit.
+        if (w<minPower || w>maxPower || w>maximum) return Invalid;
+        const int step=daum::powerStepW;
+        int rounded=(w+step/2)/step*step;
+        if (rounded>maximum) rounded=maximum-maximum%step;
+        if (!daum::validPowerTarget(rounded,maximum) || rounded>maxPower) return Invalid;
+        out.power = rounded;
         return Success;
     }
     case 0x11:
