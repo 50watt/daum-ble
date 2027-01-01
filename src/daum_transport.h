@@ -120,7 +120,7 @@ void failed(const char* reason) {
     // A failed control command does not invalidate a recent Run_Daten sample.
     if (linkFailure) {
         lastData=0; personDataMask=0; personDataAt=0;
-        if (owner>=0 || controlEnabled) releaseControl();
+        if (owner>=0 || controlEnabled) releaseControl("RS232 unterbrochen");
         clearFitness("RS232 unterbrochen. Last am Cockpit prüfen.");
     }
     if (pending == Request::Control) {
@@ -128,7 +128,7 @@ void failed(const char* reason) {
         const bool web=job.fitnessWeb;
         job={};
         clearFitness("Keine gültige Quittierung. Last am Cockpit prüfen.");
-        if (!web) releaseControl();
+        if (!web) releaseControl("Keine gültige RS232-Quittierung");
     }
     if (linkFailure) invalidatePower();
     Serial.print("RX error: ");
@@ -281,6 +281,18 @@ void finishFrame() {
         if (job.wire[0]==0x51) {
             recordFitnessPowerAck(latest.person,latest.program,job.cmd.power);
         }
+        if (!job.fitnessWeb) {
+            ++ftTrace.acked;
+            ftTrace.ackW=job.wire[0]==0x51 ? job.cmd.power : -1;
+            ftTrace.add(millis()/1000,2,job.wire[0],ftTrace.ackW);
+        }
+        if (job.wire[0]==0x52) {
+            pulsePerson=latest.person; pulseProgram=latest.program; lastPulseAck=job.cmd.pulse;
+            personControlState="Zielpuls quittiert. Aktuellen Wert am Cockpit prüfen.";
+            personDataMask=0; personDataAt=0;
+            profileReadbackPending=true; profileReadbackSlot=pulsePerson;
+            ftStatus(0x09,&job.cmd.pulse,1);
+        }
         if (job.fitnessWeb) {
             const uint8_t w[]={uint8_t(job.cmd.power),uint8_t(job.cmd.power>>8)};
             if (latest.program==0) ftStatus(0x08,w,2);
@@ -329,7 +341,7 @@ void finishFrame() {
         Serial.printf("watts=%u rpm=%u pulse=%u pedalling=%u invalid=0x%02X\n",
                       data.watts, data.rpm, data.pulse, data.pedalling,unsigned(data.invalidFields));
         learnedRunBytes=uint8_t(rxLength);
-        if (hasRunHistory && (latest.person!=data.person || latest.program!=data.program)) { lastPulseAck=-1; personControlState=""; }
+        if (hasRunHistory && (latest.person!=data.person || latest.program!=data.program)) { lastPulseAck=-1; personControlState=""; if (owner>=0 || simulation) releaseControl("Person oder Programm gewechselt"); }
         if (hasRunHistory && latest.person!=data.person) {
             if (owner>=0 || simulation) releaseControl();
             clearTrainingProfile();
@@ -371,10 +383,10 @@ void finishFrame() {
         hasRunHistory=true;
         // Automatically allow FTMS in manual mode. Never retain ownership across
         // a program change or a lost session.
-        if ((nativeSlopeBlocked || !writeCapable() || data.program!=0 ||
+        if ((nativeSlopeBlocked || !writeCapable() || !ftms::controlProgram(data.program) ||
              (simulation && !data.valid(InvalidSpeed))) && (controlEnabled || owner>=0)) {
-            releaseControl();
-        } else if (!nativeSlopeBlocked && writeCapable() && data.program==0 && ftmsAllowed) {
+            releaseControl("Cockpit nicht steuerbar");
+        } else if (!nativeSlopeBlocked && writeCapable() && ftms::controlProgram(data.program) && ftmsAllowed) {
             controlEnabled=true;
         }
         if (requestedProgram>=0 && pending!=Request::Program) {
@@ -438,11 +450,7 @@ void finishFrame() {
         publishHeartRate(data);
         // Speed is mandatory in the normal Indoor Bike Data packet. A bad
         // speed does not affect CPS, while optional damaged fields can be omitted.
-        if (data.valid(InvalidSpeed))
-            ftPublish(data.measuredSpeed(), data.measuredRpm(), data.measuredWatts(),
-                      data.valid(InvalidPulse) ? data.pulse : 0,
-                      data.distanceDeciKm, data.elapsedSeconds,
-                      data.valid(InvalidRpm),data.valid(InvalidPower));
+        ftPublish(data);
     }
     pending = Request::None;
     rxLength = 0;
@@ -453,6 +461,7 @@ void sendControlJob() {
     rxLength=0;
     overflow=false;
     pending=Request::Control;
+    if (!job.fitnessWeb) { ++ftTrace.sent; ftTrace.sentW=job.wire[0]==0x51 ? job.cmd.power : -1; ftTrace.add(millis()/1000,1,job.wire[0],ftTrace.sentW); }
     Serial1.write(job.wire,job.size);
     Serial1.flush();
     requestAt=lastWire=millis();
@@ -473,7 +482,7 @@ void servicePeerDisconnects() {
                 xQueueSend(ftQueue,&e,0);
         }
     }
-    if (resetAll) releaseControl();
+    if (resetAll) releaseControl("BLE-Steuerverbindung getrennt");
     if (overflowed) {
         FtEvent e{};
         while (xQueueReceive(ftQueue,&e,0)==pdTRUE) {}

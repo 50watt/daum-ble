@@ -199,6 +199,27 @@ void liveStatusApi() {
     }
     body+=F("],\"dropped\":"); body+=String(bleHistoryDropped.load());
     body+="}";
+    body+=F(",\"ftmsTrace\":{\"received\":"); body+=String(ftReceived.load());
+    body+=F(",\"rejected\":"); body+=String(ftTrace.rejected+ftEarlyRejected.load());
+    body+=F(",\"sent\":"); body+=String(ftTrace.sent);
+    body+=F(",\"acked\":"); body+=String(ftTrace.acked);
+    body+=F(",\"op\":"); body+=String(ftTrace.op);
+    body+=F(",\"result\":"); body+=String(ftTrace.result);
+    body+=F(",\"requestedW\":"); body+=String(ftTrace.requestedW);
+    body+=F(",\"sentW\":"); body+=String(ftTrace.sentW);
+    body+=F(",\"ackW\":"); body+=String(ftTrace.ackW);
+    body+=F(",\"release\":"); body+=jsonString(String(ftTrace.release));
+    body+=F(",\"events\":[");
+    for (unsigned i=0;i<ftTrace.count;++i) {
+        if (i) body+=",";
+        const auto& event=ftTrace.newest(i);
+        body+=F("{\"seconds\":"); body+=String(event.seconds);
+        body+=F(",\"stage\":"); body+=String(event.stage);
+        body+=F(",\"op\":"); body+=String(event.op);
+        body+=F(",\"watts\":"); body+=String(event.watts);
+        body+=F(",\"result\":"); body+=String(event.result); body+="}";
+    }
+    body+="]}";
     body+=F(",\"firmware\":{\"version\":\""); body+=kFirmwareVersion;
     body+=F("\",\"build\":\""); body+=kFirmwareBuild; body+=F("\"}}");
     portalWeb.send(200,"application/json; charset=utf-8",body);

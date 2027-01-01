@@ -22,3 +22,8 @@ inline std::array<uint8_t, 8> encodeCyclingPower(const CyclingPowerSample& sampl
         static_cast<uint8_t>(sample.lastCrankEventTime >> 8)
     }};
 }
+
+// CSC crank-only measurement: cumulative revolutions and last event in 1/1024 s.
+inline std::array<uint8_t,5> encodeCsc(uint16_t rev,uint16_t time) {
+    return {{2,uint8_t(rev),uint8_t(rev>>8),uint8_t(time),uint8_t(time>>8)}};
+}

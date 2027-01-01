@@ -111,6 +111,7 @@ void configPage() {
 <p class="hint">Betriebszeit: <span id="deviceUptime">—</span></p>
 <p class="hint" id="bleHistory">Verbindungsstatus wird geladen …</p>
 <details><summary>Bluetooth-Trennungen</summary><ul id="bleEvents"><li>—</li></ul></details>
+<details><summary>FTMS-Steuerdiagnose</summary><p id="ftmsTrace">—</p><pre id="ftmsEvents">—</pre></details>
 <p class="hint" id="ftmsLimits">Leistungsbereich wird gelesen …</p>
 )HTML");
     page+=F("<details id='cockpitDiagnostics'><summary>Cockpit-Diagnose und erweiterte Funktionen</summary>"
@@ -291,6 +292,7 @@ function makeDiagnosticReport(data,diagnostic,observedAt,diagAt,now=new Date().t
   wifi:pick(data,['wifiRssiDbm','wifiPowerSave','wifiSetupState']),
   daum:{fresh:data?.fresh??null,...pick(data?.serial,['enabled','active','discovered','runAgeMs','errorAgeMs','errors']),invalidFields:data?.invalidFields??null},
   bluetooth:{...pick(data?.ble,['advertising','connected','capacity','connects','disconnects','dropped','controlled']),events:(data?.ble?.history||[]).map(e=>pick(e,['epoch','uptimeSeconds','reason']))},
+  ftms:{...pick(data?.ftmsTrace,['received','rejected','sent','acked','op','result','requestedW','sentW','ackW','release']),events:(data?.ftmsTrace?.events||[]).map(e=>pick(e,['seconds','stage','op','watts','result']))},
   cockpit:diagnostic?pick(diagnostic,['cockpitTypeRaw','runLength','writesSupported','version','nativeSlopeBlocked','nativeZeroAnswered','busy']):null,
   timing};
 }
@@ -335,6 +337,13 @@ async function refreshBle(){
   el('bleBadge').classList.toggle('good',ble.advertising);
   el('bleClients').textContent=ble.connected+' von '+ble.capacity+' verbunden';
   el('bleControl').textContent=ble.controlled?'Via App gesteuert':'Keine App hat die FTMS-Steuerung';
+  const trace=data.ftmsTrace;
+  if(el('ftmsTrace')) el('ftmsTrace').textContent=trace?
+    'Anfragen: '+trace.received+' · Abgewiesen: '+trace.rejected+' · RS232 gesendet/quittiert: '+trace.sent+'/'+trace.acked+
+    ' · Letzte Antwort: '+(trace.op<0?'—':'0x'+trace.op.toString(16)+' / '+trace.result)+
+    ' · Letzte übertragene/quittierte Leistung: '+(trace.sentW<0?'—':trace.sentW+' W')+' / '+(trace.ackW<0?'—':trace.ackW+' W')+
+    ' · Letzte Freigabe: '+trace.release:'—';
+  if(el('ftmsEvents')) el('ftmsEvents').textContent=(trace?.events||[]).map(e=>e.seconds+' s · '+(['Anfrage','RS232 TX','RS232 ACK','Antwort'][e.stage]||'?')+' 0x'+e.op.toString(16)+(e.watts>=0?' · '+e.watts+' W':'')+(e.stage===3?' · Resultat '+e.result:'')).join('\n')||'—';
   const limits=data.ftmsLimits;
   el('ftmsLimits').textContent=limits.effectiveMaxW===null?'FTMS-Steuerung derzeit nicht verfügbar':
    'FTMS-Maximum '+limits.effectiveMaxW+' W · '+(limits.profileLimitW===null?(limits.retainedLimitW===null?'Personenlimit unbekannt':'letztes bestätigtes Limit '+limits.retainedLimitW+' W (Lesefehler)'):limits.profileLimitW===0?'Kein Personenlimit':'Personenlimit '+limits.profileLimitW+' W')+
@@ -398,6 +407,8 @@ async function refreshBle(){
   renderUpdate(null);
   el('bleBadge').textContent='Status unbekannt'; el('bleBadge').classList.remove('good');
   el('bleClients').textContent='Status unbekannt'; el('bleHistory').textContent='Keine aktuellen Diagnosedaten';
+  if(el('ftmsTrace')) el('ftmsTrace').textContent='—';
+  if(el('ftmsEvents')) el('ftmsEvents').textContent='—';
   el('bleControl').textContent='Steuerstatus unbekannt'; el('blePeers').replaceChildren(); lastPeerList='';
   for(const id of ['cfgWatts','cfgRpm','cfgPulse','cfgSpeed']) el(id).textContent='—';
   el('resourceDiagnostics').textContent='Keine aktuellen Systemwerte';el('deviceUptime').textContent='—';el('chipTemp').textContent='—';

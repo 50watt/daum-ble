@@ -24,4 +24,6 @@ int main() {
     const auto negative = encodeCyclingPower({-1, 0x1234, 0x5678});
     const std::array<uint8_t, 8> signedExpected = {{0x20, 0, 0xff, 0xff, 0x34, 0x12, 0x78, 0x56}};
     assert(negative == signedExpected);
+    const auto csc=encodeCsc(0x1234,0xabcd);
+    assert(csc[0]==2 && csc[1]==0x34 && csc[2]==0x12 && csc[3]==0xcd && csc[4]==0xab);
 }

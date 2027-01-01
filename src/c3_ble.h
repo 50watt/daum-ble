@@ -13,6 +13,7 @@ namespace {
 NimBLECharacteristic* powerMeasurement = nullptr;
 CrankEstimator crankEstimator;
 NimBLECharacteristic* heartRateMeasurement = nullptr;
+NimBLECharacteristic* cadenceMeasurement = nullptr;
 
 void beginPowerBle() {
     NimBLEDevice::init(daumDeviceName());
@@ -32,6 +33,12 @@ void beginPowerBle() {
     NimBLEService* heartRate = server->createService("180D");
     heartRateMeasurement = heartRate->createCharacteristic("2A37", NIMBLE_PROPERTY::NOTIFY);
     heartRate->start();
+    auto* csc=server->createService("1816");
+    cadenceMeasurement=csc->createCharacteristic("2A5B",NIMBLE_PROPERTY::NOTIFY);
+    auto* cscFeature=csc->createCharacteristic("2A5C",NIMBLE_PROPERTY::READ);
+    const uint8_t cscFeatures[]={2,0}; // crank only
+    cscFeature->setValue(cscFeatures,sizeof(cscFeatures));
+    csc->start();
     NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
     advertising->addServiceUUID("1818");
     advertising->addServiceUUID("1826");
@@ -45,6 +52,7 @@ void beginPowerBle() {
     // The primary advertisement is full: announce heart rate in the scan response.
     NimBLEAdvertisementData scanResponse;
     scanResponse.addServiceUUID(NimBLEUUID("180D"));
+    scanResponse.addServiceUUID(NimBLEUUID("1816"));
     const bool heartRateAdvertised=advertising->setScanResponseData(scanResponse);
     const bool started=advertising->start();
     Serial.printf("BLE advertising start=%u CPS=1818 FTMS=1826 serviceData=%u name=%u HRS=%u\n", started, ftmsAdvertised, nameAdvertised, heartRateAdvertised);
@@ -72,6 +80,7 @@ void serviceBleAdvertising() {
 
 void invalidatePower() {
     crankEstimator.breakContinuity();
+    ftBikeAverages.reset();
 }
 
 // The caller passes freshly received run data only. No value means no packet.
@@ -84,7 +93,12 @@ void publishHeartRate(const DaumRunData& data) {
 
 void publishPower(const DaumRunData& data, uint32_t now) {
     const bool cadenceValid=data.valid(InvalidRpm);
-    if (cadenceValid) crankEstimator.update(uint8_t(data.measuredRpm()), now);
+    if (cadenceValid) {
+        crankEstimator.update(uint8_t(data.measuredRpm()), now);
+        const auto csc=encodeCsc(crankEstimator.revolutions(),crankEstimator.eventTime());
+        cadenceMeasurement->setValue(csc.data(),csc.size());
+        cadenceMeasurement->notify();
+    }
     else crankEstimator.breakContinuity();
     // Instantaneous power is mandatory for CPS; do not send a fabricated 0.
     if (!data.valid(InvalidPower)) return;

@@ -6,7 +6,7 @@ Daum Connect verbindet den **Daum 8008 TRS** mit Apple Watch, modernen Trainings
 
 - **Apple Watch:** Leistung und Trittfrequenz aufzeichnen.
 - **Apple Fitness+:** vier persönliche Wattstufen direkt am iPad oder Smartphone auswählen.
-- **Trainings-Apps:** Bluetooth-Leistungsdaten (Cycling Power), Herzfrequenz vom Daum und unterstützte FTMS-Steuerung.
+- **Trainings-Apps:** Bluetooth-Leistungsdaten (Cycling Power), Trittfrequenz (CSC), Herzfrequenz vom Daum und unterstützte FTMS-Steuerung. Neue CSC- und FTMS-Erweiterungen müssen noch am Gerät getestet werden.
 - **Webinterface:** Live-Trainingswerte, Diagramm, Personen- und Programmwahl sowie Firmware-Updates.
 
 <img src="docs/images/fitness-ipad-diagram.jpg" width="920" alt="Apple Fitness+ und Daum Connect nebeneinander auf einem iPad, mit 93 RPM, 105 W Soll und Ist sowie Trainingsverlauf">

@@ -44,6 +44,7 @@ int temporaryPowerLimit=-1;
 bool fitnessStartBusy(){return fitnessStartPhase!=FitnessStartPhase::Idle;}
 int effectiveTrainingMaxPower(){return temporaryPowerLimit>=0 ? (temporaryPowerLimit?temporaryPowerLimit:daum::maxPowerW) : trainingProfile.effectiveMaxPower();}
 int webTemporaryLimitW(){return temporaryPowerLimit;}
+int webTemporaryLimitPulse(){return -1;}
 int fitnessDefaultWatts();
 uint8_t webPersonDataId(){return latest.person;}
 uint8_t personMask=63;
@@ -82,6 +83,7 @@ void sendControlJob() { ++sends; pending=Request::Control; }
 #include "../src/fitness_control.h"
 std::atomic<bool> bleUpdateLock{false};
 std::atomic<uint32_t> ftPersonEpoch{0};
+ftms::Trace ftTrace;
 bool controlEnabled=true;
 unsigned lastSpeed=0;
 ftms::Simulation simParams{};
@@ -293,5 +295,16 @@ int main() {
     serviceFtms(); assert(lastReply==ftms::NotPermitted && owner<0 && sends==switchSends);
     ftQueue.push_back({42,1,{0},2}); // fresh explicit control request
     serviceFtms(); assert(lastReply==ftms::Success && owner==42 && sends==switchSends);
+    latest.program=47; owner=-1; latest.person=1; latest.pedalling=false; latest.rpm=0;
+    ftQueue.push_back({42,1,{0},2});
+    serviceFtms(); assert(lastReply==ftms::Success && owner==42);
+    ftQueue.push_back({42,3,{5,125,0},2});
+    serviceFtms(); assert(lastReply==ftms::NotPermitted && sends==switchSends);
+    latest.pedalling=true; latest.rpm=60;
+    ftQueue.push_back({42,2,{6,135},2});
+    serviceFtms(); assert(lastReply==ftms::NotPermitted && sends==switchSends);
+    latest.pedalling=false; latest.rpm=0;
+    ftQueue.push_back({42,2,{6,135},2});
+    serviceFtms(); assert(sends==switchSends+1 && job.wire[0]==0x52 && job.wire[2]==135);
 
 }

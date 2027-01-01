@@ -54,7 +54,7 @@ int main() {
     assert(ftms::simulatedPower(c.sim,0,260,250)==25);
     const ftms::Simulation downhill{0,-1200,0,0};
     assert(ftms::simulatedPower(downhill,20,80)==25);
-    uint8_t b[16]{};
+    uint8_t b[25]{};
     assert(ftms::bikeData(b, 20, 75, 120, 130, 12, 32) == 14);
     assert(b[0] == 0x54 && b[1] == 0x0a && b[4] == 150);
     assert(b[6] == 0xb0 && b[7] == 4 && b[9] == 120 && b[11] == 130);
@@ -65,4 +65,32 @@ int main() {
     assert(ftms::u16(b)==0x0a14);
     assert(ftms::bikeData(b,20,255,120,0,12,32,false,true)==11);
     assert(ftms::u16(b)==0x0850);
+    const uint8_t hr[]={6,135}, low[]={6,79}, highHr[]={6,200};
+    assert(ftms::parse(hr,2,c)==ftms::Success && c.pulse==135);
+    assert(ftms::parse(low,2,c)==ftms::Invalid && ftms::parse(highHr,2,c)==ftms::Invalid);
+    assert(ftms::parse(hr,1,c)==ftms::Invalid);
+    ftms::BikeAverages averages;
+    assert(averages.update(1,0,0,0,0,0,true).power==-1);
+    assert(averages.update(1,0,1,20,60,100,true).speed==2000);
+    auto e=averages.update(1,0,3,23,90,160,true);
+    assert(e.speed==2200 && e.cadence==160 && e.power==140);
+    assert(averages.update(1,0,7,23,90,160,true).power==-1);
+    assert(averages.update(2,0,7,23,90,160,true).power==-1);
+    assert(averages.update(2,0,0,0,0,0,true).power==-1);
+    assert(averages.update(2,0,1,20,60,100,true).power==100);
+    assert(averages.update(2,0,2,20,60,100,false).power==-1);
+    assert(ftms::realEnergyKcal(true,1,60,4184)==100);
+    assert(ftms::realEnergyKcal(false,1,60,4184)==-1);
+    assert(ftms::realEnergyKcal(true,0,60,4184)==-1);
+    assert(ftms::realEnergyKcal(true,1,60,0)==-1);
+    e.kcal=100;
+    assert(ftms::bikeData(b,20,75,120,130,12,32,true,true,e)==25);
+    assert(ftms::u16(b)==0x0bde && ftms::u16(b+4)==2200);
+    assert(ftms::bikeData(b,20,75,120,130,12,32,true,true,e,true)==13);
+    assert(ftms::u16(b)==0x018b && ftms::u16(b+2)==2200 &&
+           ftms::u16(b+4)==160 && ftms::u16(b+6)==140 &&
+           ftms::u16(b+8)==100 && ftms::u16(b+10)==0xffff && b[12]==0xff);
+    ftms::Trace trace;
+    for (unsigned i=0;i<10;++i) trace.add(i,1,0x51,135);
+    assert(trace.count==8 && trace.newest(0).seconds==9 && trace.newest(7).seconds==2);
 }

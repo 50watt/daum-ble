@@ -60,7 +60,7 @@ Den Adapter nach Beendigung des USB-Setups bei ausgeschaltetem Ergometer an die 
 
 Der Adapter passt direkt in die Vertiefung des Cockpits. Die Führung des USB-C-Kabels ist individuell und sollte so erfolgen, dass kein Zug auf die Steckverbindungen kommt. Eine isolierende mechanische Abdeckung der offenen Platine ist für den dauerhaften Betrieb empfehlenswert.
 
-Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unterstützt bis zu zwei gleichzeitige BLE-Verbindungen; nur ein Controller darf die Last steuern.
+Bluetooth-Name: **daum-xxxxxx** (entspricht dem DHCP-Hostnamen). Die Brücke unterstützt bis zu vier gleichzeitige BLE-Verbindungen (Hardwaretest offen); nur ein Controller darf die Last steuern.
 
 ### Training im Webinterface
 

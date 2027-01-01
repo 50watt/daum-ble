@@ -277,7 +277,8 @@ unsigned webEstimatedSpeed() {
     if (!freshRunData() || !writeCapable() || !daum::distanceProgram(latest.program) || latest.gear<daum::minGear || latest.gear>daum::maxGear) return 0;
     return latest.pedalling ? daum::estimatedSpeedDeciKmh(latest.rpm,latest.gear) : 0;
 }
-void releaseControl() {
+void releaseControl(const char* reason="Steuerung freigegeben") {
+    if (owner>=0 || simulation) ftTrace.release=reason;
     // Drop queued requests from the lost ownership epoch. Never send these
     // after a fresh control request or after RS232 recovery.
     if (ftQueue) {
@@ -317,7 +318,7 @@ const char* diagnosticBlockReason() {
 }
 bool setControlEnabled(bool enable) {
     if (enable) {
-        if (nativeSlopeBlocked || !writeCapable() || !freshRunData() || !daum::stationary(latest) || latest.program!=0 ||
+        if (nativeSlopeBlocked || !writeCapable() || !freshRunData() || !daum::stationary(latest) || !ftms::controlProgram(latest.program) ||
             queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy())
             return false;
         ftmsAllowed=true;
@@ -811,7 +812,7 @@ void handleCommand() {
         stopSession();
         Serial.println("Polling stopped");
     } else if (strcmp(command, "control on") == 0) {
-        if (setControlEnabled(true)) Serial.printf("FTMS control enabled (program 0, max %d W)\n",effectiveTrainingMaxPower());
+        if (setControlEnabled(true)) Serial.printf("FTMS control enabled (manual power / Cardio HR, max %d W)\n",effectiveTrainingMaxPower());
         else Serial.println("Control requires fresh Daum data, program 0 and no program change");
     } else if (strcmp(command, "control off") == 0) {
         setControlEnabled(false);
