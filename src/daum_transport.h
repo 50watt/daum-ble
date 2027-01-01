@@ -46,18 +46,16 @@ void failed(const char* reason) {
             personTestPhase==PersonTestPhase::Ack) {
             cancelPersonTest("Personenwechsel nicht bestätigt. Cockpit prüfen, kein automatischer Wiederholungsversuch.",true);
         } else {
-            if (personTestPhase==PersonTestPhase::CaptureRead || personTestPhase==PersonTestPhase::CaptureVerify)
-                cancelPersonTest("Profilabfrage unterbrochen. Nach Wiederverbindung erneut vormerken.",false);
             if (personTestPhase==PersonTestPhase::Readback || personTestPhase==PersonTestPhase::ReadbackVerify) {
                 personTestPhase=PersonTestPhase::Verify; // Only repeat reads, never 0x24.
                 personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
             }
             if (personTestLink.identified) {
                 personTestLink.lost(millis());
-                // Before using retained snapshots, re-read the actual identity,
+                // Before continuing the switch, re-read the actual identity,
                 // even if the transport recovers without a full stopSession.
                 identityAttempted=false; identityValid=false; identifyFailures=0;
-                personTestMessage="RS232 unterbrochen. Vormerkungen warten auf dasselbe Cockpit.";
+                personTestMessage="RS232 unterbrochen. Warte auf dasselbe Cockpit.";
             }
         }
     } else if (personTestBusy() && !(pending==Request::Identify && personTestLink.waiting))
@@ -175,7 +173,7 @@ void finishFrame() {
         identityAttempted=true; identityValid=true; cockpitType=rx[10];
         memcpy(currentCockpitIdentity,rx,sizeof(currentCockpitIdentity));
         if (personTestLink.identified && !personTestLink.matches(currentCockpitIdentity))
-            cancelPersonTest("Anderes Cockpit erkannt. Vormerkungen verworfen.",true);
+            cancelPersonTest("Anderes Cockpit erkannt. Personenwechsel abgebrochen.",true);
         Serial.printf("Cockpit type 0x%02X: %s\n",cockpitType,webCockpitName());
     } else if (pending==Request::TrainingProfile) {
         if (!freshRunData() || !daum::stationary(latest) || latest.person!=trainingProfileReadSlot ||
@@ -403,23 +401,23 @@ void finishFrame() {
         }
         if (personTestLink.waiting) {
             if (!identityValid || !personTestLink.resume(millis(),currentCockpitIdentity))
-                cancelPersonTest("Wiederverbindung nicht eindeutig oder zu spät. Profile neu vormerken.",true);
+                cancelPersonTest("Wiederverbindung nicht eindeutig oder zu spät. Cockpit prüfen.",true);
             else personTestMessage=personTestPhase==PersonTestPhase::Verify ?
                 "Cockpit wieder verbunden. Prüfe Wechsel ohne erneuten Schreibbefehl." :
-                "Cockpit wieder verbunden. Vormerkungen erhalten.";
+                "Cockpit wieder verbunden.";
         }
         if (personTestBusy()) {
             if (!personTestSafe()) {
                 cancelPersonTest("Zustand geändert. Personenwechsel abgebrochen, Cockpit prüfen.",true);
-            } else if (personTestPhase==PersonTestPhase::CaptureVerify) {
-                finishPersonTestCapture();
-            } else if (personTestPhase==PersonTestPhase::CaptureRead && data.person!=personTestFrom) {
-                cancelPersonTest("Person während der Abfrage geändert. Erneut vormerken.",false);
             } else if (personTestPhase==PersonTestPhase::Preflight) {
                 if (data.person==personTestFrom && data.program==personTestProgram)
                     personTestPhase=PersonTestPhase::Write;
                 else cancelPersonTest("Person oder Programm geändert, nichts gesendet.",true);
             } else if (personTestPhase==PersonTestPhase::Verify && data.person==personTestTo) {
+                if (!personSwitchPayload.applying) {
+                    temporaryPowerLimit=daum::minPowerW; temporaryPulseLimit=daum::minPulseLimit;
+                    temporaryLimitPerson=data.person; temporaryLimitProgram=data.program;
+                }
                 personTestPhase=PersonTestPhase::Readback;
                 if (!requestDaumPersonData())
                     cancelPersonTest("Person gewechselt, Profil konnte nicht gelesen werden.",true);

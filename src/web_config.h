@@ -120,27 +120,6 @@ void configPage() {
     page+=F("<button name='action' value='diagnostics'>Cockpit-Daten lesen</button></form>"
             "<div class='metrics' id='diagnosticValues'></div><p class='hint' id='diagnosticState'></p>"
             "<p class='hint' id='cockpitCapabilities'></p><p class='hint' id='gearEstimate'></p>"
-            "<details id='personTest'><summary>Personenprofile für Wechsel einlesen</summary>"
-            "<p class='hint'>Personenprofile werden unter Training und Fitness+ automatisch im Stillstand eingelesen. Hier können sie zusätzlich manuell eingelesen werden. "
-            "Zwei Personen nacheinander am Cockpit auswählen und jeweils hier Profil einlesen und vormerken. "
-            "Nach Änderungen am Cockpit das jeweilige Profil neu einlesen. Vormerkung nur im RAM (2 Stunden). Kurze RS232-Unterbrechungen beim Wechsel werden abgefangen.</p>"
-            "<p id='personTestProfiles'>Keine Profile vorgemerkt.</p>"
-            "<button type='button' class='secondary' id='personTestCapture' disabled>Aktuelles Profil einlesen und vormerken</button>"
-            "<label>Wechsel zu<select id='personTestTarget' disabled></select></label>"
-            "<label><input id='personTestConfirm' type='checkbox'> Person bewusst wechseln (Set_Person enthält Profildaten)</label>"
-            "<button type='button' id='personTestSwitch' disabled>Person wechseln und prüfen</button>"
-            "<p id='personTestState' role='status'></p></details>"
-            "<details id='personProbe'><summary>Test: Personenprofil ändern</summary>"
-            "<p class='hint'>Einen ungenutzten Platz 3 oder 4 am Cockpit wählen. Originaldaten dokumentieren. Nicht trainieren. Dongle eingeschaltet lassen.</p>"
-            "<button type='button' class='secondary' id='probeBackup' disabled>Testprofil lesen</button>"
-            "<p id='probeState' role='status'></p>"
-            "<label id='probeHeightLabel' hidden>Körpergröße (cm)<input type='number' id='probeHeight' min='100' max='220' step='1' disabled></label>"
-            "<button type='button' id='probeSend' disabled>Änderung senden</button>"
-            "<div id='probeValues'></div>"
-            "<button type='button' class='secondary' id='probeRead' disabled>Neu lesen</button>"
-            "<button type='button' class='secondary' id='probeRestore' disabled>Original wiederherstellen</button>"
-            "<button type='button' class='secondary' id='probeDiscard' disabled>Abbrechen</button>"
-            "<p id='probeFeedback' role='status'></p></details>"
             "<details><summary>Gang setzen (Streckenprogramm)</summary>"
             "<p class='hint'>Nur im Stillstand und ohne App-Steuerung. Der Cockpitwert wird danach geprüft.</p>"
             "<form method='post' action='/control/action'>");
@@ -580,109 +559,6 @@ async function autoRead(d){
   await requestRead('person-read');
  }
 }
-let personTestSubmitting=false;
-function renderPersonTest(d){
- const slots=[1,2,3,4].filter(slot=>(d.personTestMask||0)&(1<<slot));
- el('personTestProfiles').textContent=slots.length?'Vorgemerkt: '+slots.map(slot=>'Person '+slot).join(', '):'Keine Profile vorgemerkt.';
- const select=el('personTestTarget'), selected=select.value;
- const targets=slots.filter(slot=>slot!==d.person);
- select.replaceChildren();
- if(!targets.length){const option=document.createElement('option');option.textContent='Noch kein anderes Profil vorgemerkt';select.append(option);}
- for(const slot of targets){
-  const option=document.createElement('option'); option.value=String(slot); option.textContent='Person '+slot; select.append(option);
- }
- if(targets.map(String).includes(selected)) select.value=selected;
- select.disabled=!d.personTestSwitch||!targets.length||personTestSubmitting;
- el('personTestCapture').disabled=!d.personTestCapture||personTestSubmitting;
- el('personTestSwitch').disabled=select.disabled||!el('personTestConfirm').checked;
- el('personTestState').textContent=d.personTestState||'';
- renderPersonProbe(d);
-}
-async function personTestAction(action){
- if(personTestSubmitting||!lastDiagnostic) return;
- personTestSubmitting=true;
- const body=new URLSearchParams(new FormData(el('readPersonForm')));
- body.set('action',action); body.set('person',String(lastDiagnostic.person));
- if(action==='person-test-switch'){
-  body.set('target',el('personTestTarget').value); body.set('confirm',el('personTestConfirm').checked?'yes':'no');
-  el('personTestConfirm').checked=false;
- }
- renderPersonTest(lastDiagnostic);
- try{
-  const response=await fetch('/control/action',{method:'POST',body,cache:'no-store'});
-  if(response.status===401){location.assign('/login');return;}
-  if(!response.ok) throw Error(await response.text());
-  await refreshDiagnostics();
- }catch(error){el('personTestState').textContent=error.message||'Test fehlgeschlagen.';}
- finally{personTestSubmitting=false;}
-}
-el('personTestCapture').addEventListener('click',()=>personTestAction('person-test-capture'));
-el('personTestSwitch').addEventListener('click',()=>personTestAction('person-test-switch'));
-el('personTestConfirm').addEventListener('change',()=>{if(lastDiagnostic) renderPersonTest(lastDiagnostic);});
-let probeSubmitting=false, probeInputKey='';
-function probeBytes(raw){
- return raw ? raw.split(' ').map(v=>parseInt(v,16)) : [];
-}
-function probeFields(raw){
- const fields=probeBytes(raw);
- if(fields.length!==12||fields.some(x=>!Number.isInteger(x)))return [];
- const bytes=new Uint8Array(96);bytes.set(fields,8);
- return decodePersonFields(bytes,null).slice(1,13);
-}
-function renderPersonProbe(d){
- const p=d.personProbe||{}, busy=probeSubmitting||p.busy||d.busy;
- const original=probeBytes(p.original),input=el('probeHeight'),key=p.armed?p.slot+':'+p.original:'';
- if(key!==probeInputKey){probeInputKey=key;input.value=key?String(probeBytes(p.modified)[2]):'';}
- const height=Number(input.value),editable=!!p.armed&&!p.sent;
- el('probeBackup').disabled=busy||!p.canBackup;
- el('probeHeightLabel').hidden=!editable;
- input.disabled=busy||!editable;
- el('probeSend').disabled=busy||!p.canSend||!editable||!Number.isInteger(height)||height<100||height>220||height===original[2];
- el('probeSend').textContent=p.armed&&d.person!==p.slot?'Zu Person '+p.slot+' wechseln':'Änderung senden';
- el('probeRead').disabled=busy||!p.armed||d.person!==p.slot;
- el('probeRestore').disabled=busy||!p.canRestore;
- el('probeDiscard').disabled=busy||!p.armed||p.sent;
- el('probeState').textContent=p.restored?'Originalprofil bestätigt. Cockpit kontrollieren.':
-  p.armed?'Person '+p.slot+' · Originalgröße '+original[2]+' cm. '+(p.sent?(d.personTestState||''):'Größe ändern und senden.'):(busy?d.personTestState||'Profil wird gelesen …':'');
- const values=el('probeValues'); values.replaceChildren();
- function row(label,value){
-  const line=document.createElement('p');line.textContent=label+': '+value;values.append(line);
- }
- if(p.sent)row('Gesendet',probeBytes(p.modified)[2]+' cm');
- if(p.observed)row('Direkt zurückgelesen',probeBytes(p.observed)[2]+' cm');
- const raw=busy&&p.sent&&!p.restored?null:(p.current||p.observed||(!p.sent?p.original:null));
- if(busy&&p.sent)row('Status','Rücklesung läuft …');
- if(raw){
-  const title=document.createElement('h3');
-  title.textContent=p.current?'Neu geladene Personendaten':p.observed?'Zuletzt zurückgelesene Personendaten':'Originalprofil';
-  values.append(title);
-  for(const [label,value] of probeFields(raw))row(label,value);
-  if(p.observed&&p.observed!==p.original&&p.observed!==p.modified)row('Hinweis','Weitere Abweichungen erkannt. Cockpit prüfen.');
- }
-}
-async function probeAction(action){
- if(probeSubmitting||!lastDiagnostic)return;
- const d=lastDiagnostic,p=d.personProbe||{};
- if(action==='person-probe-backup'&&!window.confirm('Ungenutzten Platz 3 oder 4 verwenden? Originalwerte außerhalb des Dongles dokumentieren.'))return;
- if(action==='person-probe-restore'&&!window.confirm('Originalprofil auf Person '+p.slot+' wiederherstellen?'))return;
- const height=el('probeHeight').value;
- if(action==='person-probe-send'&&el('probeSend').disabled)return;
- probeSubmitting=true;renderPersonProbe(d);
- const body=new URLSearchParams(new FormData(el('readPersonForm')));
- body.set('action',action);body.set('person',String(d.person));body.set('target',String(p.slot||0));body.set('confirm','yes');
- if(action==='person-probe-send')body.set('height',height);
- try{
-  const response=await fetch('/control/action',{method:'POST',body,cache:'no-store'});
-  if(response.status===401){location.assign('/login');return;}
-  if(!response.ok)throw Error(await response.text());
-  el('probeFeedback').textContent='';
-  await refreshDiagnostics();
- }catch(e){el('probeFeedback').textContent=e.message||'Keine Antwort. Originalcockpit prüfen.';}
- finally{probeSubmitting=false;if(lastDiagnostic)renderPersonProbe(lastDiagnostic);}
-}
-for(const [id,action] of [['probeBackup','person-probe-backup'],['probeSend','person-probe-send'],['probeRestore','person-probe-restore'],['probeDiscard','person-probe-discard'],['probeRead','person-read']])
- el(id).addEventListener('click',()=>probeAction(action));
-el('probeHeight').addEventListener('input',()=>{if(lastDiagnostic)renderPersonProbe(lastDiagnostic);});
 let diagnosticsInFlight=false;
 async function refreshDiagnostics(){
  if(diagnosticsInFlight) return;
@@ -717,7 +593,6 @@ async function refreshDiagnostics(){
    clockStamp.observedAt=Date.now(); renderClock();
   }
   renderPerson(d);
-  renderPersonTest(d);
   await autoRead(d);
   const labels=[
    ['Cockpit-Version',d.version],['Seriennummer (Hex)',d.serial || null],
@@ -750,7 +625,7 @@ async function refreshDiagnostics(){
    fields.forEach(([label,value],i)=>addCard(i<15?details:history,label,value));
    for(const [label,value] of decodePersonTechnical(bytes)) addCard(technical,label,value);
   } else { el('personUnitState').textContent=''; el('personBytes').textContent='—'; details.textContent=d.busy?'Abfrage läuft …':'Keine vollständigen Personendaten verfügbar.'; }
- }catch(e){lastDiagnostic=null;for(const id of ['probeBackup','probeSend','probeRead','probeRestore','probeDiscard'])el(id).disabled=true;el('personTestCapture').disabled=true;el('personTestSwitch').disabled=true;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
+ }catch(e){lastDiagnostic=null;diagnosticObservedAt=null;el('gearSet').disabled=true;el('nativeSlopeSet').disabled=true;el('nativeBikeSet').disabled=true;el('nativeReset').disabled=true;el('nativeUnlock').disabled=true;el('diagnosticState').textContent='Diagnose fehlgeschlagen: '+(e.message||'Keine gültige Antwort'); console.error('Cockpit-Diagnose',e);}
  finally{diagnosticsInFlight=false;}
 }
 async function tickDiagnostics(){if(!document.hidden && !uploading && !el('wifiChange').open && !wifiChanging) await refreshDiagnostics();setTimeout(tickDiagnostics,5000);}

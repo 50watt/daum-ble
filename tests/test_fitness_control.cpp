@@ -49,12 +49,9 @@ uint8_t webPersonDataId(){return latest.person;}
 uint8_t personMask=63;
 uint8_t webPersonDataMask(){return personMask;}
 const uint8_t* webPersonData(){return profileBytes;}
-bool testCaptureAvailable=false, testCaptureBusy=false, testSnapshotValid=false;
-unsigned captureCount=0, readCount=0, testCapturedPerson=0;
+bool testCaptureBusy=false;
+unsigned readCount=0;
 bool personTestBusy(){return testCaptureBusy;}
-bool personTestCaptureAvailable(){return testCaptureAvailable;}
-bool personTestSnapshotValid(unsigned){return testSnapshotValid;}
-bool capturePersonTest(unsigned person){++captureCount; testCapturedPerson=person; return true;}
 bool requestDaumPersonData(){++readCount; return true;}
 void profileTraceStart(){}
 void profileTraceEvent(const char*){}
@@ -267,19 +264,15 @@ int main() {
     latest.person=2;
     assert(webDisplayWattLimit()==-1 && webDisplayCardioTarget()==-1);
 
-    // Learn only while stationary, and do not duplicate an in-flight capture.
+    // Read only the active person's current data; no background cache.
     latest.pedalling=false; latest.rpm=0; latest.invalidFields=0;
-    testCaptureAvailable=true;
-    fitnessReadDefaults(); assert(captureCount==1 && testCapturedPerson==2);
-    fitnessReadDefaults(); assert(captureCount==1);
+    fitnessReadDefaults(); assert(readCount==1);
+    fitnessReadDefaults(); assert(readCount==1);
     now+=5001;
     testCaptureBusy=true;
-    fitnessReadDefaults(); assert(captureCount==1);
-    testCaptureBusy=false; testCaptureAvailable=false;
     fitnessReadDefaults(); assert(readCount==1);
-    now+=60001; personMask=63; testCaptureAvailable=true;
-    fitnessReadDefaults(); assert(captureCount==2);
-    testSnapshotValid=true;
-    now+=60001;
-    fitnessReadDefaults(); assert(captureCount==2);
+    testCaptureBusy=false;
+    fitnessReadDefaults(); assert(readCount==2);
+    now+=60001; personMask=63;
+    fitnessReadDefaults(); assert(readCount==2);
 }

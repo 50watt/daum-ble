@@ -27,39 +27,24 @@ struct PersonTestLink {
         waiting=false; return true;
     }
 };
-// Separate backup survives cache invalidations and cockpit reconnects, not an ESP reset.
-enum class PersonProbeMode : uint8_t { Normal, Probe, Restore };
-struct PersonProbe {
-    uint8_t slot=0;
-    uint8_t identity[11]{};
-    Profile original{}, modified{}, observed{};
-    bool armed=false, sent=false, observedValid=false, restored=false;
-    bool prepare(unsigned target,const uint8_t* id,const Profile& profile) {
-        if (armed || target<3 || target>maxPerson || !id || !validProfile(profile)) return false;
-        *this={}; slot=uint8_t(target); std::memcpy(identity,id,sizeof(identity));
-        original=modified=profile;
-        modified.values[2]=uint8_t(profile.values[2]==maxHeightCm ? maxHeightCm-1 : profile.values[2]+1);
-        armed=validProfile(modified);
-        return armed;
-    }
-    bool matches(const uint8_t* id) const { return id && std::memcmp(identity,id,sizeof(identity))==0; }
-    bool excludes(unsigned target) const { return armed && slot==target; }
-    bool canProbe(unsigned from,const uint8_t* id) const {
-        return armed && !sent && from>=1 && from<=maxPerson && matches(id);
-    }
-    bool setHeight(unsigned height) {
-        if (!armed || sent || height<minHeightCm || height>maxHeightCm || height==original.values[2]) return false;
-        modified=original; modified.values[2]=uint8_t(height);
-        return validProfile(modified);
-    }
-    bool canRestore(unsigned from,const uint8_t* id) const { return armed && sent && from==slot && matches(id); }
-    void record(const Profile& profile,PersonProbeMode mode) {
-        if (mode==PersonProbeMode::Probe) { observed=profile; observedValid=true; }
-        else if (mode==PersonProbeMode::Restore && std::memcmp(original.values,profile.values,profileFields)==0) {
-            restored=true; armed=false;
-        }
+// Classic 0x24 requires 12 fields even when only selecting a person.
+// Use non-personal, valid transition values with restrictive load limits.
+// The target's own stored values are read immediately and reapplied once.
+inline Profile personSwitchPlaceholder() {
+    return Profile{{40,2,175,90,40,0,3,uint8_t(minPowerW/powerStepW),uint8_t(minPulseLimit),0,0,0}};
+}
+enum class PersonSwitchReadback : uint8_t { Apply, Done, Invalid, Placeholder, Mismatch };
+struct PersonSwitchPayload {
+    Profile payload=personSwitchPlaceholder();
+    bool applying=false;
+    PersonSwitchReadback read(const Profile& observed) {
+        if (!validProfile(observed)) return PersonSwitchReadback::Invalid;
+        const bool same=std::memcmp(payload.values,observed.values,profileFields)==0;
+        if (applying) return same ? PersonSwitchReadback::Done : PersonSwitchReadback::Mismatch;
+        if (same) return PersonSwitchReadback::Placeholder;
+        payload=observed; applying=true;
+        return PersonSwitchReadback::Apply;
     }
 };
-constexpr uint32_t personTestProfileMs=7200000;
 constexpr uint32_t personTestVerifyMs=60000;
 }

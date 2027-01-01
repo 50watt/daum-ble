@@ -27,12 +27,6 @@ size_t expectedReplyLength() {
 }
 
 void writeSetting() {
-    // An explicit limit/pulse write can change the active person's values.
-    // Other persons were not addressed; retain only their verified snapshots.
-    const uint8_t op=settingFrames[settingIndex][0];
-    if (personTestPhase!=PersonTestPhase::Ack && (op==0x24 || op==0x52) &&
-        latest.person>=1 && latest.person<=daum::maxPerson)
-        personTestProfiles[latest.person]={};
     pending=Request::Setting; rxLength=0; overflow=false;
     Serial1.write(settingFrames[settingIndex],settingSizes[settingIndex]);
     Serial1.flush(); requestAt=lastWire=millis();
@@ -98,7 +92,7 @@ void serviceDaum() {
         return;
     }
     if (personTestLink.expired(now))
-        cancelPersonTest("RS232 länger als 60 Sekunden unterbrochen. Profile neu vormerken.",true);
+        cancelPersonTest("RS232 länger als 60 Sekunden unterbrochen. Cockpit prüfen.",true);
     if (!active || !serialReady()) return;
     if (!discovered) { sendRequest(Request::Address); return; }
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
@@ -121,22 +115,13 @@ void serviceDaum() {
             const size_t n=daum::personCommand(settingFrames[0],address,personTestTo,personTestPayload());
             if (!n) { cancelPersonTest("Ungültiges Profil, nichts gesendet.",true); return; }
             settingSizes[0]=uint8_t(n); settingIndex=0;
-            if (personProbeMode!=daum::PersonProbeMode::Normal) {
-                // Never display data obtained before an experimental write as its readback.
-                personDataMask=0; personDataAt=0;
-                if (personProbeMode==daum::PersonProbeMode::Probe) personProbe.sent=true;
-            }
+            // Invalidate prior display data before either write.
+            personDataMask=0; personDataAt=0;
             personTestPhase=PersonTestPhase::Ack;
             personTestMessage="Personenwechsel gesendet, warte auf Quittierung.";
             writeSetting();
         } else if (personTestPhase!=PersonTestPhase::Verify || uint32_t(now-lastPoll)>=kPollMs)
             sendRequest(Request::Run);
-        return;
-    }
-    if (personTestPhase==PersonTestPhase::CaptureRead &&
-        (!diagnosticBusy || !personTestSafe() || temporaryPowerLimit>=0 || temporaryPulseLimit>=0 || latest.person!=personTestFrom || uint32_t(now-personTestAt)>15000)) {
-        cancelPersonTest("Profilabfrage abgebrochen. Erneut vormerken.",false);
-        personBatch=false; personRequested=false; diagnosticBusy=false; personDataMask=0; personDataAt=0;
         return;
     }
     if (personTestPhase==PersonTestPhase::Readback &&

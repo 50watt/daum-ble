@@ -69,19 +69,14 @@ assert.match(clockDialog,/name='autoClock'/);
 assert.match(clockDialog,/name='clockZone'/);
 assert.match(clockDialog,/value='clock-settings'/);
 assert.match(settings,/id='clockBatteryWarning'/);
-// The experiment is explicit, never invoked from automatic profile reads.
-assert.match(header,/Personenprofile für Wechsel einlesen/);
-assert.match(header,/personTestConfirm.*type='checkbox'|type='checkbox'[^>]*personTestConfirm/);
-assert.match(header,/body.set\('person',String\(lastDiagnostic.person\)\)/);
-assert.match(header,/body.set\('confirm',el\('personTestConfirm'\).checked/);
-assert.doesNotMatch(header.split('async function autoRead(d)')[1].split('let personTestSubmitting')[0],/person-test-switch/);
-console.log('Personenlayout, Uhrdialog und Personenwechsel: OK');
-
+// Direct switching is explicit and independent of cached profiles.
+assert.doesNotMatch(header,/person-probe-|profile vormerken|Personenprofile für Wechsel einlesen/i);
 const chooser=fs.readFileSync(path.join(__dirname,'../src/web_dashboard.h'),'utf8');
 assert.match(chooser,/action:'person-switch'/);
-assert.match(chooser,/window.confirm\('Person wechseln/);
-assert.match(chooser,/if\(d.history/);
-assert.match(chooser,/d.mask&\(1<<target\)/);
+assert.match(chooser,/personSwitchHistory/);
+assert.match(chooser,/d\?\.success&&!d\?\.busy&&d.person===requestedPerson/);
+assert.match(chooser,/b.disabled=submitting\|\|!d\?\.available\|\|current/);
+assert.doesNotMatch(chooser,/d\.mask|d\?\.mask|Vormerk|vormerk/);
 assert.match(training,/id="openPersonSwitch"/);
 assert.match(training,/appendPersonSwitchPage\(page\)/);
 const fitness=fs.readFileSync(path.join(__dirname,'../src/web_fitness.h'),'utf8');
@@ -89,25 +84,10 @@ assert.match(fitness,/appendPersonSwitchPage\(page\)/);
 assert.match(fitness,/appendPersonSwitchJson\(body\)/);
 const chooserScript=chooser.split('void appendPersonSwitchPage')[1].split('<script>')[1].split('</script>')[0];
 new vm.Script(chooserScript);
-
-// Test-data probe remains separate from normal switching and auto-read.
-assert.match(header,/Test: Personenprofil ändern/);
-assert.match(header,/id='probeHeight' min='100' max='220'/);
-assert.match(header,/body.set\('height',height\)/);
-assert.match(header,/window.confirm\('Originalprofil/);
-assert.match(header,/Neu geladene Personendaten/);
-assert.match(header,/probeFields\(raw\)/);
-const probeScript=header.split('let probeSubmitting=false, probeInputKey=')[1].split('let diagnosticsInFlight=false;')[0];
-new vm.Script("let probeSubmitting=false, probeInputKey="+probeScript);
 const actions=fs.readFileSync(path.join(__dirname,'../src/web_actions.h'),'utf8');
-assert.match(actions,/action=="person-probe-backup"[\s\S]*?portalWeb.arg\("confirm"\)=="yes"/);
+assert.match(actions,/action=="person-switch"[\s\S]*?portalWeb.arg\("confirm"\)=="yes"[\s\S]*?queuePersonTest/);
+assert.doesNotMatch(actions,/person-probe-|person-test-capture/);
 const scheduler=fs.readFileSync(path.join(__dirname,'../src/daum_scheduler.h'),'utf8');
 assert.match(scheduler,/personTestTargetValid\(\)/);
-assert.match(scheduler,/personProbe.sent=true;[\s\S]*?writeSetting\(\)/);
-assert.match(scheduler,/personDataMask=0; personDataAt=0;[\s\S]*?personProbe.sent=true;/);
-const probeDecoder=header.split('function probeBytes(raw)')[1].split('function renderPersonProbe')[0];
-vm.runInContext('function probeBytes(raw)'+probeDecoder,context);
-const result=Object.fromEntries(context.probeFields('2A 01 B4 65 23 02 04 28 96 00 00 00'));
-assert.equal(Object.keys(result).length,12);
-assert.equal(result['Körpergröße'],'180 cm');
-assert.equal(result['Leistungsgrenze'],'200 W');
+assert.match(scheduler,/personDataMask=0; personDataAt=0;[\s\S]*?writeSetting\(\)/);
+console.log('Personenlayout, Uhrdialog und direkter Personenwechsel: OK');

@@ -148,11 +148,9 @@ void fitnessReadDefaults() {
     static uint8_t lastPerson=255;
     if (fitnessStartBusy() || personTestBusy() || !freshRunData() || latest.person<1 ||
         latest.person>daum::maxPerson || !daum::stationary(latest)) return;
-    const bool needRead=webPersonDataMask()!=63 || webPersonDataId()!=latest.person;
-    const bool learn=personTestCaptureAvailable() && (needRead || !personTestSnapshotValid(latest.person));
-    if (!needRead && !learn) return;
-    if (lastPerson==latest.person && uint32_t(millis()-lastAttempt)<(needRead ? 5000u : 60000u)) return;
-    if (learn ? capturePersonTest(latest.person) : requestDaumPersonData()) {
+    if (webPersonDataMask()==63 && webPersonDataId()==latest.person) return;
+    if (lastPerson==latest.person && uint32_t(millis()-lastAttempt)<5000u) return;
+    if (requestDaumPersonData()) {
         lastAttempt=millis(); lastPerson=latest.person;
     }
 }

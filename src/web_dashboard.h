@@ -195,9 +195,9 @@ try{
 void appendPersonSwitchJson(String& body) {
     const auto live=webLiveStatus();
     body+=F(",\"personSwitch\":{\"person\":"); body+=live.fresh ? String(live.run.person) : "null";
-    body+=F(",\"mask\":"); body+=String(webPersonTestMask());
     body+=F(",\"available\":"); body+=personTestSwitchAvailable() ? "true" : "false";
     body+=F(",\"busy\":"); body+=webPersonSwitchBusy() ? "true" : "false";
+    body+=F(",\"success\":"); body+=webPersonSwitchSucceeded() ? "true" : "false";
     body+=F(",\"reason\":"); body+=jsonString(webPersonSwitchReason());
     body+=F(",\"message\":"); body+=jsonString(webPersonTestState());
     body+=F(",\"history\":"); body+=trainingHistory.size() ? "true" : "false";
@@ -221,7 +221,7 @@ void appendPersonSwitchPage(String& page) {
 </style><dialog id="personSwitchDialog" aria-labelledby="personSwitchTitle">
 <h2 id="personSwitchTitle">Person wechseln</h2><div id="personSwitchList"></div>
 <p class="personNote" id="personSwitchReason"></p>
-<p class="personNote">Noch nicht eingelesene Personen am Cockpit auswählen und die Einstellungen abschließen. Profile werden im Stillstand eingelesen und bleiben bis zu zwei Stunden im Dongle verfügbar. Nach Profiländerungen am Cockpit neu einlesen.</p>
+<p class="personNote" id="personSwitchHistory" hidden>Beim Wechsel wird der Trainingsverlauf im Dongle zurückgesetzt.</p>
 <p id="personSwitchFeedback" role="status"></p>
 <button type="button" class="secondary" id="personSwitchClose">Schließen</button></dialog>
 <input type="hidden" id="personSwitchToken" value=")HTML");
@@ -229,28 +229,29 @@ void appendPersonSwitchPage(String& page) {
     page+=F(R"HTML(">
 <script>
 (()=>{const el=id=>document.getElementById(id),dialog=el('personSwitchDialog'),list=el('personSwitchList');
- let status=null,submitting=false,attempted=false,localError='',listKey='';
+ let status=null,submitting=false,attempted=false,localError='',listKey='',requestedPerson=null;
  function render(){
   const d=status;
   if(!dialog.open)return;
-  const key=JSON.stringify([d?.person,d?.mask,d?.available,d?.names,submitting]);
+  if(attempted&&!submitting&&d?.success&&!d?.busy&&d.person===requestedPerson){dialog.close();return;}
+  const key=JSON.stringify([d?.person,d?.available,d?.names,submitting]);
   if(key!==listKey){listKey=key;list.replaceChildren();
   for(let n=1;n<=4;n++){
-   const current=d?.person===n,ready=!!(d?.mask&(1<<n));
+   const current=d?.person===n;
    const b=document.createElement('button');b.type='button';b.className='secondary';
-   b.disabled=submitting||!d?.available||!ready||current;
+   b.disabled=submitting||!d?.available||current;
    const name=document.createElement('span');name.textContent=d?.names?.[n-1]||'Person '+n;
-   const note=document.createElement('small');note.textContent=current?(ready?'Aktiv · eingelesen':'Aktiv · noch nicht eingelesen'):ready?'Verfügbar':'Am Cockpit wählen';
+   const note=document.createElement('small');note.textContent=current?'Aktiv':'';
    b.append(name,note);b.addEventListener('click',()=>choose(n));list.append(b);
   }}
+  el('personSwitchHistory').hidden=!d?.history;
   el('personSwitchReason').textContent=d?.reason||(!d?'Keine aktuellen Cockpit-Daten.':'');
   el('personSwitchFeedback').textContent=localError||(attempted?(d?.message||'Warte auf Cockpit …'):'');
  }
  async function choose(target){
   const d=status;
-  if(submitting||!d?.available||!(d.mask&(1<<target))||d.person===target)return;
-  if(d.history&&!window.confirm('Person wechseln? Der bisherige Trainingsverlauf im Dongle wird dabei gelöscht.'))return;
-  submitting=true;attempted=true;localError='';render();
+  if(submitting||!d?.available||d.person===target)return;
+  submitting=true;attempted=true;requestedPerson=target;localError='';render();
   try{
    const body=new URLSearchParams({token:el('personSwitchToken').value,action:'person-switch',
     person:String(d.person),target:String(target),confirm:'yes'});
@@ -263,7 +264,7 @@ void appendPersonSwitchPage(String& page) {
   finally{submitting=false;render();}
  }
  window.renderPersonSwitch=d=>{status=d||null;render();};
- el('openPersonSwitch').addEventListener('click',()=>{attempted=false;localError='';dialog.showModal();render();});
+ el('openPersonSwitch').addEventListener('click',()=>{attempted=false;requestedPerson=null;localError='';dialog.showModal();render();});
  el('personSwitchClose').addEventListener('click',()=>dialog.close());
 })();
 </script>)HTML");

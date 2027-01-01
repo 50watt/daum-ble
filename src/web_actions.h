@@ -38,35 +38,17 @@ void controlAction() {
              action=="cockpit-reset" ? cockpitResetReason() : dongleRestartReason()));
         return;
     }
-    if (action=="person-probe-backup" || action=="person-probe-send" ||
-        action=="person-probe-restore" || action=="person-probe-discard") {
-        unsigned from=0,target=0,height=0;
+    if (action=="person-switch") {
+        unsigned from=0,target=0;
         const bool ok=portalWeb.arg("confirm")=="yes" &&
             parseUnsignedArg("person",from,daum::maxPerson) &&
-            (action=="person-probe-backup" ? backupPersonProbe(from) :
-             action=="person-probe-discard" ? discardPersonProbe() :
-             parseUnsignedArg("target",target,daum::maxPerson) &&
-             (action=="person-probe-restore" || parseUnsignedArg("height",height,daum::maxHeightCm)) &&
-             queuePersonProbe(from,target,action=="person-probe-restore",height));
+            parseUnsignedArg("target",target,daum::maxPerson) && queuePersonTest(from,target);
         portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
-            "Diagnoseauftrag angenommen." : "Test nicht verfügbar. Person, Stillstand, Profil und Bestätigung prüfen.");
-        return;
-    }
-    if (action=="person-test-capture" || action=="person-test-switch" || action=="person-switch") {
-        unsigned from=0,target=0;
-        const bool ok=parseUnsignedArg("person",from,daum::maxPerson) &&
-            (action=="person-test-capture" ? capturePersonTest(from) :
-             portalWeb.arg("confirm")=="yes" && parseUnsignedArg("target",target,daum::maxPerson) &&
-             queuePersonTest(from,target));
-        portalWeb.send(ok ? 202 : 409,"text/plain; charset=utf-8",ok ?
-            webPersonTestState() : (*webPersonSwitchReason() ? webPersonSwitchReason() : "Personenprofil nicht verfügbar. Person am Cockpit auswählen und neu einlesen."));
+            webPersonTestState() : (*webPersonSwitchReason() ? webPersonSwitchReason() : "Person oder Cockpit-Zustand geändert. Erneut wählen."));
         return;
     }
     if (action=="person-read" || action=="diagnostics-read") {
-        const auto live=webLiveStatus();
-        const bool ok=action=="person-read" ?
-            (personTestCaptureAvailable() && live.fresh && live.run.person>=1 ?
-                capturePersonTest(live.run.person) : requestDaumPersonData()) : requestDaumDiagnostics();
+        const bool ok=action=="person-read" ? requestDaumPersonData() : requestDaumDiagnostics();
         if (!ok) {
             const char* reason=diagnosticBlockReason();
             portalWeb.send(409,"text/plain; charset=utf-8",*reason ? reason : "Abfrage derzeit nicht möglich.");

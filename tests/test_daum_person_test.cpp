@@ -16,30 +16,18 @@ int main() {
     assert(!link.matches(one) && !link.waiting);
     link.bind(one); link.lost(0xfffffff0u);
     assert(link.resume(100,one)); // millis wrap
-    assert(daum::personTestProfileMs==7200000);
-    daum::PersonProbe probe{};
-    daum::Profile original{{42,1,180,101,35,2,4,40,150,0,0,0}};
-    assert(!probe.prepare(1,one,original));
-    assert(probe.prepare(3,one,original));
-    assert(!probe.prepare(4,one,original));
-    assert(probe.excludes(3) && !probe.excludes(2));
-    assert(probe.modified.values[2]==181);
-    for(unsigned i=0;i<daum::profileFields;++i)
-        if(i!=2) assert(probe.modified.values[i]==original.values[i]);
-    assert(probe.canProbe(1,one) && probe.canProbe(3,one) && !probe.canProbe(1,other));
-    assert(!probe.setHeight(99) && !probe.setHeight(180) && !probe.setHeight(221));
-    assert(probe.setHeight(182) && probe.modified.values[2]==182);
-    for(unsigned i=0;i<daum::profileFields;++i)
-        if(i!=2) assert(probe.modified.values[i]==original.values[i]);
-    assert(!probe.canRestore(1,one) && !probe.canRestore(3,other));
-    probe.sent=true;
-    assert(!probe.canProbe(1,one));
-    probe.record(probe.modified,daum::PersonProbeMode::Probe);
-    assert(probe.observedValid && probe.armed && probe.canRestore(3,one));
-    probe.record(probe.modified,daum::PersonProbeMode::Restore);
-    assert(probe.armed && !probe.restored);
-    probe.record(original,daum::PersonProbeMode::Restore);
-    assert(!probe.armed && probe.restored && !probe.excludes(3));
-    original.values[2]=daum::maxHeightCm;
-    assert(probe.prepare(4,one,original) && probe.modified.values[2]==daum::maxHeightCm-1);
+    daum::PersonSwitchPayload payload{};
+    assert(daum::validProfile(payload.payload));
+    assert(payload.payload.values[7]*daum::powerStepW==daum::minPowerW);
+    assert(payload.payload.values[8]==daum::minPulseLimit);
+    const auto placeholder=payload.payload;
+    using R=daum::PersonSwitchReadback;
+    assert(payload.read(placeholder)==R::Placeholder && !payload.applying);
+    daum::Profile invalid{};
+    assert(payload.read(invalid)==R::Invalid && !payload.applying);
+    const daum::Profile target{{42,1,180,101,35,2,4,40,150,0,0,0}};
+    assert(payload.read(target)==R::Apply && payload.applying);
+    assert(std::memcmp(payload.payload.values,target.values,daum::profileFields)==0);
+    assert(payload.read(placeholder)==R::Mismatch);
+    assert(payload.read(target)==R::Done);
 }

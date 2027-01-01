@@ -78,7 +78,7 @@ Für die vier Wattstufen im lokalen Webinterface **Fitness+** öffnen:
 
 Alle angemeldeten Browser können gleichzeitig bedienen. Das Cockpit und FTMS-Apps bleiben unabhängig bedienbar. Eine automatisch regelnde FTMS-App kann manuelle Leistungsänderungen überschreiben. Keine Übernahme oder Freigabe notwendig.
 
-Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die temporären Limits gelten für das jeweilige Training. Beim Personenwechsel überträgt der Dongle die zuletzt eingelesenen Profilparameter an das Cockpit. Nach Änderungen am Cockpit oder einem Dongle-Neustart das Profil neu einlesen.
+Fitness+ gibt Intensitäten und Trittfrequenzen vor, steuert die Wattlast aber **nicht automatisch**. Die temporären Limits gelten für das jeweilige Training. Personen 1–4 lassen sich im Stillstand durch Antippen des Namens direkt auswählen. Das Cockpit bleibt die Quelle der Personendaten. Der Dongle liest die Profile nach der Auswahl erneut, ohne sie dauerhaft zu speichern.
 
 [Apple Watch, FTP, Fitness+-Bedienung und andere Trainings-Apps](docs/bedienung.md#5-apple-watch-und-apple-fitness).
 

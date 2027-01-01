@@ -43,10 +43,6 @@ void finishDiagnostic(bool valid) {
             personBlockNumber=personBatchStep;
         } else {
             personBatch=false; personRequested=false; diagnosticBusy=false;
-            if (personTestPhase==PersonTestPhase::CaptureRead) {
-                if (personDataMask==63) personTestPhase=PersonTestPhase::CaptureVerify;
-                else cancelPersonTest("Profil nicht vollständig gelesen. Erneut vormerken.",false);
-            }
             if (personTestPhase==PersonTestPhase::Readback) {
                 if (personDataMask==63) personTestPhase=PersonTestPhase::ReadbackVerify;
                 else cancelPersonTest("Person gewechselt, Profil nicht vollständig gelesen. Cockpit prüfen.",true);

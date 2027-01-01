@@ -176,3 +176,5 @@ Bei einer Störung zuerst die Verbindungssymbole prüfen. „Diagnose und Suppor
 - **Bluetooth-Sensor nicht sichtbar:** in der jeweiligen App bzw. auf der Uhr nach `daum-xxxxxx` suchen. Ein bereits gekoppeltes Gerät kann noch den früheren Namen anzeigen.
 
 [Fehler melden](https://github.com/50watt/daum-ble/issues).
+
+In Training und Fitness+ zum Personenwechsel im Stillstand auf den aktuellen Namen tippen und Person 1–4 wählen. Die Profildaten werden automatisch neu am Cockpit gelesen. Bestehende Trainingsverlaufsdaten im Dongle werden beim Wechsel zurückgesetzt.
