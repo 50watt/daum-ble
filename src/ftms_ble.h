@@ -9,7 +9,7 @@
 #include <time.h>
 
 namespace {
-struct FtEvent { uint16_t handle; uint8_t bytes[7]; uint8_t length; };
+struct FtEvent { uint16_t handle; uint8_t bytes[7]; uint8_t length; uint32_t personEpoch; };
 QueueHandle_t ftQueue = nullptr;
 NimBLECharacteristic *bikeDataChar=nullptr, *controlChar=nullptr,
                      *statusChar=nullptr, *trainingChar=nullptr;
@@ -50,15 +50,19 @@ time_t bleEventEpoch(const BleDisconnectEvent& event) {
 std::atomic<bool> ftDisconnectOverflow{false};
 // Shared with BLE callbacks: no control requests may be queued during updates.
 std::atomic<bool> bleUpdateLock{false};
+// Odd epoch: explicit person switch in progress. Tag writes so a callback
+// racing either edge cannot leave a stale control request for the new person.
+std::atomic<uint32_t> ftPersonEpoch{0};
 
 class FtControlCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
         const auto value = ch->getValue();
         FtEvent e{};
         e.handle = info.getConnHandle();
+        e.personEpoch = ftPersonEpoch.load();
         e.length = value.size() > sizeof(e.bytes) ? sizeof(e.bytes)+1 : value.size();
         for (size_t i=0; i<e.length && i<sizeof(e.bytes); ++i) e.bytes[i]=value[i];
-        if (bleUpdateLock.load()) {
+        if (bleUpdateLock.load() || (e.personEpoch & 1u)) {
             const uint8_t response[] = {0x80, uint8_t(value.size() ? value[0] : 0), 0x05};
             ch->indicate(response, sizeof(response), e.handle);
             return;

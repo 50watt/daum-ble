@@ -81,11 +81,12 @@ unsigned sends=0;
 void sendControlJob() { ++sends; pending=Request::Control; }
 #include "../src/fitness_control.h"
 std::atomic<bool> bleUpdateLock{false};
+std::atomic<uint32_t> ftPersonEpoch{0};
 bool controlEnabled=true;
 unsigned lastSpeed=0;
 ftms::Simulation simParams{};
 daum::TrainingPhase trainingPhase=daum::TrainingPhase::Idle;
-struct FtEvent { uint16_t handle; uint8_t length; uint8_t bytes[7]; };
+struct FtEvent { uint16_t handle; uint8_t length; uint8_t bytes[7]; uint32_t personEpoch=0; };
 std::deque<FtEvent> ftQueue;
 constexpr int pdTRUE=1;
 int xQueueReceive(std::deque<FtEvent>& queue,FtEvent* event,int) {
@@ -275,4 +276,22 @@ int main() {
     fitnessReadDefaults(); assert(readCount==2);
     now+=60001; personMask=63;
     fitnessReadDefaults(); assert(readCount==2);
+    // The production FTMS scheduler rejects every queued write throughout
+    // person switching, even when the serial bus is occupied by readback.
+    latest.program=0; latest.person=2; fresh=true; capable=true;
+    owner=-1; simulation=false; controlEnabled=true;
+    ftPersonEpoch.store(1); testCaptureBusy=true;
+    const auto switchSends=sends;
+    pending=Request::Control;
+    ftQueue.push_back({42,1,{0},0});
+    serviceFtms(); assert(lastReply==ftms::NotPermitted && ftQueue.empty() && owner<0 && sends==switchSends);
+    pending=Request::None;
+    ftQueue.push_back({42,3,{5,125,0},1});
+    serviceFtms(); assert(lastReply==ftms::NotPermitted && owner<0 && sends==switchSends);
+    ftPersonEpoch.store(2); testCaptureBusy=false;
+    ftQueue.push_back({42,1,{0},0}); // delayed callback from the previous person
+    serviceFtms(); assert(lastReply==ftms::NotPermitted && owner<0 && sends==switchSends);
+    ftQueue.push_back({42,1,{0},2}); // fresh explicit control request
+    serviceFtms(); assert(lastReply==ftms::Success && owner==42 && sends==switchSends);
+
 }

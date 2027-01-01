@@ -47,10 +47,12 @@ bool personSwitchSucceeded=false;
 bool personTestBusy() { return personTestPhase!=PersonTestPhase::Idle; }
 bool personTestSerialBusy() { return personTestBusy() && personTestPhase!=PersonTestPhase::Readback; }
 void cancelPersonTest(const char* message, bool invalidate=false) {
-    if (personTestBusy() || invalidate) { personTestMessage=message; personSwitchSucceeded=false; }
+    const bool switching=personTestBusy();
+    if (switching || invalidate) { personTestMessage=message; personSwitchSucceeded=false; }
     personTestPhase=PersonTestPhase::Idle;
     personSwitchPayload={}; // no retained profiles, even on failure
     personTestLink.clear();
+    if (switching) ftPersonEpoch.fetch_add(1); // end of switch, reject old queued writes
 }
 enum class FitnessStartPhase : uint8_t { Idle, Program, Profile };
 FitnessStartPhase fitnessStartPhase=FitnessStartPhase::Idle;
@@ -357,9 +359,9 @@ bool personTestSafe() {
     return !otaUpdating && !webUpdatePrepared() && !dongleRestartPending &&
         !recovering && !personTestLink.waiting && cockpitType==0x2a && writeCapable() && freshRunData() &&
         daum::stationary(latest) && latest.person>=1 && latest.person<=daum::maxPerson &&
-        enabled && !nativeSlopeBlocked && owner<0 && !simulation &&
-        trainingPhase!=daum::TrainingPhase::Running && trainingPhase!=daum::TrainingPhase::Paused &&
-        (!ftQueue || !uxQueueMessagesWaiting(ftQueue));
+        enabled && !nativeSlopeBlocked &&
+        (!personTestBusy() || (owner<0 && !simulation &&
+            trainingPhase==daum::TrainingPhase::Idle));
 }
 const char* webPersonTestState() { return personTestMessage; }
 bool personTestSwitchAvailable() {
@@ -373,8 +375,6 @@ const char* webPersonSwitchReason() {
     if (!writeCapable() || cockpitType!=0x2a || !identityValid) return "Personenwechsel nur am unterstützten 8008 TRS.";
     if (latest.person<1 || latest.person>daum::maxPerson) return "Zuerst Person 1–4 am Cockpit auswählen.";
     if (!daum::stationary(latest)) return "Zum Personenwechsel zuerst aufhören zu treten.";
-    if (owner>=0 || simulation || trainingPhase==daum::TrainingPhase::Running || trainingPhase==daum::TrainingPhase::Paused)
-        return "FTMS-Training zuerst beenden.";
     if (!personTestSafe() || !canWriteSettings()) return "Cockpit-Vorgang läuft oder Schreibzugriff nicht verfügbar.";
     return "";
 }
@@ -385,6 +385,11 @@ bool queuePersonTest(unsigned from,unsigned target) {
     personTestLink.bind(currentCockpitIdentity);
     personTestFrom=uint8_t(from); personTestTo=uint8_t(target); personTestProgram=latest.program;
     personTestAt=millis(); personTestPhase=PersonTestPhase::Preflight;
+    // Explicit person selection takes priority over an idle application. Do
+    // not disconnect BLE or retain a previous person's control requests.
+    ftPersonEpoch.fetch_add(1);
+    if (owner>=0 || simulation || trainingPhase!=daum::TrainingPhase::Idle ||
+        (ftQueue && uxQueueMessagesWaiting(ftQueue))) releaseControl();
     personTestMessage="Personenwechsel wird vorbereitet …";
     return true;
 }

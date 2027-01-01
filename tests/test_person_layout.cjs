@@ -90,4 +90,23 @@ assert.doesNotMatch(actions,/person-probe-|person-test-capture/);
 const scheduler=fs.readFileSync(path.join(__dirname,'../src/daum_scheduler.h'),'utf8');
 assert.match(scheduler,/personTestTargetValid\(\)/);
 assert.match(scheduler,/personDataMask=0; personDataAt=0;[\s\S]*?writeSetting\(\)/);
+// Availability must not depend on the FTMS owner, queued writes or app phase
+// until the authenticated switch is actually requested. Then revoke old control
+// and keep the write guard active through all readback phases.
+const app=fs.readFileSync(path.join(__dirname,'../src/leotro_app.h'),'utf8');
+const safe=app.split('bool personTestSafe() {')[1].split('const char* webPersonTestState')[0];
+assert.match(safe,/daum::stationary\(latest\)/);
+assert.match(safe,/!personTestBusy\(\) \|\| \(owner<0/);
+assert.doesNotMatch(safe,/uxQueueMessagesWaiting/);
+const reason=app.split('const char* webPersonSwitchReason() {')[1].split('bool queuePersonTest')[0];
+assert.doesNotMatch(reason,/FTMS-Training zuerst beenden/);
+const enqueue=app.split('bool queuePersonTest(unsigned from,unsigned target) {')[1].split('bool personTestTargetValid')[0];
+assert.match(enqueue,/personTestSwitchAvailable\(\)[\s\S]*?ftPersonEpoch.fetch_add\(1\)[\s\S]*?releaseControl\(\)/);
+const cancel=app.split('void cancelPersonTest(')[1].split('enum class FitnessStartPhase')[0];
+assert.match(cancel,/if \(switching\) ftPersonEpoch.fetch_add\(1\)/);
+const ble=fs.readFileSync(path.join(__dirname,'../src/ftms_ble.h'),'utf8');
+assert.match(ble,/e.personEpoch = ftPersonEpoch.load\(\)[\s\S]*?e.personEpoch & 1u/);
+const ftms=fs.readFileSync(path.join(__dirname,'../src/ftms_service.h'),'utf8');
+assert.match(ftms,/if \(personTestBusy\(\)\) \{[\s\S]*?ftms::NotPermitted[\s\S]*?return;[\s\S]*?if \(!serialReady\(\)\)/);
+assert.match(ftms,/if \(e.personEpoch!=ftPersonEpoch.load\(\)\).*?ftms::NotPermitted/);
 console.log('Personenlayout, Uhrdialog und direkter Personenwechsel: OK');

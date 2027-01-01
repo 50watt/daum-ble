@@ -1,10 +1,18 @@
 #pragma once
 // Internal module included within the application namespace.
 void serviceFtms() {
-    if (bleUpdateLock.load() || otaUpdating || dongleRestartPending || !serialReady()) return;
+    if (bleUpdateLock.load() || otaUpdating || dongleRestartPending) return;
     FtEvent e{};
+    if (personTestBusy()) {
+        // Drain callbacks which raced the switch, even during RS232 readback.
+        if (xQueueReceive(ftQueue,&e,0)==pdTRUE)
+            ftReply(e.handle,e.length ? e.bytes[0] : 0,ftms::NotPermitted);
+        return;
+    }
+    if (!serialReady()) return;
     if (xQueueReceive(ftQueue,&e,0)==pdTRUE) {
         const uint8_t op=e.length ? e.bytes[0] : 0;
+        if (e.personEpoch!=ftPersonEpoch.load()) { ftReply(e.handle,op,ftms::NotPermitted); return; }
         ftms::Command cmd{};
         const auto result=ftms::parse(e.bytes,e.length,cmd,effectiveTrainingMaxPower());
         if (fitnessQueued>=0 || fitnessStartBusy() || settingBusy() ||
