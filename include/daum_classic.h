@@ -41,7 +41,7 @@ inline const char* daumPulseStateLabel(unsigned pulse,unsigned state) {
         case 3:return "Zu hoch";
         case 4:return "Pulswarnung";
         case 5:return "Leistungsreduktion";
-        default:return "Nicht bewertet";
+        default:return "Cockpit-Status unbekannt";
     }
 }
 // Decode a complete Classic Run_Daten response, excluding transport framing.

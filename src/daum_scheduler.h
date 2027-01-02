@@ -93,6 +93,10 @@ void serviceDaum() {
     }
     if (personTestLink.expired(now))
         cancelPersonTest("RS232 länger als 60 Sekunden unterbrochen. Cockpit prüfen.",true);
+    if (requestedProgram>=0 && pending!=Request::Program && uint32_t(now-programConfirmSince)>5000) {
+        requestedProgram=-1; programResult=3;
+        programState="Programmwechsel nicht bestätigt. Programmwahl und Optionen am Cockpit prüfen.";
+    }
     if (!active || !serialReady()) return;
     if (!discovered) { sendRequest(Request::Address); return; }
     if (!identityAttempted) { sendRequest(Request::Identify); return; }
@@ -223,9 +227,10 @@ void serviceDaum() {
         const int target=queuedProgram; queuedProgram=-1;
         if ((fitnessStartBusy() && (latest.person!=fitnessStartPerson || !wifiEnabled || WiFi.status()!=WL_CONNECTED || nativeSlopeBlocked || uint32_t(millis()-fitnessStartAt)>15000)) || !writeCapable() || !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),
                                   owner>=0,simulation,false)) {
-            programState="Abgelehnt, Zustand geaendert";
+            programResult=3;
+            programState="Programmwechsel abgebrochen: Cockpit-Zustand geändert. Stillstand und Verbindung prüfen.";
         } else {
-            requestedProgram=target; programState="Warte auf Cockpit";
+            requestedProgram=target; programState="Programmwechsel läuft, warte auf Cockpit.";
             const uint8_t bytes[]={0x23,address,static_cast<uint8_t>(target)};
             pending=Request::Program; rxLength=0; overflow=false;
             Serial1.write(bytes,sizeof(bytes)); Serial1.flush();

@@ -148,6 +148,8 @@ bool commandOverflow = false;
 int queuedProgram=-1, requestedProgram=-1;
 uint32_t programConfirmSince=0;
 const char* programState="Noch kein Wechsel angefordert";
+uint8_t programResult=0;
+int programTarget=-1;
 uint8_t settingFrames[2][15]{}, settingSizes[2]{};
 unsigned settingCount=0, settingIndex=0;
 const char* settingState="Noch keine Einstellung gesendet";
@@ -333,14 +335,20 @@ WebControlStatus webControlStatus() {
     return {controlEnabled, freshRunData(), !daum::stationary(latest),
             fitnessStartBusy() || queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program ||
             pending==Request::Control || diagnosticBusy || settingBusy() || fitnessQueued>=0,
-            owner>=0, latest.program, programState};
+            owner>=0, latest.program, programState, programResult, programTarget};
+}
+const char* programBlockReason() {
+    if (otaUpdating || webUpdatePrepared() || dongleRestartPending) return "Firmware-Update oder Neustart läuft.";
+    if (!freshRunData() || recovering) return "Keine aktuellen Cockpit-Daten. Programmeinstellungen am Cockpit abschließen.";
+    if (!writeCapable()) return "Cockpit-Schreibzugriff nicht verfügbar.";
+    if (!daum::stationary(latest)) return "Bitte zuerst das Treten beenden.";
+    if (webControlStatus().busy) return "Cockpit-Vorgang läuft. Bitte kurz warten.";
+    return "";
 }
 bool queueProgram(unsigned program) {
-    const bool busy=fitnessStartBusy() || pending==Request::Control || fitnessQueued>=0 || pending==Request::Program ||
-                    queuedProgram>=0 || requestedProgram>=0 || diagnosticBusy || settingBusy();
-    if (!writeCapable() || !selectableDaumProgram(program) ||
-        !maySelectDaumProgram(freshRunData(),!daum::stationary(latest),false,false,busy)) return false;
+    if (!selectableDaumProgram(program) || *programBlockReason()) return false;
     queuedProgram=static_cast<int>(program);
+    programTarget=queuedProgram; programResult=1;
     // An explicit program change takes priority over an idle FTMS owner.
     // The client must request control again after returning to manual mode.
     if (owner>=0 || simulation) {
@@ -669,8 +677,10 @@ void stopSession(bool automaticRetry=false) {
         fitnessStartState="Trainingsstart abgebrochen, Cockpit prüfen.";
     }
     clearTemporaryLimits();
-    if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program)
-        programState="Abgebrochen, Cockpit pruefen";
+    if (queuedProgram>=0 || requestedProgram>=0 || pending==Request::Program) {
+        programResult=3;
+        programState="Programmwechsel abgebrochen: Cockpit-Verbindung unterbrochen. Einstellungen am Cockpit abschließen.";
+    }
     queuedProgram=-1; requestedProgram=-1;
     if (cockpitResetQueued()) cockpitResetState="Cockpit-Neustart abgebrochen";
     if (nativeSettingQueued()) nativeState="Abgebrochen, Cockpit prüfen";

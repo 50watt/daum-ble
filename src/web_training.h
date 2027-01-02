@@ -18,6 +18,10 @@ void controlPage() {
 <div class="row"><button type="button" class="secondary" id="readCockpit" disabled>Cockpit-Daten aktualisieren</button><span class="hint" id="readCockpitState" role="status"></span></div>
 <section class="card programCard">
 <div class="programHead"><div><div class="hint">Aktuelles Programm <span id="currentMark"></span></div><h2 id="currentProgram">—</h2><p class="hint" id="currentDescription"></p></div></div>
+<div class="favoritePrograms" aria-label="Programm-Favoriten">
+<strong>Favoriten</strong><div class="favoriteButtons">
+<button type="button" class="secondary" id="favorite0" hidden></button><button type="button" class="secondary" id="favorite1" hidden></button><button type="button" class="secondary" id="favorite2" hidden></button><button type="button" class="secondary" id="favorite3" hidden></button><button type="button" class="secondary" id="favorite4" hidden></button><button type="button" class="secondary" id="favorite5" hidden></button>
+</div><p class="hint" id="favoriteHint" hidden></p></div><p class="programMessage" id="programState" role="status" hidden></p>
 <div class="programOptions" id="programOptions">
 <div id="pulseOption" hidden><form method="post" action="/control/action" id="trainingPulseForm">
 )HTML");
@@ -75,15 +79,14 @@ void controlPage() {
 <div id="previewGraph" hidden><canvas id="programProfileChart" width="320" height="150" style="width:100%;height:clamp(150px,40vw,235px);max-width:560px;display:block" role="img" aria-label="Programmverlauf"></canvas><p class="hint"><span id="previewGraphNote">Digitalisierte Vorschau, keine exakten Cockpit-Sollwerte.</span></p></div>
 <a id="previewSource" href="https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page=24" target="_blank" rel="noopener">Programm und Originaldiagramm in der Anleitung</a>
 </div>
-<button name="action" value="program" id="programSwitch" disabled>Programm übernehmen</button>
+<div class="row"><button name="action" value="program" id="programSwitch" disabled>Programm übernehmen</button><button type="button" class="secondary" id="favoriteToggle">☆ Als Favorit speichern</button></div>
 <p class="hint" id="programChangeHint">Wechsel nur im Stillstand. Eine bestehende FTMS-Steuerung wird dabei freigegeben.</p>
 </form></details>
-<p class="hint" id="programState" role="status"></p>
 </section>
 <div class="metrics trainingMetrics" aria-live="off" id="trainingMetrics">
 <div class="card metric" id="metricWatts"><div class="label">Leistung</div><div class="value"><span id="liveWatts">—</span> <small>W</small></div></div>
 <div class="card metric" id="metricRpm"><div class="label">Kadenz</div><div class="value"><span id="liveRpm">—</span> <small>U/min</small></div></div>
-<div class="card metric" id="metricPulse"><div class="label">Puls</div><div class="value"><span id="livePulse">—</span> <small>bpm</small></div><div class="hint" id="pulseAssessment"></div></div>
+<div class="card metric" id="metricPulse"><div class="label">Puls</div><div class="value"><span id="livePulse">—</span> <small>bpm</small></div><div class="hint" id="pulseAssessment"></div><div class="hint" id="pulseDeviation"></div></div>
 </div>
 <div class="trainingSecondary" id="trainingSecondary">
 <div class="card metric"><div class="label">Trainingszeit</div><div class="value" id="liveTime">—</div></div>
@@ -124,6 +127,60 @@ el('chartClear').dataset.token=field(pf,'token').value;
 const groups=Array.from(select.children).map(n=>n.cloneNode(true));
 const catalogue=new Map(groups.flatMap(g=>Array.from(g.children).map(o=>[Number(o.value),o])));
 let trainingContext=null, latestStatus=null, selecting=false, pulseDirty=false, limitDirty=false, limitPulseDirty=false, limitPosting=false, limitAttempt=null, limitError='';
+let programPosting=false, programLocalError='';
+const favoriteKey='daum.programFavorites.v1';
+let favorites=[0,47,9].filter(n=>catalogue.has(n));
+try {
+ const saved=JSON.parse(window.localStorage.getItem(favoriteKey));
+ if(Array.isArray(saved))favorites=[...new Set(saved.filter(n=>Number.isInteger(n)&&catalogue.has(n)))].slice(0,6);
+}catch(e){}
+function renderFavorites(){
+ const run=latestStatus?.fresh?latestStatus.run:null;
+ for(let i=0;i<6;i++){
+  const id=favorites[i],b=el('favorite'+i),o=catalogue.get(id);
+  b.hidden=!o;b.textContent=o?.textContent||'';
+  b.disabled=!o||!latestStatus?.canSelectProgram||programPosting||run?.program===id;
+  b.classList.toggle('activeFavorite',!!o&&run?.program===id);
+  b.setAttribute('aria-pressed',String(!!o&&run?.program===id));
+ }
+ const hint=el('favoriteHint');
+ hint.textContent=!favorites.length?'Favoriten unter „Programm wechseln“ hinzufügen.':latestStatus?.programBlockReason||'';hint.hidden=!hint.textContent;
+ const chosen=Number(select.value),has=catalogue.has(chosen),saved=favorites.includes(chosen);
+ const b=el('favoriteToggle');b.disabled=!has||(!saved&&favorites.length>=6);
+ b.textContent=saved?'★ Favorit entfernen':favorites.length>=6?'Max. 6 Favoriten':'☆ Als Favorit speichern';
+}
+function renderProgramMessage(data){
+ const kind=programLocalError?3:programPosting?1:data?.programResult??0;
+ const message=programLocalError||(programPosting?'Programmwechsel wird angefordert …':kind?data?.programState||'':'');
+ const o=catalogue.get(data?.programTarget);
+ const text=message&&(programLocalError?'Programmwechsel nicht bestätigt: ':'')+message+
+    (message&&o&&!programLocalError?' · '+o.textContent:'');
+ const b=el('programState');b.hidden=!message;b.textContent=message?text:'';b.dataset.kind=String(kind);
+}
+async function requestProgram(target){
+ const run=latestStatus?.fresh?latestStatus.run:null;
+ if(programPosting||!run||!latestStatus?.canSelectProgram||!catalogue.has(target)||target===run.program)return;
+ programPosting=true;programLocalError='';renderProgramMessage(latestStatus);describeProgram();
+ try{
+  const params=new URLSearchParams({token:field(pf,'token').value,action:'program',program:target,person:run.person,from:run.program});
+  const response=await fetch('/control/action',{method:'POST',body:params,cache:'no-store'});
+  if(response.status===401){location.assign('/login');return;}
+  if(response.status!==202)throw Error(await response.text());
+  latestStatus={...latestStatus,canSelectProgram:false,programResult:1,programTarget:target,programState:'Programmwechsel angefordert …'};
+ }catch(e){programLocalError=e.message||'Keine Antwort. Cockpit prüfen.';}
+ finally{
+  programPosting=false;renderProgramMessage(latestStatus);describeProgram();refreshLive();
+ }
+}
+for(let i=0;i<6;i++)el('favorite'+i).addEventListener('click',()=>requestProgram(favorites[i]));
+el('favoriteToggle').addEventListener('click',()=>{
+ const n=Number(select.value);if(!catalogue.has(n))return;
+ if(favorites.includes(n))favorites=favorites.filter(x=>x!==n);
+ else if(favorites.length<6)favorites.push(n);
+ try{window.localStorage.setItem(favoriteKey,JSON.stringify(favorites));}catch(e){}
+ renderFavorites();
+});
+el('programForm').addEventListener('submit',e=>{e.preventDefault();requestProgram(Number(select.value));});
 const limitW=field(lf,'watts'),limitP=field(lf,'pulse'),pulseInput=field(pf,'pulse');
 // Facts from TRS 8008 manual pp. 32–47. Short independent summaries.
 // [facts, target audience, character, printed manual page]
@@ -316,7 +373,8 @@ function describeProgram(){
  el('programDescription').textContent=o?(d[2]||o.dataset.description):'';
  el('previewSource').href='https://daum-electronic.de/wp-content/uploads/2022/02/TRS_8008.pdf#page='+(d[3]+3);
  if(el('previewGraph').dataset.program!==String(n)){el('previewGraph').dataset.program=String(n);drawProgramPreview(n);}
- el('programSwitch').disabled=!latestStatus?.canSelectProgram||!o||Number(o.value)===latestStatus.run?.program;
+ el('programSwitch').disabled=programPosting||!latestStatus?.canSelectProgram||!o||Number(o.value)===latestStatus.run?.program;
+ renderFavorites();
 }
 function filterPrograms(value,preferred){
  select.replaceChildren(...groups.filter(g=>value==='all'||g.dataset.group===value).map(g=>g.cloneNode(true)));
@@ -448,7 +506,7 @@ function renderProgram(data){
  latestStatus=data;describeProgram();
  // Browsing is read-only and available while riding; only Apply is gated.
  el('programGroup').disabled=false;select.disabled=false;
- el('programChangeHint').textContent=!run?'Keine aktuellen Cockpit-Daten.':!t.stationary?'Zum Programmwechsel zuerst aufhören zu treten.':!data.canSelectProgram?'Cockpit-Vorgang läuft oder Schreibzugriff nicht verfügbar.':'Wechsel im Stillstand. Eine bestehende FTMS-Steuerung wird dabei freigegeben.';
+ el('programChangeHint').textContent=data?.programBlockReason||(!run?'Keine aktuellen Cockpit-Daten.':!t.stationary?'Zum Programmwechsel zuerst aufhören zu treten.':!data.canSelectProgram?'Cockpit-Vorgang läuft oder Schreibzugriff nicht verfügbar.':'Wechsel im Stillstand. Eine bestehende FTMS-Steuerung wird dabei freigegeben.');
  el('currentMark').textContent=run&&data.programMark?'· '+data.programMark:'';
  el('currentProgram').textContent=run?(data.programName||'Programm '+n):'—';
  el('currentDescription').textContent=run?o?.dataset.description||'':'';
@@ -509,6 +567,9 @@ function renderLive(data){
   el('readCockpit').disabled=!data?.canReadProfile;
  }
  el('pulseAssessment').textContent=run?data.pulseAssessment||'':'';
+ const target=run?.program===47?(t?.lastPulseAck??t?.profileCardioBpm):null;
+ const diff=Number.isFinite(target)&&target>0&&Number.isFinite(data?.pulse)&&data.pulse>0?data.pulse-target:null;
+ el('pulseDeviation').textContent=diff===null?'':(diff===0?'Entspricht Zielpuls':(diff>0?'+':'−')+Math.abs(diff)+' bpm zum Zielpuls')+(Number.isFinite(t?.lastPulseAck)?' (quittiert)':' (Profil)');
  el('pulseAssessment').style.color=({'Zu niedrig':'var(--accent)','Im Bereich':'var(--green)','Zu hoch':'var(--pulse-line)','Pulswarnung':'var(--pulse-line)','Leistungsreduktion':'var(--pulse-line)'})[data?.pulseAssessment]||'var(--muted)';
  el('livePerson').textContent=run?(run.person===0?'Gast':(data.personLabel||'Person '+run.person)):'—';
  el('personSlot').textContent=run&&run.person>0?'Person '+run.person:'';
@@ -522,7 +583,7 @@ function renderLive(data){
  el('liveEnergy').textContent=run?(run.energy/10).toFixed(1)+' kJ':'—';
  el('liveRealEnergy').textContent=run&&run.realEnergy!=null?(run.realEnergy/10).toFixed(1)+' kJ':'—';
  el('liveState').textContent=run?(data.invalidFields?'Einzelne Messwerte ungültig':''):(data?'Keine frischen Cockpit-Daten':'Webverbindung unterbrochen');
- el('programState').textContent=run&&data.programState!=='Noch kein Wechsel angefordert'?(data.programState||''):'';
+ renderProgramMessage(data);
 }
 let pending=false,liveExpiry;
 async function refreshLive(){

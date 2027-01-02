@@ -129,9 +129,12 @@ void liveStatusApi() {
     const auto control=webControlStatus();
     body+=F(",\"programName\":\""); body+=control.fresh ? daumProgram(control.program).name : "—";
     body+=F("\",\"programMark\":"); body+=jsonString(control.fresh ? (*daumProgramMark(control.program) ? String(daumProgramMark(control.program)) : String(control.program)) : String(""));
-    body+=F(",\"programState\":\""); body+=control.state;
-    body+=F("\",\"canSelectProgram\":");
-    body+=webWritesSupported() && control.fresh && !control.pedalling && !control.busy ? "true" : "false";
+    body+=F(",\"programState\":"); body+=jsonString(control.state);
+    body+=F(",\"programResult\":"); body+=String(control.programResult);
+    body+=F(",\"programTarget\":"); body+=String(control.programTarget);
+    const char* programBlock=programBlockReason();
+    body+=F(",\"programBlockReason\":"); body+=jsonString(programBlock);
+    body+=F(",\"canSelectProgram\":"); body+=!*programBlock ? "true" : "false";
     const auto gate=webUpdateGate();
     const auto blocked=daum::firmwareUpdateBlock(gate);
     body+=F(",\"update\":{\"ready\":"); body+=blocked==daum::UpdateBlock::None ? "true" : "false";

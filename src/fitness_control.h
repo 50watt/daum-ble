@@ -196,7 +196,10 @@ void serviceFitnessStart() {
         !dongleRestartPending && wifiEnabled && WiFi.status()==WL_CONNECTED &&
         !nativeSlopeBlocked && uint32_t(millis()-fitnessStartAt)<=15000;
     if (!valid) {
-        if (fitnessStartPhase==FitnessStartPhase::Program && queuedProgram==0) queuedProgram=-1;
+        if (fitnessStartPhase==FitnessStartPhase::Program && queuedProgram==0) {
+            queuedProgram=-1; programResult=3;
+            programState="Programmwechsel abgebrochen: Trainingsstart nicht möglich.";
+        }
         finishFitnessStart("Trainingsstart abgebrochen. Person, Stillstand und Cockpit prüfen.");
         return;
     }

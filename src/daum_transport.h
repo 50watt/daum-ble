@@ -115,7 +115,8 @@ void failed(const char* reason) {
     }
     if (pending==Request::Program) {
         requestedProgram=-1;
-        programState="Keine gueltige Antwort, Cockpit pruefen";
+        programResult=3;
+        programState="Programmwechsel fehlgeschlagen: keine gültige Antwort. Programm und Optionen am Cockpit prüfen.";
     }
     // A failed control command does not invalidate a recent Run_Daten sample.
     if (linkFailure) {
@@ -193,7 +194,7 @@ void finishFrame() {
             failed("invalid program acknowledgement or pedalling");
             return;
         }
-        programState="Antwort erhalten, pruefe Cockpit-Daten";
+        programState="Antwort erhalten, Programm wird am Cockpit geprüft.";
         programConfirmSince=millis();
     } else if (pending == Request::Setting) {
         const auto* sent=settingFrames[settingIndex];
@@ -391,10 +392,12 @@ void finishFrame() {
         }
         if (requestedProgram>=0 && pending!=Request::Program) {
             if (data.program==requestedProgram) {
-                programState="Programm im Cockpit bestaetigt";
+                programResult=2;
+                programState="Programm im Cockpit bestätigt.";
                 requestedProgram=-1;
             } else if (uint32_t(millis()-programConfirmSince)>5000) {
-                programState="Programm nicht bestaetigt, Cockpit pruefen";
+                programResult=3;
+                programState="Programmwechsel fehlgeschlagen: Cockpit hat das gewünschte Programm nicht bestätigt. Optionen am Cockpit abschließen.";
                 requestedProgram=-1;
             }
         }

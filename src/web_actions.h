@@ -87,11 +87,21 @@ void controlAction() {
     } else if (action=="off") ok=setControlEnabled(false);
     else if (portalWeb.arg("confirm")=="yes" && action=="on") ok=setControlEnabled(true);
     else if (action=="program") {
-        const String value=portalWeb.arg("program");
-        bool valid=value.length()>=1 && value.length()<=2;
-        for (size_t i=0; i<value.length(); ++i)
-            if (value[i]<'0' || value[i]>'9') valid=false;
-        if (valid) ok=queueProgram(value.toInt());
+        unsigned target=0,person=0,from=0;
+        const auto live=webLiveStatus();
+        const char* reason=programBlockReason();
+        if (*reason) { portalWeb.send(409,"text/plain; charset=utf-8",reason); return; }
+        if (!parseUnsignedArg("program",target,daum::maxProgram) || !selectableDaumProgram(target)) {
+            portalWeb.send(400,"text/plain; charset=utf-8","Ungültiges Trainingsprogramm."); return;
+        }
+        if (!parseUnsignedArg("person",person,daum::maxPerson) || !parseUnsignedArg("from",from,daum::maxProgram) ||
+            !live.fresh || live.run.person!=person || live.run.program!=from) {
+            portalWeb.send(409,"text/plain; charset=utf-8","Person oder Programm inzwischen geändert. Bitte erneut wählen."); return;
+        }
+        if (target==from || !queueProgram(target)) {
+            portalWeb.send(409,"text/plain; charset=utf-8","Programmwechsel nicht möglich. Aktuelles Programm und Cockpit prüfen."); return;
+        }
+        portalWeb.send(202,"text/plain; charset=utf-8","Programmwechsel angefordert."); return;
     }
     if (!ok) {
         if (action=="training-limits") {

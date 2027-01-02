@@ -114,7 +114,7 @@ int main() {
     assert(std::strcmp(daumPulseStateLabel(130,1),"Zu niedrig")==0);
     assert(std::strcmp(daumPulseStateLabel(130,2),"Im Bereich")==0);
     assert(std::strcmp(daumPulseStateLabel(130,3),"Zu hoch")==0);
-    assert(std::strcmp(daumPulseStateLabel(130,0x81),"Nicht bewertet")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,0x81),"Cockpit-Status unbekannt")==0);
     assert(!*daumPulseStateLabel(0,3));
     using daum::TrainingAction; using daum::TrainingPhase;
     assert(daum::trainingAction(7,0,TrainingPhase::Idle,true,false)==TrainingAction::StartWire);

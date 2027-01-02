@@ -19,11 +19,14 @@ public:
 
     void capture(uint32_t now, bool fresh, uint8_t person, uint16_t elapsed,
                  bool moving, uint16_t watts, uint8_t pulse, uint8_t rpm) {
-        if (fresh && (!known_ || person!=person_ || elapsed<elapsed_)) {
+        if (fresh && (!known_ || person!=person_)) {
             reset();
             known_=true; person_=person; elapsed_=elapsed;
             // Do not infer motion from a different person's elapsed counter.
         }
+        // The cockpit may reset its own elapsed counter when a program is
+        // selected. The graph uses dongle uptime and must not lose samples.
+        if (fresh && elapsed<elapsed_) elapsed_=elapsed;
         if (sampled_ && now-lastTick_<interval) return;
         sampled_=true; lastTick_=now;
         if (!fresh) {

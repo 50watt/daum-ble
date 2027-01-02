@@ -59,6 +59,8 @@ struct WebControlStatus {
     bool enabled, fresh, pedalling, busy, owner;
     uint8_t program;
     const char* state;
+    uint8_t programResult; // 0 idle, 1 pending, 2 confirmed, 3 failed
+    int programTarget;
 };
 struct WebLiveStatus {
     bool fresh;
@@ -122,6 +124,7 @@ const char* webUpdateBlockMessage(daum::UpdateBlock block) {
 }
 bool setControlEnabled(bool enable);
 bool queueProgram(unsigned program);
+const char* programBlockReason();
 bool requestDaumDiagnostics();
 bool requestDaumPersonBlock(uint8_t op, uint8_t block);
 bool requestDaumPersonData();

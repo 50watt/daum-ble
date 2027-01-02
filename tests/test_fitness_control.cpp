@@ -22,6 +22,8 @@ bool wifiEnabled=true, ftmsAllowed=true, fresh=true, capable=true, nativeSlopeBl
 bool diagnosticBusy=false, recovering=false, simulation=false, settings=false, otaUpdating=false, updatePrepared=false;
 bool webUpdatePrepared() { return updatePrepared; }
 int lastSimPower=-1, queuedProgram=-1, requestedProgram=-1;
+uint8_t programResult=0;
+const char* programState="";
 struct Wifi { int connection=WL_CONNECTED; int status() const { return connection; } } WiFi;
 DaumRunData latest{};
 daum::TrainingProfile trainingProfile{};
@@ -201,7 +203,7 @@ int main() {
     assert(trainingHistory.size()==0 && trainingHistory.generation()!=generation);
     assert(!fitnessTarget(1,3,0));
     latest.program=47; assert(fitnessStartTraining(1,100,130));
-    latest.person=2; serviceFitness(); assert(!fitnessStartBusy() && queuedProgram==-1);
+    latest.person=2; serviceFitness(); assert(!fitnessStartBusy() && queuedProgram==-1 && programResult==3);
     // Execute the actual FTMS scheduler alongside Web. BLE ownership is per BLE
     // peer only; Web load commands are independent and the serial bus is shared.
     latest.person=1; latest.program=0; simulation=false; owner=-1;
