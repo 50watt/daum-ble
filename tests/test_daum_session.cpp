@@ -113,6 +113,10 @@ int main() {
     assert(!tx.beginWattLimit(1,9,160,79));
     assert(std::strcmp(daumPulseStateLabel(130,1),"Zu niedrig")==0);
     assert(std::strcmp(daumPulseStateLabel(130,2),"Im Bereich")==0);
+    assert(std::strcmp(daumPulseStateLabel(136,0x32),"Im Bereich")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,0x31),"Cockpit-Status unbekannt")==0);
+    assert(std::strcmp(daumPulseStateLabel(130,0x33),"Cockpit-Status unbekannt")==0);
+    assert(!*daumPulseStateLabel(0,0x32));
     assert(std::strcmp(daumPulseStateLabel(130,3),"Zu hoch")==0);
     assert(std::strcmp(daumPulseStateLabel(130,0x81),"Cockpit-Status unbekannt")==0);
     assert(!*daumPulseStateLabel(0,3));

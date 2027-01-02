@@ -47,7 +47,7 @@ Der Aufbau und die App-Kompatibilität wurden am Daum 8008 TRS erprobt. Weitere 
 - Cardio-Zielpuls und temporäre Watt-/Pulsgrenzen, Wattgrenze beim Treten einschließlich Diagrammlinie, ohne Änderung dauerhafter Personendaten.
 - Personenwechsel (Name, Profil und Grenzen), Programmwechsel Manuell/Cardio/Wattprogramm, relative Cardio-Leistungsänderungen ±5/±15 W und abwechselnde Bedienung per iPhone, iPad, FTMS-App und Cockpit ohne unerwünschte Sperren oder automatische Wattänderungen.
 - WLAN- und Bluetooth-Wiederverbindung sowie Cockpit aus-/einschalten bei weiter versorgtem Dongle.
-- Cockpit-Daten aktualisieren ohne Verlaufsverlust, Verlauf während des Tretens löschen bei weiterlaufendem Apple-Watch-Training, Pulszustandsanzeige mit Originalcockpit verglichen.
+- Cockpit-Daten aktualisieren ohne Verlaufsverlust, Verlauf während des Tretens löschen bei weiterlaufendem Apple-Watch-Training, Pulszustandsanzeige mit Originalcockpit verglichen. Am 8008 TRS wurde am 02.01.2027 der Rohwert 50 (0x32) bei Cockpitanzeige „OK“ beobachtet. Seit 0.6.65 wird er als „Im Bereich“ angezeigt. Andere undokumentierte Werte bleiben unbekannt. Der anonymisierte Diagnosebericht enthält den aktuellen Pulsstatus dezimal und hexadezimal, nicht den gemessenen Puls.
 
 Nach Wechsel der Cockpit-Stützbatterie blieb bei diesem 8008 TRS auch der zuletzt gewählte Personenplatz nach Aus-/Einschalten erhalten (Anwenderbeobachtung). Zuvor startete das Cockpit mit Person 1 und falscher Uhrzeit. Der Dongle schreibt den Personenplatz beim Start nicht.
 

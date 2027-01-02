@@ -284,13 +284,15 @@ function renderUpdate(d){
 // Support export: explicit user action, only an allowlist of technical status.
 function makeDiagnosticReport(data,diagnostic,observedAt,diagAt,now=new Date().toISOString()){
  const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj?.[k]??null]));
+ const rawPulseState=data?.fresh===true?data?.run?.pulseState:null;
+ const pulseState=Number.isInteger(rawPulseState)&&rawPulseState>=0&&rawPulseState<=255?rawPulseState:null;
  const nav=globalThis.performance?.getEntriesByType('navigation')[0];
  const timing=nav?{htmlMs:Math.round(nav.responseEnd-nav.startTime),ttfbMs:Math.round(nav.responseStart-nav.startTime),serverMs:nav.serverTiming?.find(t=>t.name==='build')?.duration??null}:null;
  return {schema:1,createdAt:now,statusObservedAt:observedAt,cockpitObservedAt:diagAt,
   firmware:pick(data?.firmware,['version','build']),
   system:pick(data,['uptimeSeconds','heapFree','heapMin','heapLargest','historySamples','historyCapacity','historyBytes','assetCssRequests','assetJsRequests','assetPayloadBytes','httpIdleConnectionsDropped','chipTemp']),
   wifi:pick(data,['wifiRssiDbm','wifiPowerSave','wifiSetupState']),
-  daum:{fresh:data?.fresh??null,...pick(data?.serial,['enabled','active','discovered','runAgeMs','errorAgeMs','errors']),invalidFields:data?.invalidFields??null},
+  daum:{fresh:data?.fresh??null,...pick(data?.serial,['enabled','active','discovered','runAgeMs','errorAgeMs','errors']),invalidFields:data?.invalidFields??null,pulseState,pulseStateHex:pulseState===null?null:"0x"+pulseState.toString(16).toUpperCase().padStart(2,"0")},
   bluetooth:{...pick(data?.ble,['advertising','connected','capacity','connects','disconnects','dropped','controlled']),events:(data?.ble?.history||[]).map(e=>pick(e,['epoch','uptimeSeconds','reason']))},
   ftms:{...pick(data?.ftmsTrace,['received','rejected','sent','acked','op','result','requestedW','sentW','ackW','release']),events:(data?.ftmsTrace?.events||[]).map(e=>pick(e,['seconds','stage','op','watts','result']))},
   cockpit:diagnostic?pick(diagnostic,['cockpitTypeRaw','runLength','writesSupported','version','nativeSlopeBlocked','nativeZeroAnswered','busy']):null,

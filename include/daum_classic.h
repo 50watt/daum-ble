@@ -31,13 +31,14 @@ struct DaumRunData {
     unsigned measuredSpeed() const { return pedalling && (!valid(InvalidRpm) || rpm) ? speed : 0; }
 };
 
-// RS232 v1.4.4 p. 9. Other values (including observed 0x81) are
-// undocumented and must not be interpreted as a pulse warning or zone.
+// RS232 v1.4.4 p. 9, plus 8008 TRS observation: 0x32 when the
+// cockpit displayed OK (2027-01-02). Do not infer the meaning of
+// other high bits or ASCII-like codes; 0x81 remains unverified.
 inline const char* daumPulseStateLabel(unsigned pulse,unsigned state) {
     if (!pulse || pulse>daum::maxPulseBpm) return "";
     switch (state) {
         case 1:return "Zu niedrig";
-        case 2:return "Im Bereich";
+        case 2: case 0x32:return "Im Bereich";
         case 3:return "Zu hoch";
         case 4:return "Pulswarnung";
         case 5:return "Leistungsreduktion";
